@@ -183,6 +183,70 @@
       parts.pack.setColorAt(i, C(n.pack));
     });
     ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
+    makeFaceParts();
+  }
+
+  // ------------------------------------------------ face details and extra hair
+  // Up close a face with only two dots for eyes reads as blank, so each character also gets a small smile, a white glint in
+  // each eye and a little colour on the cheeks; some long-haired characters get pigtails or a ponytail and some a bun.
+  // All of these are drawn only within FACE_NEAR of the camera (they are too small to see further away): each frame the
+  // characters that are close enough take the first slots of these parts, and only that many are drawn.
+  var FACE_NEAR = 24, HEAD_R = 0.16, faceSlot = 0, tuftSlot = 0;
+  function onHead(g, inset) {                    // bend a flat piece of face onto the round head (the head centre is the origin)
+    var p = g.attributes.position;
+    for (var v = 0; v < p.count; v++) {
+      var x = p.getX(v), y = p.getY(v);
+      p.setZ(v, Math.sqrt(Math.max(0, HEAD_R * HEAD_R - x * x - y * y)) - inset + p.getZ(v) * 0.5);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  function joinGeos(list) {                      // several small shapes into one (position, normal and index)
+    var n = 0, ni = 0, i, j, g;
+    for (i = 0; i < list.length; i++) { n += list[i].attributes.position.count; ni += list[i].index.count; }
+    var P = new Float32Array(n * 3), Nn = new Float32Array(n * 3), I = new Uint16Array(ni), at = 0, ai = 0;
+    for (i = 0; i < list.length; i++) {
+      g = list[i]; P.set(g.attributes.position.array, at * 3); Nn.set(g.attributes.normal.array, at * 3);
+      for (j = 0; j < g.index.count; j++) I[ai + j] = g.index.array[j] + at;
+      at += g.attributes.position.count; ai += g.index.count;
+    }
+    var out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); out.setIndex(new THREE.BufferAttribute(I, 1));
+    return out;
+  }
+  // which extra hair piece a character wears: 0 none, 1 pigtails, 2 a bun, 3 a ponytail. Taken from the character's number,
+  // not from the random-number stream, so everything else about everybody stays exactly as it was.
+  function hairExtra(n) {
+    var h = Math.imul(n.id + 7, 2654435761) >>> 0; h = (h ^ (h >>> 15)) >>> 0; var u = (h % 1000) / 1000;
+    if (n.hairStyle === 1) return u < 0.45 ? 1 : u < 0.75 ? 3 : 0;
+    if (n.hairStyle === 2) return u < 0.3 ? 2 : 0;
+    return 0;
+  }
+  var TUFTS = [null, [[0.185, -0.04, -0.05, 0.058], [-0.185, -0.04, -0.05, 0.058]], [[0, 0.255, -0.07, 0.07]],
+    [[0, 0.05, -0.235, 0.065], [0, -0.06, -0.27, 0.05]]];   // x, y, z from the head centre, and radius
+  function makeFaceParts() {
+    var smile = new THREE.TorusGeometry(0.03, 0.0062, 4, 10, Math.PI); smile.rotateZ(Math.PI); smile.translate(0, -0.042, 0);
+    var shine = joinGeos([0.06, -0.06].map(function (x) { var g = new THREE.SphereGeometry(0.0068, 6, 4); g.translate(x + 0.0075, 0.028, 0.1595); return g; }));
+    var cheeks = joinGeos([1, -1].map(function (k) {
+      var g = new THREE.SphereGeometry(1, 7, 4); g.scale(0.03, 0.018, 0.006); g.rotateX(0.1886); g.rotateY(k * 0.6497);
+      g.translate(k * 0.0935, -0.0295, 0.1232); return g;
+    }));
+    var mk = function (key, geo, count, tint) {
+      var m = new THREE.InstancedMesh(geo, tint ? new THREE.MeshToonMaterial({ gradientMap: U.gradient, color: tint }) : matPeople, count);
+      m.frustumCulled = false; m.castShadow = key === 'tuft'; m.receiveShadow = false;
+      for (var i = 0; i < count; i++) wz0(m.instanceMatrix.array, i * 16);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (!tint) { for (i = 0; i < count; i++) m.setColorAt(i, C('#FFFFFF')); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
+      parts.body.parent.add(m); parts[key] = m; return m;
+    };
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
+    var pink = C('#F07C7C');
+    npcs.forEach(function (n) { n.hx = hairExtra(n); n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor); });
+  }
+  function faceBegin() { faceSlot = 0; tuftSlot = 0; }
+  function faceEnd() {
+    parts.mouth.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
+    parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true;
   }
 
   // write a compose(pos, quat, scale) matrix into an instance buffer
@@ -200,7 +264,8 @@
   var HAIR_STYLE = [ // offset y,z and scale x,y,z of the hair blob relative to the head centre
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
-  var ALL_KEYS = PART_KEYS.concat(['eyes', 'tray', 'ball']);
+  var FACE_KEYS = ['mouth', 'shine', 'cheek'];
+  var ALL_KEYS = PART_KEYS.concat(['eyes', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
   // scale.  R.ln leans everything that is put while it is set (about the hips).  Quaternion = Ry(h+ey) * Rz(rz) * Rx(rx).
@@ -227,7 +292,7 @@
     R.ox = x; R.oy = 0.84 + y; R.oz = z;
   }
   var TRAY_Y = 0.79;
-  function renderNPC(i, n, near, camT) {
+  function renderNPC(i, n, near, camT, face) {
     var k;
     if (n.hidden || n.cull) {
       for (k = 0; k < PART_KEYS.length; k++) wz0(parts[PART_KEYS[k]].instanceMatrix.array, i * 16);
@@ -253,6 +318,16 @@
     if (n.kind === 'student' || n.id === 0) put(parts.pack, i, 0, 0.55, -0.145, 0, 1, 1, 1); else wz0(parts.pack.instanceMatrix.array, i * 16);
     headPt(0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
     headPt(-0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2 + 1, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
+    if (face) {
+      var fs = faceSlot++, tf = TUFTS[n.hx || 0];
+      headPt(0, 0, 0, hy, hp);
+      put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
+      parts.cheek.setColorAt(fs, n.cheekC);
+      for (k = 0; tf && k < tf.length; k++) {
+        headPt(tf[k][0], tf[k][1], tf[k][2], hy, hp); put(parts.tuft, tuftSlot, R.ox, R.oy, R.oz, hp, tf[k][3], tf[k][3], tf[k][3], 0, hy);
+        parts.tuft.setColorAt(tuftSlot++, n.hairC);
+      }
+    }
     R.ln = 0;
     put(parts.legL, i, 0.065, 0.37, 0, -legA + legSit + n.lL, 1, 1, 1);
     put(parts.legR, i, -0.065, 0.37, 0, legA + legSit + n.lR, 1, 1, 1);
@@ -714,13 +789,15 @@
     var cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, hideUp = P.view.hideUpper, tp = P.view.thirdPerson;
     var pl = plevel || 0, t0 = performance.now(), pOnStair = !!L.stairAt(px, pz);
     if (B) B.beginRender(px, pz, pl, camT);
+    faceBegin();
     for (i = 0; i < npcs.length; i++) {
       var q = npcs[i], ddx = q.x - cx, ddz = q.z - cz, ddy = q.y + 0.8 - cy;
       q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
       // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
       if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
-      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT);
+      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
     }
+    faceEnd();
     P.renderMs = performance.now() - t0;
     for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);
