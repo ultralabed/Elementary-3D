@@ -159,7 +159,8 @@
       hair: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.17, 0.17, 0.17, W1, null, 9); }),
       eyes: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.022, 0.03, 0.02, W1, null, 5); }),
       arm: geoOf(function (l) { U.cyl(l, 0, -0.12, 0, 0.04, 0.04, 0.24, W1, 6); U.sph(l, 0, -0.25, 0, 0.05, 0.05, 0.05, W1, null, 6); }),
-      leg: geoOf(function (l) { U.cyl(l, 0, -0.17, 0, 0.055, 0.055, 0.34, W1, 6); U.sph(l, 0, -0.37, 0.025, 0.065, 0.045, 0.09, W1, null, 6); }),
+      leg: geoOf(function (l) { U.cyl(l, 0, -0.11, 0, 0.055, 0.055, 0.22, W1, 6); }),      // thigh: hip to knee (0.17) plus one radius past the knee to hide the gap of a bent knee
+      shin: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.055, 0.055, 0.22, W1, 6); U.sph(l, 0, -0.20, 0.025, 0.065, 0.045, 0.09, W1, null, 6); }),      // origin at the knee; runs 0.05 above it, foot blob at the ankle
       pack: geoOf(function (l) { U.box(l, 0, 0, 0, 0.22, 0.27, 0.1, W1); })
     };
     N = npcs.length;
@@ -176,13 +177,13 @@
     defs.ball = geoOf(function (l) { U.sph(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, null, 8); });
     mk('tray', defs.tray, N, C('#E8504A')); mk('ball', defs.ball, BALLS, C('#FF8A33'));
     for (var bi = 0; bi < BALLS; bi++) wz0(parts.ball.instanceMatrix.array, bi * 16);
-    mk('armL', defs.arm, N); mk('armR', defs.arm, N); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('pack', defs.pack, N);
+    mk('armL', defs.arm, N); mk('armR', defs.arm, N); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('pack', defs.pack, N);
     npcs.forEach(function (n, i) {
       parts.body.setColorAt(i, C(n.shirt)); parts.head.setColorAt(i, C(n.skin)); parts.hair.setColorAt(i, C(n.hairColor));
-      parts.armL.setColorAt(i, C(n.shirt)); parts.armR.setColorAt(i, C(n.shirt)); parts.legL.setColorAt(i, C(n.pants)); parts.legR.setColorAt(i, C(n.pants));
+      parts.armL.setColorAt(i, C(n.shirt)); parts.armR.setColorAt(i, C(n.shirt)); parts.legL.setColorAt(i, C(n.pants)); parts.legR.setColorAt(i, C(n.pants)); parts.shin.setColorAt(i * 2, C(n.pants)); parts.shin.setColorAt(i * 2 + 1, C(n.pants));
       parts.pack.setColorAt(i, C(n.pack));
     });
-    ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
+    ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
     makeFaceParts();
   }
 
@@ -265,7 +266,7 @@
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
   var FACE_KEYS = ['mouth', 'shine', 'cheek'];
-  var ALL_KEYS = PART_KEYS.concat(['eyes', 'tray', 'ball', 'tuft'], FACE_KEYS);
+  var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
   // scale.  R.ln leans everything that is put while it is set (about the hips).  Quaternion = Ry(h+ey) * Rz(rz) * Rx(rx).
@@ -297,11 +298,11 @@
     var k;
     if (n.hidden || n.cull) {
       for (k = 0; k < PART_KEYS.length; k++) wz0(parts[PART_KEYS[k]].instanceMatrix.array, i * 16);
-      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
+      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
     }
-    var s = n.s, h = n.h, legA = 0, bob = 0, sit = n.sit, wid = n.width;
+    var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
-      if (n.moving) { legA = Math.sin(n.phase) * 0.75 * n.amp; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp; }
+      if (n.moving) { legA = Math.sin(n.phase) * 0.75 * n.amp; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp; kA = 0.9 * n.amp * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
       else bob = Math.sin(camT * 2.2 + n.id) * 0.006;
     }
     var legSit = -1.5 * sit, armSit = -0.55 * sit, baseL = legA * 0.9 + armSit, baseR = -legA * 0.9 + armSit;
@@ -336,8 +337,11 @@
       }
     }
     R.ln = 0;
-    put(parts.legL, i, 0.065, 0.37, 0, -legA + legSit + n.lL, 1, 1, 1);
-    put(parts.legR, i, -0.065, 0.37, 0, legA + legSit + n.lR, 1, 1, 1);
+    var thL = -legA + legSit + n.lL, thR = legA + legSit + n.lR, sb = 1.5 * sit;      // thigh angles; sb: seated knee bend (thighs stay level, shins hang down)
+    put(parts.legL, i, 0.065, 0.37, 0, thL, 1, 1, 1);
+    put(parts.legR, i, -0.065, 0.37, 0, thR, 1, 1, 1);
+    put(parts.shin, i * 2, 0.065, 0.37 - 0.17 * Math.cos(thL), -0.17 * Math.sin(thL), thL + sb + (kA > 0 ? kA : 0), 1, 1, 1);      // shin at the end of the thigh, folded back by the bend
+    put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0), 1, 1, 1);
     if (n.prop === 1) {                         // lunch tray: carried in front of the body, or on the table once seated
       var seated = sit > 0.5, fz = seated ? 0.84 : 0.36 * s + 0.1, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
       wm(parts.tray.instanceMatrix.array, i * 16, n.x + R.sh * fz, ty, n.z + R.ch * fz, 0, R.hs, 0, R.hc, 1, 1, 1);
