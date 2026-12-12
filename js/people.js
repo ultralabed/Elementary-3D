@@ -85,7 +85,7 @@
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, mo: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, talkFace: null, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -597,7 +597,7 @@
     n.sit += ((n.sitTarget && !n.path ? 1 : 0) - n.sit) * Math.min(1, dt * 8);
     if (n.talkUntil > clock.now) {
       n.moving = false;
-      if (n.faceTo != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.faceTo - n.h), Math.cos(n.faceTo - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
+      if (n.talkFace != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.talkFace - n.h), Math.cos(n.talkFace - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
       return;
     }
     if (!n.path) {
@@ -767,7 +767,7 @@
     if (n.kind === 'student') pool = LINES.student[n.act] || LINES.student.class;
     else pool = LINES[n.role] || LINES.Teacher;
     var base = pool[Math.floor(Math.random() * pool.length)];
-    n.talkUntil = clock.now + 3; n.lastSpeech = base;
+    n.talkUntil = clock.now + 3 * (clock.fast ? 5 : 1); n.lastSpeech = base;
     return base;
   };
   // closest visible character within maxD that is not behind a wall (ray at chest height)

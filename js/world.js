@@ -814,7 +814,7 @@
       mesh.position.set(-250 + i * 70, 0, z); mesh.rotation.y = dir > 0 ? 0 : Math.PI;
       mesh.frustumCulled = true;
       scene.add(mesh);
-      movingCars.push({ mesh: mesh, dir: dir, speed: 4 + (i % 3) * 1.5, z: z });
+      movingCars.push({ mesh: mesh, dir: dir, speed: 4 + (i % 3) * 1.5, z: z, v: 4 });
     }
   }
 
@@ -934,8 +934,8 @@
     geo = ly.build(matPlain, true, true, null)[0].geometry;
     for (k = 0; k < L.buses.length; k++) {
       var bx = L.buses[k].x, bz = L.buses[k].z, s = BUS_SCHED[k], pp = {
-        inn: makePath([[-170, 93], [-60, 93], [-60, bz], [bx, bz]], [10, 12], [BUS_LIM_STREET, BUS_LIM_LANE, BUS_LIM_LANE], BUS_LIM_STREET, 0),
-        out: makePath([[bx, bz], [100, bz], [100, 93], [300, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
+        inn: makePath([[-330, 93], [-60, 93], [-60, bz], [bx, bz]], [10, 12], [BUS_LIM_STREET, BUS_LIM_LANE, BUS_LIM_LANE], BUS_LIM_STREET, 0),
+        out: makePath([[bx, bz], [100, bz], [100, 93], [330, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
       };
       busPaths.push(pp);
       s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC;
@@ -973,12 +973,12 @@
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
+    var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
     movingCars.forEach(function (c) {
-      var m = c.mesh, sp = c.speed;
-      // brake for the player standing in front of the car
+      var m = c.mesh, sp = c.speed, pbrake = false;
       if (player) {
         var ax = (player.x - m.position.x) * c.dir, az = Math.abs(player.z - m.position.z);
-        if (ax > 0 && ax < 10 && az < 2.5) sp = 0;
+        if (ax > 0 && ax < 10 && az < 2.5) pbrake = true;
       }
       if (busAny) {
         // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
@@ -998,10 +998,21 @@
           if (Math.abs(busZ[bk] - c.z) >= 2.2 + ez) continue;
           var ah = (busX[bk] - m.position.x) * c.dir;
           if (ah > 0) { if (ah < 9 + ex) sp = Math.min(sp, cr * c.dir > 0.5 ? busSpd[bk] : 0); if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
-          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2) m.position.x += c.dir * (ex + 3.2 + ah); }
+          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2 && !pbrake) m.position.x += c.dir * (ex + 3.2 + ah); }
         }
       }
-      m.position.x += c.dir * sp * dt;
+      // stop behind a car that is standing still just ahead in the same lane
+      for (var oi = 0; oi < movingCars.length; oi++) {
+        var oc = movingCars[oi];
+        if (oc === c || oc.z !== c.z || oc.dir !== c.dir || !(oc.v < 0.5)) continue;
+        var od = (oc.mesh.position.x - m.position.x) * c.dir;
+        if (od < 0) od += 660;
+        if (od > 0.5 && od < 7) { sp = 0; break; }
+      }
+      // the player brake comes last so that nothing can override it
+      if (pbrake) sp = 0;
+      c.v = sp;
+      m.position.x += c.dir * sp * cdt;
       if (m.position.x > 330) m.position.x = -330; else if (m.position.x < -330) m.position.x = 330;
     });
   };

@@ -96,7 +96,7 @@
     var n = P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level);
     if (!n) { H.toast('Nobody close enough - walk up to someone and press F', 1.8); return; }
     // face the player and speak
-    if (n.sit < 0.5) n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z);     // (seated ones only turn the head)
+    n.talkFace = n.sit < 0.5 ? Math.atan2(Pl.x - n.x, Pl.z - n.z) : null;     // (seated ones only turn the head)
     var line = P.speak(n);
     H.say(n, line, 3.4);
     if (S.audio) S.audio.talk(n, line);
@@ -104,11 +104,11 @@
 
   // keep the sun's shadow box centred on the player, snapped to shadow texels
   var right = null, up = null, dir = null, tmpUp = null;
-  // re-light the scene from the school clock, stepped every 2 game minutes so shadow edges do not crawl
+  // re-light the scene from the school clock, stepped every 0.5 game minutes so shadow edges do not crawl
   var lastLightT = -999;
   function applyDayLight() {
     var t = P.clock.t, d = t - lastLightT;
-    if (d >= 0 && d < 2) return;
+    if (d >= 0 && d < 0.5) return;
     lastLightT = t;
     var L2 = S.world.dayLight(t);
     sun.color.copy(L2.sunColor); sun.intensity = L2.sunInt; hemi.color.copy(L2.hemiSky); hemi.groundColor.copy(L2.hemiGround); hemi.intensity = L2.hemiInt;
