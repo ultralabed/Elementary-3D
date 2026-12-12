@@ -3215,6 +3215,7 @@ window.CAMPUS.site = {
     ctx.roofUp.build(matSolid, true, true, W.roofUpGroup).forEach(function (m) { cutMeshes.push(m); });
     scene.add(W.roofGroup); scene.add(W.roofUpGroup);
 
+    buildFlag(scene);
     buildSky(scene);
     buildMovingCars(scene);
     return W;
@@ -3530,8 +3531,6 @@ window.CAMPUS.site = {
     // flagpole
     var f = L.flag;
     cyl(ly, f.x, 4.6, f.z, 0.09, 0.09, 9.2, '#E8E8E8', 6); sph(ly, f.x, 9.3, f.z, 0.2, 0.2, 0.2, '#FFD23F', null, 6);
-    box(ly, f.x + 1.5, 8.0, f.z, 3.0, 1.7, 0.05, L.schoolColor); box(ly, f.x + 1.5, 8.0, f.z, 3.02, 0.32, 0.07, '#FFFFFF');
-    sph(ly, f.x + 0.6, 8.0, f.z, 0.34, 0.34, 0.1, '#FFFFFF', null, 6);
     cyl(ly, f.x, 0.1, f.z, 0.7, 0.7, 0.2, '#B8B3A6', 10);
     // bike rack, benches by walkway
     bench(ly, 2.5, 50, Math.PI / 2); bench(ly, 13.5, 50, -Math.PI / 2);
@@ -3674,6 +3673,43 @@ window.CAMPUS.site = {
     }
   }
 
+  // ------------------------------------------------------------------ waving flag (one mesh, cloth z rewritten per frame)
+  var flagRest = null;
+  function buildFlag(scene) {
+    var f = L.flag, SEG = 14, pos = [], col = [], idx = [], rest = [], strips = [[-0.85, -0.16, L.schoolColor], [-0.16, 0.16, '#FFFFFF'], [0.16, 0.85, L.schoolColor]];
+    strips.forEach(function (st) {
+      var c = C(st[2]), base = pos.length / 3, i;
+      for (i = 0; i <= SEG; i++) { var x = 3.0 * i / SEG; pos.push(x, st[0], 0, x, st[1], 0); col.push(c.r, c.g, c.b, c.r, c.g, c.b); rest.push(x, 0, x, 0); }
+      for (i = 0; i < SEG; i++) { var a = base + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+    var wc = C('#FFFFFF'), ex = 0.6, EN = 10;
+    [0.012, -0.012].forEach(function (dz) {
+      var base = pos.length / 3, i;
+      pos.push(ex, 0, dz); col.push(wc.r, wc.g, wc.b); rest.push(ex, dz);
+      for (i = 0; i < EN; i++) { var an = i / EN * Math.PI * 2, x = ex + 0.34 * Math.cos(an); pos.push(x, 0.34 * Math.sin(an), dz); col.push(wc.r, wc.g, wc.b); rest.push(x, dz); }
+      for (i = 0; i < EN; i++) idx.push(base, base + 1 + i, base + 1 + (i + 1) % EN);
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    var nrm = new Float32Array(pos.length); for (var k = 2; k < nrm.length; k += 3) nrm[k] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+    g.setIndex(idx);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(1.5, 0, 0), 2.5);
+    var m = new THREE.Mesh(g, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient, side: THREE.DoubleSide }));
+    m.position.set(f.x, 8.0, f.z); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = true;
+    scene.add(m); W.flag = m; flagRest = new Float32Array(rest);
+  }
+  function waveFlag(t) {
+    var g = W.flag.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, R = flagRest, n = P.length / 3, i, x, a, ph, ph2, dz, inv;
+    for (i = 0; i < n; i++) {
+      x = R[i * 2]; a = 0.05 + 0.11 * x; ph = 2.1 * x - 5.2 * t; ph2 = 1.3 * x - 3.1 * t + 1.7;
+      P[i * 3 + 2] = R[i * 2 + 1] + a * Math.sin(ph) + 0.04 * x * Math.sin(ph2); dz = a * 2.1 * Math.cos(ph) + 0.11 * Math.sin(ph) + 0.04 * x * 1.3 * Math.cos(ph2) + 0.04 * Math.sin(ph2);
+      inv = 1 / Math.sqrt(dz * dz + 1); N[i * 3] = -dz * inv; N[i * 3 + 1] = 0; N[i * 3 + 2] = inv;
+    }
+    g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+  }
+
   // ------------------------------------------------------------------ per-frame
   var swingT = 0;
   W.update = function (dt, camera, player) {
@@ -3681,6 +3717,7 @@ window.CAMPUS.site = {
     var ctx = W.ctx;
     ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swingT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
     if (ctx_clouds) ctx_clouds.position.x = (swingT * 1.5) % 400;
+    if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     if (W.sky) W.sky.position.copy(camera.position);
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed;
