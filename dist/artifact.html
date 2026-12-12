@@ -5002,6 +5002,7 @@ window.CAMPUS.site = {
     var cp = Math.cos(ep), sp = Math.sin(ep), y = oy * cp - z * sp; z = oy * sp + z * cp;
     R.ox = x; R.oy = 0.84 + y; R.oz = z;
   }
+  P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
   var TRAY_Y = 0.79;
   function renderNPC(i, n, near, camT, face) {
     var k;
@@ -5027,12 +5028,18 @@ window.CAMPUS.site = {
     put(parts.armL, i, 0.17 * wid + 0.02, 0.67, 0, angL, 1, 1, 1, n.zL, 0);
     put(parts.armR, i, -0.17 * wid - 0.02, 0.67, 0, angR, 1, 1, 1, n.zR, 0);
     if (n.kind === 'student' || n.id === 0) put(parts.pack, i, 0, 0.55, -0.145, 0, 1, 1, 1); else wz0(parts.pack.instanceMatrix.array, i * 16);
-    headPt(0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
-    headPt(-0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2 + 1, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
+    var blink = 0, ey = 1;                       // blink: eyes squash shut for ~0.14 s every 2.5-6 s (own period and offset per id), only drawn near
+    if (face) {
+      if (P.blinkForce !== null) blink = P.blinkForce;
+      else { var hv = Math.sin(n.id * 12.9898) * 43758.5453, per = 2.5 + 3.5 * (hv - Math.floor(hv)), bu = (camT + n.id * 1.7) % per; if (bu < 0.14) blink = Math.sin(bu * 22.44); }
+      ey = 1 - 0.88 * blink;
+    }
+    headPt(0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2, R.ox, R.oy, R.oz, hp, 1, ey, 1, 0, hy);
+    headPt(-0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2 + 1, R.ox, R.oy, R.oz, hp, 1, ey, 1, 0, hy);
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
       headPt(0, 0, 0, hy, hp);
-      put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
+      put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
       parts.cheek.setColorAt(fs, n.cheekC);
       for (k = 0; tf && k < tf.length; k++) {
         headPt(tf[k][0], tf[k][1], tf[k][2], hy, hp); put(parts.tuft, tuftSlot, R.ox, R.oy, R.oz, hp, tf[k][3], tf[k][3], tf[k][3], 0, hy);

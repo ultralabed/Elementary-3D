@@ -1,6 +1,7 @@
 // Runs the school in a headless browser, takes screenshots and prints numbers.
 //
 //   node tools/check.js <outdir> [--quick] [--extra='[{"name":"swing","time":11.5,"x":-10,"z":-55,"level":0,"yaw":0,"pitch":0.3,"dist":4}]']
+//   (an extra scene may also carry "eval": a line of script run in the page just before its screenshot)
 //
 // Needs Playwright (pre-installed in cloud sessions) and a local copy of three.js r128, because the CDN is not reachable
 // from the test machine:   npm install --prefix tools three@0.128.0     (or set THREE_MIN to a three.min.js file)
@@ -50,6 +51,7 @@ async function main() {
     await pg.waitForTimeout(s.wait || 4000);
     await pg.evaluate(s => CAMPUS.debug.setYaw(s.yaw || 0, s.pitch === undefined ? 0.52 : s.pitch, s.dist || 7.5), s);
     await pg.waitForTimeout(1200);
+    if (s.eval) { await pg.evaluate(s.eval); await pg.waitForTimeout(600); }      // a scene may run a line of page script first
     await pg.screenshot({ path: path.join(out, s.name + '.png') });
     res.scenes[s.name] = await stats(pg);
   }
