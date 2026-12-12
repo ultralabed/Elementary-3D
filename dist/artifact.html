@@ -5059,10 +5059,10 @@ window.CAMPUS.site = {
     var thL = -legA + legSit + n.lL, thR = legA + legSit + n.lR, sb = 1.5 * sit;      // thigh angles; sb: seated knee bend (thighs stay level, shins hang down)
     put(parts.legL, i, 0.065, 0.37, 0, thL, 1, 1, 1);
     put(parts.legR, i, -0.065, 0.37, 0, thR, 1, 1, 1);
-    put(parts.shin, i * 2, 0.065, 0.37 - 0.17 * Math.cos(thL), -0.17 * Math.sin(thL), thL + sb + (kA > 0 ? kA : 0), 1, 1, 1);      // shin at the end of the thigh, folded back by the bend
-    put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0), 1, 1, 1);
+    put(parts.shin, i * 2, 0.065, 0.37 - 0.17 * Math.cos(thL), -0.17 * Math.sin(thL), thL + sb + (kA > 0 ? kA : 0) + (n.kL || 0), 1, 1, 1);      // shin at the end of the thigh, folded back by the bend
+    put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0) + (n.kR || 0), 1, 1, 1);
     if (n.prop === 1) {                         // lunch tray: carried in front of the body, or on the table once seated
-      var seated = sit > 0.5, fz = seated ? 0.84 : 0.36 * s + 0.1, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
+      var seated = sit > 0.5, fz = seated ? 0.84 : (0.12 * wid + 0.03) * s + 0.135, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
       wm(parts.tray.instanceMatrix.array, i * 16, n.x + R.sh * fz, ty, n.z + R.ch * fz, 0, R.hs, 0, R.hc, 1, 1, 1);
     } else wz0(parts.tray.instanceMatrix.array, i * 16);
   }
@@ -5618,7 +5618,7 @@ window.CAMPUS.site = {
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
-      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.ln = n.jy = n.sx = 0;
+      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = 0;
     }
     for (i = 0; i < P.BALLS; i++) P.hideBall(i);
   };
@@ -5742,7 +5742,7 @@ window.CAMPUS.site = {
       n.scr = null; n.moving = false;
     }
     if (n.stT) releaseRef(n);
-    n.rEnd = 0; n.arrived = false; n.spdF = 1; n.lL = n.lR = 0;
+    n.rEnd = 0; n.arrived = false; n.spdF = 1; n.lL = n.lR = n.kL = n.kR = 0;
   }
   // called when a recess kid has been standing for a while: pick the next thing to do.  true = handled here
   B.recess = function (n) {
@@ -6056,7 +6056,7 @@ window.CAMPUS.site = {
   // ====================================================================== pose
   // Targets for the current character; the helpers below fill them in and B.pose eases the character towards them.
   var T = { hy: 0, hp: 0, ln: 0, sx: 0, aL: 0, wL: 0, zL: 0, aR: 0, wR: 0, zR: 0, lL: 0, lR: 0, jy: 0 };
-  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.jy = 0; }
+  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.kL = T.kR = T.jy = 0; }
   function armsOut(l, r) { T.aL = l; T.wL = 1; T.aR = r; T.wR = 1; }
 
   // nearest standing character of the same kind (for pairs who talk)
@@ -6074,8 +6074,8 @@ window.CAMPUS.site = {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
-        n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
-        if (Math.abs(n.hy) + Math.abs(n.hp) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.ln) + Math.abs(n.lL) + Math.abs(n.lR) < 0.02) { n.posed = false; n.hy = n.hp = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.ln = n.sx = 0; }
+        n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
+        if (Math.abs(n.hy) + Math.abs(n.hp) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.ln) + Math.abs(n.lL) + Math.abs(n.lR) + n.kL + n.kR < 0.02) { n.posed = false; n.kL = n.kR = 0; n.hy = n.hp = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.ln = n.sx = 0; }
       }
       return;
     }
@@ -6087,7 +6087,7 @@ window.CAMPUS.site = {
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
     n.wL = ez(n.wL, T.wL, kf); n.wR = ez(n.wR, T.wR, kf);
     if (T.wL > 0.01) n.aL = ez(n.aL, T.aL, kf); if (T.wR > 0.01) n.aR = ez(n.aR, T.aR, kf);
-    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.jy = T.jy;
+    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.jy = T.jy;
   };
 
   function studentPose(n, t, dt, sit) {
@@ -6097,7 +6097,7 @@ window.CAMPUS.site = {
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;
     } else if (scr && scr.type === 'slide') {
       ph = scr.ph;
-      if (ph === 1) { cc = scr.t * 5.5; armsOut(-2.5 + Math.sin(cc) * 0.5, -2.5 - Math.sin(cc) * 0.5); T.lL = -Math.sin(cc) * 0.7; T.lR = Math.sin(cc) * 0.7; T.hp = -0.2; }
+      if (ph === 1) { cc = scr.t * 5.5; armsOut(-2.5 + Math.sin(cc) * 0.5, -2.5 - Math.sin(cc) * 0.5); T.lL = -Math.sin(cc) * 0.7; T.lR = Math.sin(cc) * 0.7; T.kL = 1.2 * Math.max(0, -T.lL); T.kR = 1.2 * Math.max(0, -T.lR); T.hp = -0.2; }
       else if (ph === 2) { T.ln = 0.7; armsOut(-0.6, -0.6); T.hp = 0.3; }
       else if (ph === 3) { armsOut(-2.6, -2.6); T.ln = -0.25; T.zL = 0.25; T.zR = -0.25; T.hp = -0.1; }
     } else if (scr && scr.type === 'tag') {
