@@ -120,4 +120,6 @@ renderMs 每次跑會有大約 ±0.3 毫秒的誤差。軟體算圖的每秒格�
 
 ## 等使用者決定
 
-- （目前沒有）
+- **GitHub 不讓這個工作階段上傳了（2026-12-12 18:30 UTC 開始）。** 讀取正常，`git push` 回 403，GitHub 回報的權限是 `pull: true, push: false`（18:10 左右那次上傳還是成功的）。這是 GitHub 那邊的授權，不能繞過。**需要使用者做：** 到 https://claude.ai/connect-github 重新連結 GitHub，並確認 Claude GitHub App 在 `Elementary-3D` 這個 repo 上有「寫入」權限。
+  - 在修好之前：每一輪照樣做、照樣在本機 commit、照樣更新 Artifact；GitHub 和 GitHub Pages 網站會停在 `35ca81f`。每一輪開頭先試一次 `git push origin main` 和 `git push origin main:gh-pages`，成功了就把這一條刪掉。
+  - 風險：這台雲端機器是暫時的，還沒上傳的 commit 只存在這裡。
