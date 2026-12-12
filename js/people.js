@@ -348,10 +348,10 @@
     var thL = -legA + legSit + n.lL, thR = legA + legSit + n.lR, sb = 1.5 * sit;      // thigh angles; sb: seated knee bend (thighs stay level, shins hang down)
     put(parts.legL, i, 0.065, 0.37, 0, thL, 1, 1, 1);
     put(parts.legR, i, -0.065, 0.37, 0, thR, 1, 1, 1);
-    put(parts.shin, i * 2, 0.065, 0.37 - 0.17 * Math.cos(thL), -0.17 * Math.sin(thL), thL + sb + (kA > 0 ? kA : 0), 1, 1, 1);      // shin at the end of the thigh, folded back by the bend
-    put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0), 1, 1, 1);
+    put(parts.shin, i * 2, 0.065, 0.37 - 0.17 * Math.cos(thL), -0.17 * Math.sin(thL), thL + sb + (kA > 0 ? kA : 0) + (n.kL || 0), 1, 1, 1);      // shin at the end of the thigh, folded back by the bend
+    put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0) + (n.kR || 0), 1, 1, 1);
     if (n.prop === 1) {                         // lunch tray: carried in front of the body, or on the table once seated
-      var seated = sit > 0.5, fz = seated ? 0.84 : 0.36 * s + 0.1, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
+      var seated = sit > 0.5, fz = seated ? 0.84 : (0.12 * wid + 0.03) * s + 0.135, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
       wm(parts.tray.instanceMatrix.array, i * 16, n.x + R.sh * fz, ty, n.z + R.ch * fz, 0, R.hs, 0, R.hc, 1, 1, 1);
     } else wz0(parts.tray.instanceMatrix.array, i * 16);
   }
