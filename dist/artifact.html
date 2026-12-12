@@ -3719,9 +3719,9 @@ window.CAMPUS.site = {
   // so the two never meet in the lane.  Speed along a path follows speed limits (street, lane, arcs) with bounded acceleration
   // and braking; the time at every 0.25 m sample is tabulated once (P.t), so the pose at a given time is a table lookup.
   var BUS_MIN_PER_SEC = 0.3, BUS_ACC = 1.6, BUS_BRAKE = 2.0, BUS_LIM_STREET = 10, BUS_LIM_LANE = 8, BUS_LIM_ARC = 4;
-  var BUS_SCHED = [                                        // per bus (game minutes): parked at (morning), leaves at (morning), parked at (afternoon)
-    { mPark: 448.6, mLeave: 478.2, aPark: 883.2 },
-    { mPark: 447.4, mLeave: 477.0, aPark: 882.0 }
+  var BUS_SCHED = [                                        // per bus (game minutes): parked at (morning), leaves at (morning), parked at (afternoon), leaves at (afternoon)
+    { mPark: 448.6, mLeave: 478.2, aPark: 883.2, aLeave: 919.7 },
+    { mPark: 447.4, mLeave: 477.0, aPark: 882.0, aLeave: 918.5 }
   ];
   var busMeshes = [], busPaths = [], busOn = [false, false], busScratch = { x: 0, z: 0, rot: 0, spd: 0, hidden: true, parked: false, leaving: false };
   var busAct = [false, false], busLeave = [false, false], busX = [0, 0], busZ = [0, 0], busRot = [0, 0], busSpd = [0, 0], busAny = false;   // moving buses, read by the street cars
@@ -3773,7 +3773,9 @@ window.CAMPUS.site = {
     out = out || busScratch;
     var s = BUS_SCHED[k], b = L.buses[k], pin = busPaths[k].inn, pout = busPaths[k].out, ph = pin, sec;
     out.hidden = false; out.parked = false; out.leaving = false; out.spd = 0;
-    if (tMin >= s.aPark) out.parked = true;
+    if (tMin >= s.aEnd) { out.hidden = true; return out; }
+    else if (tMin >= s.aLeave) { sec = (tMin - s.aLeave) / BUS_MIN_PER_SEC; ph = pout; }
+    else if (tMin >= s.aPark) out.parked = true;
     else if (tMin >= s.aIn) sec = (tMin - s.aIn) / BUS_MIN_PER_SEC;
     else if (tMin >= s.mEnd) { out.hidden = true; return out; }
     else if (tMin >= s.mLeave) { sec = (tMin - s.mLeave) / BUS_MIN_PER_SEC; ph = pout; }
@@ -3793,7 +3795,7 @@ window.CAMPUS.site = {
         out: makePath([[bx, bz], [100, bz], [100, 93], [330, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
       };
       busPaths.push(pp);
-      s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC;
+      s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC; s.aEnd = s.aLeave + pp.out.T * BUS_MIN_PER_SEC;
       m = new THREE.Mesh(geo, matPlain); m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData.moves = true;
       m.frustumCulled = true; scene.add(m); busMeshes.push(m); W.cutMeshes.push(m);
     }
@@ -4718,6 +4720,8 @@ window.CAMPUS.site = {
     L.buses.forEach(function (b, bi) {
       for (i = -3; i <= 3; i++) spot('bus' + bi, b.x + i * 1.35, 60.3, { maxd: 12 });
     });
+    // bus doors (school side of each bus, 0.55 m outside its box): where children get off and on
+    L.buses.forEach(function (b, bi) { spot('door' + bi, b.x + 3.8, b.z - b.wid / 2 - 0.55, { maxd: 12, h: Math.PI }); });
     for (i = 0; i < 18; i++) spot('car', 52 + i * 2.3, 59.6, { maxd: 12 });
     for (i = 0; i < 12; i++) spot('drop', (i < 6 ? L.buses[0].x : L.buses[1].x) + ((i % 6) - 2.5) * 1.4, 60.2, { maxd: 12 });
 
@@ -4998,7 +5002,7 @@ window.CAMPUS.site = {
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, talkFace: null, mo: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, board: false, bdAt: 0, bT: 0, bD: 0, talkUntil: 0, talkFace: null, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -5379,7 +5383,7 @@ window.CAMPUS.site = {
     if (act === 'specials') { n.spRoom = L.specialRooms[cl.index % 6]; var list = nav.spots['special:' + n.spRoom]; return list[n.specialSlot % list.length]; }
     if (act === 'lunch') { var l = nm.lunch; return l[n.lunchIdx % l.length]; }
     if (act === 'recess') return pickSpot('rec:' + n.recessZone);
-    if (act === 'dismiss') return n.busRider ? pickSpot('bus' + n.busIdx) : pickSpot('car');
+    if (act === 'dismiss') return !n.busRider ? pickSpot('car') : (busPk[n.busIdx] ? nav.spots['door' + n.busIdx][0] : pickSpot('bus' + n.busIdx));
     return null;
   }
   function assignSlots() {
@@ -5408,18 +5412,43 @@ window.CAMPUS.site = {
   // Students leave early by exactly their own walking time so they arrive when the block starts.
   // route planning is spread over frames: at most this many new routes per simulation step (a class change would otherwise cost one long frame)
   var ROUTE_BUDGET = 4, routeBudget = ROUTE_BUDGET;
+  // the two school buses, evaluated once per simulation step (computeTick): parked now / already gone for the morning / gone or within 20 s of going for the afternoon (a time jump there counts the riders as aboard)
+  var busO = { x: 0, z: 0, rot: 0, spd: 0, hidden: true, parked: false, leaving: false };
+  var busPk = [false, false], busMLeft = [false, false], busALeft = [false, false], doorNext = [0, 0], DOOR_GAP = 0.3;
+  function busTick() {
+    var W = S.world, sc = W.busSched, k;
+    if (!W.busState || !W.buses || !sc) return;
+    for (k = 0; k < 2; k++) {
+      W.busState(k, clock.t, busO);
+      busPk[k] = busO.parked; busMLeft[k] = clock.t >= sc[k].mLeave; busALeft[k] = clock.t >= sc[k].aLeave - 20 * clock.minPerSec;
+    }
+  }
   var ARRIVE_SPREAD = 45, DISMISS_SPREAD = 55;      // real seconds over which arrivals / departures are spread
   function planStudent(n, snap) {
     if (n.pend) {                                          // waiting to get off the bus
       if (clock.now < n.pend.at || routeBudget <= 0) return;
+      var pd = n.pend.dest, bi = n.busRider ? n.busIdx : -1, sp;
+      if (bi >= 0 && !busMLeft[bi]) {                      // a bus rider steps out of the door of their own bus, one at a time
+        if (!busPk[bi] || clock.now + 1e-6 < doorNext[bi]) return;
+        doorNext[bi] = clock.now + DOOR_GAP; sp = nav.spots['door' + bi][0];
+      } else sp = bi >= 0 ? pickSpot('drop') : pickSpot('car');
       routeBudget--;
-      var pd = n.pend.dest; n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, pickSpot('drop')); goTo(n, pd, 0); return;
+      n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, sp); goTo(n, pd, 0); return;
+    }
+    if (n.bdAt > 0) {                                      // (after a time jump) standing beside the bus until it is time to board
+      if (!busPk[n.busIdx]) n.bdAt = 0;
+      else if (clock.now >= n.bdAt && routeBudget > 0) { routeBudget--; n.bdAt = 0; goTo(n, nav.spots['door' + n.busIdx][0], 0); n.board = true; n.leaving = true; }
     }
     var t = clock.t, b = BLOCKS[n.group], ci = blockIndex(n.group, t), dest, act;
     if (ci < 0 || b[ci][1] === 'hidden') { n.hidden = true; n.path = null; n.blk = ci; n.act = 'hidden'; n.dest = null; n.node = -1; return; }
     if (snap) {
       act = b[ci][1]; if (B) B.onAct(n, n.act, act); n.blk = ci; n.act = act; n.lookBlk = -1; dest = studentDest(n, act);
-      n.hidden = false; if (dest) { placeAt(n, dest); if (B) B.afterSnap(n, act, dest); } return;
+      n.hidden = false; n.board = false; n.bdAt = 0;
+      if (act === 'dismiss' && n.busRider) {               // a bus rider: already on the bus if it has gone, else beside it and walking to the door soon
+        if (busALeft[n.busIdx]) { n.hidden = true; n.dest = null; n.node = -1; return; }
+        dest = pickSpot('bus' + n.busIdx); if (busPk[n.busIdx]) n.bdAt = clock.now + 0.3 + rnd() * Math.max(0, Math.min(DISMISS_SPREAD * 0.5, (S.world.busSched[n.busIdx].aLeave - clock.t) / clock.minPerSec - 12));
+      }
+      if (dest) { placeAt(n, dest); if (B) B.afterSnap(n, act, dest); } return;
     }
     var ti = ci, nb = ci + 1;
     if (nb < b.length && b[nb][1] !== 'dismiss' && b[nb][1] !== 'hidden' && n.blk >= 0) {
@@ -5442,13 +5471,14 @@ window.CAMPUS.site = {
     n.rushing = (act === 'recess');
     if (dest === n.dest) return;
     goTo(n, dest, act === 'dismiss' ? rnd() * DISMISS_SPREAD : 0);
-    n.leaving = (act === 'dismiss');
+    n.board = (act === 'dismiss' && n.busRider && dest.key.charAt(0) === 'd');
+    n.leaving = (act === 'dismiss' && (!n.busRider || n.board));
   }
 
   // staff supervisors / coaches go a little early too
   var STAFF_LEAD = 12, tickRecess = false;
   function staffAct(g, t) { return (t >= T.MORNING && t < T.END) ? (t + STAFF_LEAD < T.DISMISS ? P.activity(g, t + STAFF_LEAD) : 'dismiss') : P.activity(g, t); }
-  function computeTick() { var t = clock.t; tickRecess = false; for (var g = 0; g < SCHED.length && !tickRecess; g++) tickRecess = staffAct(g, t) === 'recess'; }
+  function computeTick() { busTick(); var t = clock.t; tickRecess = false; for (var g = 0; g < SCHED.length && !tickRecess; g++) tickRecess = staffAct(g, t) === 'recess'; }
 
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
   var ESCORT_SPD = 1.3, LINE_SPD = 0.8;
@@ -5554,7 +5584,11 @@ window.CAMPUS.site = {
         n.y = L.surfaceY(n.x, n.z, n.level) + n.yo;
         n.faceTo = node.h != null ? node.h : null;
         if (n.jx || n.jz) { var r = L.resolve(n.x, n.z, 0.26, true, n.level); n.x = r.x; n.z = r.z; unstack(n); }
-        if (n.leaving) { n.hidden = true; n.leaving = false; }
+        if (n.leaving) {                                    // leaves: a car rider is picked up; a bus rider boards if the bus is still there, else waits beside it
+          n.leaving = false;
+          if (!n.board) n.hidden = true;
+          else { n.board = false; if (busPk[n.busIdx]) { n.hidden = true; n.bT = clock.t; n.bD = Math.hypot(n.x - nav.spots['door' + n.busIdx][0].x, n.z - nav.spots['door' + n.busIdx][0].z); } else goTo(n, pickSpot('bus' + n.busIdx), 0); }
+        }
         return;
       }
     } else {
@@ -5718,7 +5752,7 @@ window.CAMPUS.site = {
     computeTick(); if (B) B.reset();
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; if (n === player) continue;
-      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null;
+      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null;
       if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
       if (initial && n.kind === 'student' && P.activity(n.group, clock.t) === 'arrive') { n.hidden = true; plan(n, false); } else plan(n, true);
     }
