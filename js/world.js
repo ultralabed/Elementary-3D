@@ -779,17 +779,18 @@
   }
 
   // ---- light through the school day: sun path and colour keys, interpolated by hour
+  // (the school day runs about 7:15 to 15:35 and then starts over, so the path is centred on 11:30: low sun at both ends, highest at 11:30)
   var DK = [
     [7.5, 0xFFD9A0, 0.42, 0xFFE9D2, 0xA8B078, 0.50, 0xFFE6CC, 0xF2DDC6],
-    [9.5, 0xFFF1D0, 0.50, 0xE4EEFF, 0x9CB878, 0.55, 0xFFFFFF, 0xCFE8FA],
-    [12.5, 0xFFF7E6, 0.56, 0xE4EEFF, 0x9CB878, 0.58, 0xFFFFFF, 0xCFE8FA],
-    [14.5, 0xFFF1D0, 0.50, 0xE4EEFF, 0x9CB878, 0.55, 0xFFFFFF, 0xCFE8FA],
+    [9.0, 0xFFF1D0, 0.50, 0xE4EEFF, 0x9CB878, 0.55, 0xFFFFFF, 0xCFE8FA],
+    [11.5, 0xFFF7E6, 0.56, 0xE4EEFF, 0x9CB878, 0.58, 0xFFFFFF, 0xCFE8FA],
+    [14.0, 0xFFF1D0, 0.50, 0xE4EEFF, 0x9CB878, 0.55, 0xFFFFFF, 0xCFE8FA],
     [15.5, 0xFFC489, 0.44, 0xFFE0C4, 0xA8AC74, 0.50, 0xFFEAD8, 0xF4D3B4]
   ].map(function (k) { return [k[0], new THREE.Color(k[1]), k[2], new THREE.Color(k[3]), new THREE.Color(k[4]), k[5], new THREE.Color(k[6]), new THREE.Color(k[7])]; });
   var DL = W.light = { hour: 0, sunEl: 0, sunInt: 0, hemiInt: 0, sunColor: new THREE.Color(), hemiSky: new THREE.Color(), hemiGround: new THREE.Color(), skyTint: new THREE.Color(), fog: new THREE.Color() };
   var discBase = new THREE.Color(0xFFF2B0);
   W.dayLight = function (tMin) {
-    var h = Math.max(7, Math.min(17, tMin / 60)), th = (h - 12.5) / 6 * 1.73, el = 0.35 + 0.66 * Math.cos(th * 0.9), ce = Math.cos(el);
+    var h = Math.max(7, Math.min(16, tMin / 60)), th = (h - 11.5) / 4 * 1.4, el = 0.35 + 0.66 * Math.cos(th * 0.9), ce = Math.cos(el);
     W.sunDir.set(ce * -Math.sin(th), Math.sin(el), ce * Math.cos(th));
     var i = 0; while (i < DK.length - 2 && h > DK[i + 1][0]) i++;
     var a = DK[i], b = DK[i + 1], f = Math.max(0, Math.min(1, (h - a[0]) / (b[0] - a[0])));
