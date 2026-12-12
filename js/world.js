@@ -868,8 +868,8 @@
     { mPark: 448.6, mLeave: 478.2, aPark: 883.2 },
     { mPark: 447.4, mLeave: 477.0, aPark: 882.0 }
   ];
-  var busMeshes = [], busPaths = [], busOn = [false, false], busScratch = { x: 0, z: 0, rot: 0, spd: 0, hidden: true, parked: false };
-  var busAct = [false, false], busX = [0, 0], busZ = [0, 0], busRot = [0, 0], busSpd = [0, 0], busAny = false;   // moving buses, read by the street cars
+  var busMeshes = [], busPaths = [], busOn = [false, false], busScratch = { x: 0, z: 0, rot: 0, spd: 0, hidden: true, parked: false, leaving: false };
+  var busAct = [false, false], busLeave = [false, false], busX = [0, 0], busZ = [0, 0], busRot = [0, 0], busSpd = [0, 0], busAny = false;   // moving buses, read by the street cars
   // a path of straight pieces (speed limit lims[j] each) joined by circular arcs, sampled every 0.25 m: x, z, heading (rotation.y of a model facing +X),
   // distance d, speed v and time t at each sample; v0 / v1 = speed at the start / end
   function makePath(pts, radii, lims, v0, v1) {
@@ -917,7 +917,7 @@
   W.busState = function (k, tMin, out) {
     out = out || busScratch;
     var s = BUS_SCHED[k], b = L.buses[k], pin = busPaths[k].inn, pout = busPaths[k].out, ph = pin, sec;
-    out.hidden = false; out.parked = false; out.spd = 0;
+    out.hidden = false; out.parked = false; out.leaving = false; out.spd = 0;
     if (tMin >= s.aPark) out.parked = true;
     else if (tMin >= s.aIn) sec = (tMin - s.aIn) / BUS_MIN_PER_SEC;
     else if (tMin >= s.mEnd) { out.hidden = true; return out; }
@@ -925,7 +925,7 @@
     else if (tMin >= s.mPark) out.parked = true;
     else if (tMin >= s.mIn) sec = (tMin - s.mIn) / BUS_MIN_PER_SEC;
     else { out.hidden = true; return out; }
-    if (out.parked) { out.x = b.x; out.z = b.z; out.rot = 0; } else pathAt(ph, sec, out);
+    if (out.parked) { out.x = b.x; out.z = b.z; out.rot = 0; } else { pathAt(ph, sec, out); out.leaving = (ph === pout); }
     return out;
   };
   function buildBuses(scene) {
@@ -954,7 +954,7 @@
       if (st.hidden) { if (was) { m.visible = false; busOn[k] = false; } if (b.box) b.box.lv = -1; continue; }
       if (!was) { m.visible = true; busOn[k] = true; }
       m.position.set(st.x, 0, st.z); m.rotation.y = st.rot;
-      if (!st.parked) { busAct[k] = busAny = true; busX[k] = st.x; busZ[k] = st.z; busRot[k] = st.rot; busSpd[k] = st.spd; }
+      if (!st.parked) { busAct[k] = busAny = true; busX[k] = st.x; busZ[k] = st.z; busRot[k] = st.rot; busSpd[k] = st.spd; busLeave[k] = st.leaving; }
       if (b.box) {
         // blocks the player only while parked, and not while the player stands where the bus is (no sudden push)
         if (!st.parked) b.box.lv = -1;
@@ -981,11 +981,11 @@
         if (ax > 0 && ax < 10 && az < 2.5) sp = 0;
       }
       if (busAny) {
-        // the two junctions where the bus connectors meet the street are kept clear while a bus is coming (80 m before) or leaving (25 m after):
+        // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
         // cars outside wait at the edge, cars already inside hurry out
         if (c.z > 85 && c.z < 95) for (var jn = 0; jn < 2; jn++) {
           var jx = jn ? 100 : -60, claimed = false;
-          for (bk = 0; bk < 2; bk++) if (busAct[bk] && busX[bk] > jx - 80 && busX[bk] < jx + 25 && (busZ[bk] > 55 || busRot[bk] !== 0)) claimed = true;
+          for (bk = 0; bk < 2; bk++) if (busAct[bk] && busLeave[bk] === (jn === 1) && busX[bk] > jx - (jn ? 14 : 45) && busX[bk] < jx + 25) claimed = true;
           if (!claimed) continue;
           var jf = m.position.x + c.dir * 2.4, j0 = jx - 14, j1 = jx + 14;
           if (m.position.x > j0 && m.position.x < j1) sp = Math.max(sp, 8);
@@ -997,8 +997,8 @@
           var cr = Math.cos(busRot[bk]), sr = Math.sin(busRot[bk]), ex = 5.3 * Math.abs(cr) + 1.3 * Math.abs(sr), ez = 5.3 * Math.abs(sr) + 1.3 * Math.abs(cr);
           if (Math.abs(busZ[bk] - c.z) >= 2.2 + ez) continue;
           var ah = (busX[bk] - m.position.x) * c.dir;
-          if (ah > 0) { if (ah < 9 + ex) sp = 0; if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
-          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk] + 2); if (-ah < ex + 3.2) m.position.x += c.dir * (ex + 3.2 + ah); }
+          if (ah > 0) { if (ah < 9 + ex) sp = Math.min(sp, cr * c.dir > 0.5 ? busSpd[bk] : 0); if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
+          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2) m.position.x += c.dir * (ex + 3.2 + ah); }
         }
       }
       m.position.x += c.dir * sp * dt;
