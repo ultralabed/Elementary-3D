@@ -8,6 +8,89 @@
   var started = false, renderer, scene, camera, sun, hemi, clockFps = 0, fpsAvg = 60, last = 0, info = { calls: 0, triangles: 0 };
   var marker = null, P, Pl, H, nearNpc = null, orbitT = 0, tmpV = null, touchTalk = null;
   var SKY = 0xCFE8FA, hudInfo = {};
+  var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
+
+  // ---------------------------------------------------------------- automatic render quality
+  // Controller without any three.js: step(frameMs) once per rendered frame, returns the level to use.
+  function makeQualityController(numLevels, opt) {
+    opt = opt || {};
+    var o = {
+      startIgnore: opt.startIgnore || 3000, settle: opt.settle || 1000, maxSample: opt.maxSample || 250, tau: opt.tau || 1000,
+      downMs: opt.downMs || 28, downHold: opt.downHold || 2500, upMs: opt.upMs || 20, upBase: opt.upBase || 10000,
+      upMax: opt.upMax || 80000, failWin: opt.failWin || 8000, okWin: opt.okWin || 30000, hardMax: opt.hardMax || 1000
+    };
+    var c = {
+      level: 0, avg: 0, bigRun: 0, changes: 0, upWait: o.upBase,
+      t: 0, ignoreUntil: o.startIgnore, haveAvg: false, aboveSince: -1, belowSince: -1, lastUp: -1e9, upPending: false, lastChange: 0, lastDir: 0,
+      reset: function () {
+        c.t = 0; c.ignoreUntil = o.startIgnore; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.lastUp = -1e9; c.upPending = false;
+      },
+      setLevel: function (n) {
+        c.level = n; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.ignoreUntil = c.t + o.settle;
+      },
+      step: function (ms) {
+        c.t += ms;
+        if (ms > o.maxSample) c.bigRun++; else c.bigRun = 0;
+        if (ms <= 0 || c.t < c.ignoreUntil) return c.level;
+        // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device
+        if (c.bigRun === 1) return c.level;
+        if (ms > o.hardMax) ms = o.hardMax;
+        if (!c.haveAvg) { c.avg = ms; c.haveAvg = true; } else c.avg += (ms - c.avg) * (1 - Math.exp(-ms / o.tau));
+        if (c.upPending && c.t - c.lastUp >= o.okWin) { c.upWait = o.upBase; c.upPending = false; }
+        if (c.avg > o.downMs) {
+          c.belowSince = -1;
+          if (c.aboveSince < 0) c.aboveSince = c.t;
+          if (c.t - c.aboveSince >= o.downHold && c.level < numLevels - 1) {
+            if (c.t - c.lastUp <= o.failWin) c.upWait = Math.min(o.upMax, c.upWait * 2);
+            c.setLevel(c.level + 1); c.changes++; c.lastDir = 1; c.upPending = false;
+          }
+        } else if (c.avg < o.upMs) {
+          c.aboveSince = -1;
+          if (c.belowSince < 0) c.belowSince = c.t;
+          if (c.t - c.belowSince >= c.upWait && c.level > 0) {
+            c.setLevel(c.level - 1); c.lastUp = c.t; c.upPending = true; c.changes++; c.lastDir = -1;
+          }
+        } else { c.aboveSince = -1; c.belowSince = -1; }
+        return c.level;
+      }
+    };
+    return c;
+  }
+  // level list for a device pixel ratio; levels identical to the one before are dropped
+  function buildQualityLevels(dpr) {
+    var defs = [[2, 2048], [1.5, 2048], [1, 1024], [0.75, 1024], [0.6, 0]], out = [], i, d, pr, prev;
+    for (i = 0; i < defs.length; i++) {
+      d = defs[i]; pr = Math.min(dpr, d[0]);
+            prev = out[out.length - 1];
+      if (prev && prev.pr === pr && prev.shadow === d[1]) continue;
+      out.push({ cap: d[0], pr: pr, shadow: d[1] });
+    }
+    return out;
+  }
+  function currentPR() { var q = qLevels[qLevel]; return Math.min(window.devicePixelRatio || 1, q ? q.cap : 2); }
+  function applyQuality(n) {
+    var q = qLevels[n]; if (!q) return;
+    qLevel = n;
+    renderer.setPixelRatio(currentPR());
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (q.shadow > 0) {
+      if (sun.shadow.mapSize.x !== q.shadow) {
+        if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+        sun.shadow.mapSize.set(q.shadow, q.shadow);
+      }
+      sun.castShadow = true;
+    } else sun.castShadow = false;
+  }
+  function qualityInfo() {
+    var q = qLevels[qLevel];
+    return { auto: qAuto, level: qLevel, levels: qLevels.length, pixelRatio: renderer ? renderer.getPixelRatio() : 0, shadow: q && q.shadow > 0 ? sun.shadow.mapSize.x : 0, avgMs: qCtrl ? Math.round(qCtrl.avg * 10) / 10 : 0 };
+  }
+  function setQuality(x) {
+    if (x === 'auto') { qAuto = true; qCtrl.reset(); qCtrl.level = qLevel; return qualityInfo(); }
+    var n = Math.max(0, Math.min(qLevels.length - 1, Math.round(Number(x)) || 0));
+    qAuto = false; qCtrl.level = n; applyQuality(n);
+    return qualityInfo();
+  }
 
   function boot() {
     var loadMsg = document.getElementById('loadMsg'), startBtn = document.getElementById('startBtn');
@@ -22,6 +105,8 @@
     } catch (e) { loadMsg.textContent = 'WebGL is not available in this browser.'; return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    qLevels = buildQualityLevels(window.devicePixelRatio || 1);
+    qCtrl = makeQualityController(qLevels.length);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.id = 'scene';
@@ -38,6 +123,12 @@
     var sc = sun.shadow.camera; sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
     scene.add(sun); scene.add(sun.target);
+    (function () {
+      var m = /[?&]q=([^&]*)/.exec(window.location.search), v = m ? decodeURIComponent(m[1]) : '';
+      if (v === 'auto') qAuto = true;
+      else if (/^[0-4]$/.test(v)) { qAuto = false; applyQuality(Math.min(+v, qLevels.length - 1)); qCtrl.level = qLevel; }
+      else qAuto = !navigator.webdriver;
+    })();
 
     loadMsg.textContent = 'Building the school...';
     // give the browser a moment to paint the overlay, then build the world
@@ -84,10 +175,11 @@
   function start() {
     if (started) return;
     if (S.audio) S.audio.init();          // we are inside a user gesture (click / key): audio may start
+    if (qCtrl) qCtrl.reset();
     started = true; Pl.enabled = true; document.getElementById('overlay').hidden = true; renderer.domElement.focus();
   }
   function onResize() {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(currentPR());
     renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   }
 
@@ -119,7 +211,7 @@
     if (!right) { right = new THREE.Vector3(); up = new THREE.Vector3(); tmpUp = new THREE.Vector3(0, 1, 0); dir = new THREE.Vector3(); }
     dir.copy(S.world.sunDir);
     right.crossVectors(tmpUp, dir).normalize(); up.crossVectors(dir, right).normalize();
-    var texel = 110 / 2048, t = tmpV.set(cx, 0, cz);
+    var texel = 110 / sun.shadow.mapSize.x, t = tmpV.set(cx, 0, cz);
     var a = Math.round(t.dot(right) / texel) * texel, b = Math.round(t.dot(up) / texel) * texel, c = t.dot(dir);
     sun.target.position.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(dir, c);
     sun.position.copy(sun.target.position).addScaledVector(dir, 160);
@@ -128,7 +220,7 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    var frameMs = now - last, dt = Math.min(0.05, frameMs / 1000 || 0.016); last = now;
     if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
     if (started) {
       Pl.update(dt);
@@ -156,6 +248,14 @@
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;
     H.update(hudInfo);
     if (S.audio) S.audio.update(dt, Pl, started);
+    if (qAuto) {
+      var ql = qCtrl.step(frameMs);
+      if (ql !== qLevel) {
+        var wasDown = ql > qLevel;
+        applyQuality(ql);
+        if (wasDown && !qToastShown) { qToastShown = true; H.toast('Graphics lowered to keep things smooth', 3); }
+      }
+    }
     renderer.info.reset();
     renderer.render(scene, camera);
     info.calls = renderer.info.render.calls; info.triangles = renderer.info.render.triangles;
@@ -218,7 +318,7 @@
       return {
         x: Pl.x, z: Pl.z, y: Pl.y, level: Pl.level, place: L.placeAt(Pl.x, Pl.z, Pl.level), period: P.blockName(), time: P.clock.t / 60, clock: P.fmtTime(),
         inside: Pl.inside, npcCount: P.count(), visibleNpc: P.visibleCount(), fps: Math.round(fpsAvg), calls: info.calls, triangles: info.triangles,
-        roofVisible: S.world.roofGroup.visible, upperRoofVisible: S.world.roofUpGroup.visible, upperVisible: S.world.upperGroup.visible, upperDrawn: P.drawnOnLevel(1), programs: renderer.info.programs ? renderer.info.programs.length : 0, light: { hour: S.world.light.hour, sunEl: S.world.light.sunEl, sunInt: S.world.light.sunInt, hemiInt: S.world.light.hemiInt }, fast: P.clock.fast, started: started, fp: Pl.fp, muted: !!(S.audio && S.audio.muted), camDist: Pl.camDist, zoom: Pl.dist, cutOn: S.world.cut.uCutOn.value
+        roofVisible: S.world.roofGroup.visible, upperRoofVisible: S.world.roofUpGroup.visible, upperVisible: S.world.upperGroup.visible, upperDrawn: P.drawnOnLevel(1), programs: renderer.info.programs ? renderer.info.programs.length : 0, light: { hour: S.world.light.hour, sunEl: S.world.light.sunEl, sunInt: S.world.light.sunInt, hemiInt: S.world.light.hemiInt }, fast: P.clock.fast, quality: qualityInfo(), started: started, fp: Pl.fp, muted: !!(S.audio && S.audio.muted), camDist: Pl.camDist, zoom: Pl.dist, cutOn: S.world.cut.uCutOn.value
       };
     },
     // advance only the simulation (no rendering) - used by tests
@@ -228,6 +328,10 @@
     },
     npcs: function () { return P.list.filter(function (n) { return n !== P.player(); }); },
     renderInfo: function () { return { calls: info.calls, triangles: info.triangles }; },
+    setQuality: setQuality,
+    quality: qualityInfo,
+    makeQualityController: makeQualityController,
+    buildQualityLevels: buildQualityLevels,
     setFast: function (f) { P.clock.fast = !!f; },
     cameraObj: function () { return camera; },
     rendererObj: function () { return renderer; }
