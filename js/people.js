@@ -158,7 +158,8 @@
       head: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.16, 0.16, 0.16, W1, null, 10); }),
       hair: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.17, 0.17, 0.17, W1, null, 9); }),
       eyes: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.022, 0.03, 0.02, W1, null, 5); }),
-      arm: geoOf(function (l) { U.cyl(l, 0, -0.12, 0, 0.04, 0.04, 0.24, W1, 6); U.sph(l, 0, -0.25, 0, 0.05, 0.05, 0.05, W1, null, 6); }),
+      arm: geoOf(function (l) { U.cyl(l, 0, -0.0775, 0, 0.04, 0.04, 0.155, W1, 6); }),      // upper arm: shoulder to elbow (0.12) plus 0.035 past the elbow to hide the gap of a bent elbow
+      forearm: geoOf(function (l) { U.cyl(l, 0, -0.0425, 0, 0.04, 0.04, 0.155, W1, 6); U.sph(l, 0, -0.13, 0, 0.05, 0.05, 0.05, W1, null, 6); }),      // origin at the elbow; runs 0.035 above it, hand ball 0.13 below
       leg: geoOf(function (l) { U.cyl(l, 0, -0.11, 0, 0.055, 0.055, 0.22, W1, 6); }),      // thigh: hip to knee (0.17) plus one radius past the knee to hide the gap of a bent knee
       shin: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.055, 0.055, 0.22, W1, 6); U.sph(l, 0, -0.20, 0.025, 0.065, 0.045, 0.09, W1, null, 6); }),      // origin at the knee; runs 0.05 above it, foot blob at the ankle
       pack: geoOf(function (l) { U.box(l, 0, 0, 0, 0.22, 0.27, 0.1, W1); })
@@ -177,13 +178,13 @@
     defs.ball = geoOf(function (l) { U.sph(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, null, 8); });
     mk('tray', defs.tray, N, C('#E8504A')); mk('ball', defs.ball, BALLS, C('#FF8A33'));
     for (var bi = 0; bi < BALLS; bi++) wz0(parts.ball.instanceMatrix.array, bi * 16);
-    mk('armL', defs.arm, N); mk('armR', defs.arm, N); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('pack', defs.pack, N);
+    mk('armL', defs.arm, N); mk('armR', defs.arm, N); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('forearm', defs.forearm, N * 2); mk('pack', defs.pack, N);
     npcs.forEach(function (n, i) {
       parts.body.setColorAt(i, C(n.shirt)); parts.head.setColorAt(i, C(n.skin)); parts.hair.setColorAt(i, C(n.hairColor));
-      parts.armL.setColorAt(i, C(n.shirt)); parts.armR.setColorAt(i, C(n.shirt)); parts.legL.setColorAt(i, C(n.pants)); parts.legR.setColorAt(i, C(n.pants)); parts.shin.setColorAt(i * 2, C(n.pants)); parts.shin.setColorAt(i * 2 + 1, C(n.pants));
+      parts.armL.setColorAt(i, C(n.shirt)); parts.armR.setColorAt(i, C(n.shirt)); parts.legL.setColorAt(i, C(n.pants)); parts.legR.setColorAt(i, C(n.pants)); parts.shin.setColorAt(i * 2, C(n.pants)); parts.shin.setColorAt(i * 2 + 1, C(n.pants)); parts.forearm.setColorAt(i * 2, C(n.skin)); parts.forearm.setColorAt(i * 2 + 1, C(n.skin));
       parts.pack.setColorAt(i, C(n.pack));
     });
-    ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
+    ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'forearm', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
     makeFaceParts();
   }
 
@@ -266,7 +267,7 @@
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
   var FACE_KEYS = ['mouth', 'shine', 'cheek'];
-  var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'tray', 'ball', 'tuft'], FACE_KEYS);
+  var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'forearm', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
   // scale.  R.ln leans everything that is put while it is set (about the hips).  Quaternion = Ry(h+ey) * Rz(rz) * Rx(rx).
@@ -298,7 +299,7 @@
     var k;
     if (n.hidden || n.cull) {
       for (k = 0; k < PART_KEYS.length; k++) wz0(parts[PART_KEYS[k]].instanceMatrix.array, i * 16);
-      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
+      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.forearm.instanceMatrix.array, i * 32); wz0(parts.forearm.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
     }
     var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
@@ -315,8 +316,15 @@
     if (hy === 0 && hp === 0) put(parts.head, i, 0, 0.84, 0, 0, 1, 1, 1); else put(parts.head, i, 0, 0.84, 0, hp, 1, 1, 1, 0, hy);
     var hsty = HAIR_STYLE[n.hairStyle];
     if (hsty) { headPt(0, hsty[0], hsty[1], hy, hp); put(parts.hair, i, R.ox, R.oy, R.oz, hp, hsty[2], hsty[3], hsty[4], 0, hy); } else wz0(parts.hair.instanceMatrix.array, i * 16);
-    put(parts.armL, i, 0.17 * wid + 0.02, 0.67, 0, angL, 1, 1, 1, n.zL, 0);
-    put(parts.armR, i, -0.17 * wid - 0.02, 0.67, 0, angR, 1, 1, 1, n.zR, 0);
+    // elbow bend of the forearms (>= 0, folds forward/up): standing 0.15, walking 0.25-0.6 growing as the arm swings forward, running ~1.35, seated 0.9; posed arms ease to 0.12 so their hands stay put
+    var mv = Math.min(1, n.amp * 2), run = Math.min(1, Math.max(0, (n.amp - 1.1) / 0.09)), fwL = Math.min(1, Math.max(0, -baseL + armSit) / 0.7), fwR = Math.min(1, Math.max(0, -baseR + armSit) / 0.7);
+    var frL = (0.15 + (0.25 + 0.4 * fwL - 0.15) * mv) * (1 - run) + 1.35 * run, frR = (0.15 + (0.25 + 0.4 * fwR - 0.15) * mv) * (1 - run) + 1.35 * run;
+    var bdL = (frL * (1 - sit) + 0.9 * sit) * (1 - n.wL) + 0.12 * n.wL, bdR = (frR * (1 - sit) + 0.9 * sit) * (1 - n.wR) + 0.12 * n.wR;
+    var aX = 0.17 * wid + 0.02, cL = Math.cos(angL), cR = Math.cos(angR);
+    put(parts.armL, i, aX, 0.67, 0, angL, 1, 1, 1, n.zL, 0);
+    put(parts.armR, i, -aX, 0.67, 0, angR, 1, 1, 1, n.zR, 0);
+    put(parts.forearm, i * 2, aX + 0.12 * cL * Math.sin(n.zL), 0.67 - 0.12 * cL * Math.cos(n.zL), -0.12 * Math.sin(angL), angL - bdL, 1, 1, 1, n.zL, 0);      // forearm hangs from the elbow, at the end of the upper arm
+    put(parts.forearm, i * 2 + 1, -aX + 0.12 * cR * Math.sin(n.zR), 0.67 - 0.12 * cR * Math.cos(n.zR), -0.12 * Math.sin(angR), angR - bdR, 1, 1, 1, n.zR, 0);
     if (n.kind === 'student' || n.id === 0) put(parts.pack, i, 0, 0.55, -0.145, 0, 1, 1, 1); else wz0(parts.pack.instanceMatrix.array, i * 16);
     var blink = 0, ey = 1;                       // blink: eyes squash shut for ~0.14 s every 2.5-6 s (own period and offset per id), only drawn near
     if (face) {
