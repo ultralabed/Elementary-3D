@@ -85,7 +85,7 @@
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -242,13 +242,13 @@
       m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
       parts.body.parent.add(m); parts[key] = m; return m;
     };
-    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 8, 6); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
     var pink = C('#F07C7C');
     npcs.forEach(function (n) { n.hx = hairExtra(n); n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor); });
   }
   function faceBegin() { faceSlot = 0; tuftSlot = 0; }
   function faceEnd() {
-    parts.mouth.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
+    parts.mouth.count = parts.mopen.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
     parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true;
   }
 
@@ -267,7 +267,7 @@
   var HAIR_STYLE = [ // offset y,z and scale x,y,z of the hair blob relative to the head centre
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
-  var FACE_KEYS = ['mouth', 'shine', 'cheek'];
+  var FACE_KEYS = ['mouth', 'mopen', 'shine', 'cheek'];
   var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'forearm', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
@@ -294,6 +294,7 @@
     var cp = Math.cos(ep), sp = Math.sin(ep), y = oy * cp - z * sp; z = oy * sp + z * cp;
     R.ox = x; R.oy = 0.84 + y; R.oz = z;
   }
+  P.mouthForce = null;      // test hook: a number 0..1 overrides every near character's mouth-open amount; null = from the talking pose
   P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
   var TRAY_Y = 0.79;
   // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
@@ -357,6 +358,7 @@
     headPt(-0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2 + 1, R.ox, R.oy, R.oz, hp, 1, ey, 1, 0, hy);
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
+      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo || 0); headPt(0, -0.052, 0.145, hy, hp); put(parts.mopen, fs, R.ox, R.oy, R.oz, hp, mo > 0.02 ? 0.75 + 0.25 * mo : 0, mo, mo > 0.02 ? 1 : 0, 0, hy);
       headPt(0, 0, 0, hy, hp);
       put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
       parts.cheek.setColorAt(fs, n.cheekC);
@@ -593,7 +595,11 @@
     if (n.hidden) return;
     if (n.scr) { B.script(n, dt); return; }
     n.sit += ((n.sitTarget && !n.path ? 1 : 0) - n.sit) * Math.min(1, dt * 8);
-    if (n.talkUntil > clock.now) { n.moving = false; return; }
+    if (n.talkUntil > clock.now) {
+      n.moving = false;
+      if (n.faceTo != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.faceTo - n.h), Math.cos(n.faceTo - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
+      return;
+    }
     if (!n.path) {
       n.moving = false;
       if (n.kind === 'student') {                           // wander between recess spots

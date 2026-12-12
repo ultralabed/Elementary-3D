@@ -96,7 +96,7 @@
     var n = P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level);
     if (!n) { H.toast('Nobody close enough - walk up to someone and press F', 1.8); return; }
     // face the player and speak
-    n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z); n.h = n.faceTo;
+    if (n.sit < 0.5) n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z);     // (seated ones only turn the head)
     var line = P.speak(n);
     H.say(n, line, 3.4);
     if (S.audio) S.audio.talk(n, line);
