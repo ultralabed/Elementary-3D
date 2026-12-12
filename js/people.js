@@ -367,7 +367,8 @@
   P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level) {
     if (!player) return;
     player.y = y || 0; player.level = level || 0;
-    player.x = x; player.z = z; player.h = h; player.moving = moving; player.amp = amp; var pn = performance.now(); player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // eased by real time, not per call player.hidden = !visible; player.phase = phase; player.sit = 0;
+    player.x = x; player.z = z; player.h = h; player.moving = moving; player.amp = amp; var pn = performance.now(); player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // runK is eased by real time, not per call
+    player.hidden = !visible; player.phase = phase; player.sit = 0;
   };
 
   // ===================================================== routing / planning
