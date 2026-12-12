@@ -17,10 +17,10 @@
     var o = {
       startIgnore: opt.startIgnore || 3000, settle: opt.settle || 1000, maxSample: opt.maxSample || 250, tau: opt.tau || 1000,
       downMs: opt.downMs || 28, downHold: opt.downHold || 2500, upMs: opt.upMs || 20, upBase: opt.upBase || 10000,
-      upMax: opt.upMax || 80000, failWin: opt.failWin || 8000, okWin: opt.okWin || 30000, hardMax: opt.hardMax || 1000, valMax: opt.valMax || 100, lockBase: opt.lockBase || 60000, lockMax: opt.lockMax || 480000
+      upMax: opt.upMax || 80000, failWin: opt.failWin || 8000, okWin: opt.okWin || 30000, hardMax: opt.hardMax || 1000, valMax: opt.valMax || 100, lockBase: opt.lockBase || 60000, lockMax: opt.lockMax || 480000, warm: opt.warm || 600
     };
     var c = {
-      level: 0, avg: 0, avgRaw: 0, bigRun: 0, refLevel: -1, refAvg: 0, downLock: o.lockBase, downLockUntil: -1, changes: 0, upWait: o.upBase,
+      level: 0, avg: 0, avgRaw: 0, warmT: 0, bigRun: 0, refLevel: -1, refAvg: 0, downLock: o.lockBase, downLockUntil: -1, changes: 0, upWait: o.upBase,
       t: 0, ignoreUntil: o.startIgnore, haveAvg: false, aboveSince: -1, belowSince: -1, lastUp: -1e9, upPending: false, lastChange: 0, lastDir: 0,
       reset: function () {
         c.t = 0; c.ignoreUntil = o.startIgnore; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.lastUp = -1e9; c.upPending = false; c.refLevel = -1; c.downLockUntil = -1; c.downLock = o.lockBase;
@@ -35,8 +35,15 @@
         // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device
         if (c.bigRun === 1) return c.level;
         if (ms > o.hardMax) ms = o.hardMax;
-        var v = ms < o.valMax ? ms : o.valMax, w = 1 - Math.exp(-ms / o.tau);
-        if (!c.haveAvg) { c.avg = v; c.avgRaw = ms; c.haveAvg = true; } else { c.avg += (v - c.avg) * w; c.avgRaw += (ms - c.avgRaw) * w; }
+        var v = ms < o.valMax ? ms : o.valMax, w;
+        // after a restart the average is a plain mean for the first 0.6 s (one noisy frame must not decide anything), then exponential
+        if (!c.haveAvg) { c.avg = v; c.avgRaw = ms; c.haveAvg = true; c.warmT = ms; }
+        else {
+          w = c.warmT < o.warm ? ms / (c.warmT + ms) : 1 - Math.exp(-ms / o.tau);
+          c.avg += (v - c.avg) * w; c.avgRaw += (ms - c.avgRaw) * w;
+          if (c.warmT < o.warm) c.warmT += ms;
+        }
+        if (c.warmT < o.warm) return c.level;
         if (c.upPending && c.t - c.lastUp >= o.okWin) { c.upWait = o.upBase; c.upPending = false; }
         if (c.avg > o.downMs) {
           c.belowSince = -1;
