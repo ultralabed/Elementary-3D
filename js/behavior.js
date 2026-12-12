@@ -267,7 +267,7 @@
         if (sc.d0 === undefined) { sc.sx = n.x; sc.sz = n.z; sc.d0 = Math.max(0.5, Math.hypot(tx - n.x, tz - 1.75 - n.z) / 2.6); }
         var u = Math.min(1, sc.t / sc.d0), e0 = ease3(u);
         n.x = sc.sx + (tx - sc.sx) * e0; n.z = sc.sz + (tz - 1.75 - sc.sz) * e0; n.y = 0; n.h += wrap(0 - n.h) * Math.min(1, dt * 8);
-        n.moving = u < 1; n.amp = 0.8; n.phase += dt * 6; n.sit += (0 - n.sit) * Math.min(1, dt * 10);
+        n.moving = u < 1; n.amp = 0.8; n.runK = 0; n.phase += dt * 6; n.sit += (0 - n.sit) * Math.min(1, dt * 10);
         if (sc.t >= sc.d0) { sc.ph = 1; sc.t = 0; } break; }
       case 1: {                                                    // climb
         var u1 = Math.min(1, sc.t / 2.2); n.x = tx; n.z = tz - 1.75; n.y = 1.78 * u1; n.h = 0;
@@ -331,7 +331,7 @@
         m.x = clamp(m.x + sc.vx * dt, a.x0 + 0.3, a.x1 - 0.3); m.z = clamp(m.z + sc.vz * dt, a.z0 + 0.3, a.z1 - 0.3);
         var sp = Math.hypot(sc.vx, sc.vz);
         if (sp > 0.3) { m.h += wrap(Math.atan2(sc.vx, sc.vz) - m.h) * Math.min(1, dt * 10); }
-        m.moving = sp > 0.3; m.amp = ez(m.amp, Math.min(1.2, sp / 4), Math.min(1, dt * 8)); m.phase += dt * Math.max(sp, 0.01) * 2.4;
+        m.runK = ez(m.runK, sp > 2.5 ? 1 : 0, Math.min(1, dt * 8)); m.moving = sp > 0.3; m.amp = ez(m.amp, Math.min(1.2, sp / 4), Math.min(1, dt * 8)); m.phase += dt * Math.max(sp, 0.01) * 2.4;
         L.surface(m); m.y += m.yo;
         if (now > sc.until) { endTag(m); }
       }
@@ -458,7 +458,7 @@
             slideRank++;
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
               var qs2 = Math.min(qd, 2.2 * dt); n.x += qdx / qd * qs2; n.z += qdz / qd * qs2; n.h += wrap(Math.atan2(qdx, qdz) - n.h) * Math.min(1, dt * 10);
-              n.moving = true; n.amp = 0.7; n.phase += dt * 5.5;
+              n.moving = true; n.amp = 0.7; n.runK = 0; n.phase += dt * 5.5;
             } else { n.moving = false; n.faceTo = 0; }
           } else { n.arrived = true; startStation(n); }
         }

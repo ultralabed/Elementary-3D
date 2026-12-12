@@ -7,7 +7,7 @@
 // from the test machine:   npm install --prefix tools three@0.128.0     (or set THREE_MIN to a three.min.js file)
 //
 // Exit code 1 means a console error or page error was seen. The numbers to compare between runs are draw calls,
-// triangles and drawMs (average milliseconds to write everybody's body parts, from 200 repeats in one scene: steady to a few
+// triangles and drawMs (average milliseconds for the pose update B.pose plus writing everybody's body-part matrices, from 200 repeats in one scene: steady to a few
 // percent). renderMsAvg / renderMsP90 are the same block timed on 10 live frames and swing by about 1 ms on the test machine.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');

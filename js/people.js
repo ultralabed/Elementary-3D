@@ -85,7 +85,7 @@
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
+      amp: 0, runK: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -317,7 +317,7 @@
     var hsty = HAIR_STYLE[n.hairStyle];
     if (hsty) { headPt(0, hsty[0], hsty[1], hy, hp); put(parts.hair, i, R.ox, R.oy, R.oz, hp, hsty[2], hsty[3], hsty[4], 0, hy); } else wz0(parts.hair.instanceMatrix.array, i * 16);
     // elbow bend of the forearms (>= 0, folds forward/up): standing 0.15, walking 0.25-0.6 growing as the arm swings forward, running ~1.35, seated 0.9; posed arms ease to 0.12 so their hands stay put
-    var mv = n.moving ? Math.min(1, n.amp * 2) : 0, run = n.moving ? Math.min(1, Math.max(0, (n.amp - 1.1) / 0.09)) : 0, fwL = Math.min(1, Math.max(0, -baseL + armSit) / 0.7), fwR = Math.min(1, Math.max(0, -baseR + armSit) / 0.7);
+    var mv = n.moving ? Math.min(1, n.amp * 2) : 0, run = n.moving ? n.runK : 0, fwL = Math.min(1, Math.max(0, -baseL + armSit) / 0.7), fwR = Math.min(1, Math.max(0, -baseR + armSit) / 0.7);
     var frL = (0.15 + (0.25 + 0.4 * fwL - 0.15) * mv) * (1 - run) + 1.35 * run, frR = (0.15 + (0.25 + 0.4 * fwR - 0.15) * mv) * (1 - run) + 1.35 * run;
     var bdL = (frL * (1 - sit) + 0.9 * sit) * (1 - n.wL) + 0.12 * n.wL, bdR = (frR * (1 - sit) + 0.9 * sit) * (1 - n.wR) + 0.12 * n.wR;
     var aX = 0.17 * wid + 0.02, cL = Math.cos(angL), cR = Math.cos(angR);
@@ -367,7 +367,7 @@
   P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level) {
     if (!player) return;
     player.y = y || 0; player.level = level || 0;
-    player.x = x; player.z = z; player.h = h; player.moving = moving; player.amp = amp; player.hidden = !visible; player.phase = phase; player.sit = 0;
+    player.x = x; player.z = z; player.h = h; player.moving = moving; player.amp = amp; var pn = performance.now(); player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // eased by real time, not per call player.hidden = !visible; player.phase = phase; player.sit = 0;
   };
 
   // ===================================================== routing / planning
@@ -617,6 +617,7 @@
       var da = Math.atan2(dx, dz) - n.h; da = Math.atan2(Math.sin(da), Math.cos(da));
       n.h += da * Math.min(1, dt * 10);
       n.amp += (Math.min(1.2, spd / 4.0) - n.amp) * Math.min(1, dt * 8);
+      n.runK += (((n.rushing && n.act === 'recess') || n.peOn ? 1 : 0) - n.runK) * Math.min(1, dt * 8);   // runK: 0 walking arms .. 1 pumping elbows; set by what the child does (recess rush, PE jogging), never by speed
       n.phase += dt * spd * 2.4;
       // stuck watchdog: no progress for 2.5 s -> jump to the node
       if (Math.abs(dist - n.lastD) < 0.01 && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
@@ -827,7 +828,7 @@
     for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);
   };
-  // timing aid: re-runs only the matrix-writing block (no simulation, camT untouched, dt = 0) and returns the average ms per run
+  // timing aid: re-runs the pose update (B.pose) and the matrix writing (no simulation, camT untouched, dt = 0) and returns the average ms per run
   P.bench = function (reps) {
     if (!lastArgs || !player) return 0;
     var keep = P.renderMs, t = performance.now(), r = reps || 100;
