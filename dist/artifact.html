@@ -4897,6 +4897,7 @@ window.CAMPUS.site = {
     });
     ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'forearm', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
     makeFaceParts();
+    sig = new Float64Array(N * SG); sig.fill(NaN);
   }
 
   // ------------------------------------------------ face details and extra hair
@@ -5006,8 +5007,21 @@ window.CAMPUS.site = {
   }
   P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
   var TRAY_Y = 0.79;
+  // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
+  var SG = 28, sig = null, sv = new Float64Array(SG), benching = false;
+  P.noSkip = false;      // test hook: true = always rewrite (old behaviour)
+  function changed(i, n, near) {
+    var o = i * SG, d = false, k;
+    sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = n.h || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
+    sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.moving) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
+    sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = 0;
+    for (k = 0; k < SG; k++) { if (sig[o + k] !== sv[k]) { d = true; sig[o + k] = sv[k]; } }
+    return d;
+  }
   function renderNPC(i, n, near, camT, face) {
     var k;
+    if (face) { sig[i * SG] = NaN; n.wr = true; }
+    else { var w = P.noSkip ? true : (benching ? n.wr : changed(i, n, near)); if (!benching) n.wr = w; if (!w) return; }
     if (n.hidden || n.cull) {
       for (k = 0; k < PART_KEYS.length; k++) wz0(parts[PART_KEYS[k]].instanceMatrix.array, i * 16);
       wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.forearm.instanceMatrix.array, i * 32); wz0(parts.forearm.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
@@ -5015,7 +5029,7 @@ window.CAMPUS.site = {
     var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
       if (n.moving) { legA = Math.sin(n.phase) * 0.75 * n.amp; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp; kA = 0.9 * n.amp * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
-      else bob = Math.sin(camT * 2.2 + n.id) * 0.006;
+      else if (face) bob = Math.sin(camT * 2.2 + n.id) * 0.006;
     }
     var legSit = -1.5 * sit, armSit = -0.55 * sit, baseL = legA * 0.9 + armSit, baseR = -legA * 0.9 + armSit;
     var angL = baseL + (n.aL - baseL) * n.wL, angR = baseR + (n.aR - baseR) * n.wR;
@@ -5544,8 +5558,25 @@ window.CAMPUS.site = {
   P.bench = function (reps) {
     if (!lastArgs || !player) return 0;
     var keep = P.renderMs, t = performance.now(), r = reps || 100;
+    benching = true;
     for (var j = 0; j < r; j++) drawAll(0, lastArgs[0], lastArgs[1], lastArgs[2], lastArgs[3]);
+    benching = false;
     var ms = (performance.now() - t) / r; P.renderMs = keep; return ms;
+  };
+  // how many visible characters were skipped (not rewritten) in the last real frame
+  P.skipStats = function () { var sk = 0, tot = 0; for (var i = 0; i < npcs.length; i++) { var n = npcs[i]; if (n.hidden || n.cull) continue; tot++; if (n.wr === false) sk++; } return { skipped: sk, total: tot }; };
+  // test hook: forces one full rewrite with the same inputs and compares it with what the skipping left in the buffers; diff must be 0
+  P.verifySkip = function () {
+    if (!lastArgs || !player) return null;
+    var st = P.skipStats(), keys = [], old = {}, k, j, diff = 0, first = null, keepNS = P.noSkip, keepMs = P.renderMs;
+    for (k = 0; k < ALL_KEYS.length; k++) { var key = ALL_KEYS[k]; if (key === 'ball' || FACE_KEYS.indexOf(key) >= 0) continue; keys.push(key); old[key] = new Float32Array(parts[key].instanceMatrix.array); }
+    P.noSkip = true; benching = false; drawAll(0, lastArgs[0], lastArgs[1], lastArgs[2], lastArgs[3]); P.noSkip = keepNS; P.renderMs = keepMs; sig.fill(NaN);
+    for (k = 0; k < keys.length; k++) {
+      var a = old[keys[k]], b = parts[keys[k]].instanceMatrix.array, per = (keys[k] === 'eyes' || keys[k] === 'shin' || keys[k] === 'forearm') ? 32 : 16;
+      for (j = 0; j < a.length; j++) if (a[j] !== b[j]) { diff++; if (!first) first = keys[k] + ' char ' + Math.floor(j / per); }
+    }
+    for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
+    return { diff: diff, first: first, skipped: st.skipped, total: npcs.length };
   };
   // stats for the debug handle
   P.visibleCount = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (!npcs[i].hidden && npcs[i] !== player) c++; return c; };
