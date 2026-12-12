@@ -407,7 +407,7 @@
 
   // buses parked in the drop-off lane (long side along X, doors face the school)
   L.buses = [{ x: -10, z: 63, len: 10.5, wid: 2.6 }, { x: 34, z: 63, len: 10.5, wid: 2.6 }];
-  L.buses.forEach(function (b) { L.addBox(b.x - b.len / 2, b.z - b.wid / 2, b.x + b.len / 2, b.z + b.wid / 2, true); });
+  L.buses.forEach(function (b) { b.box = L.addBox(b.x - b.len / 2, b.z - b.wid / 2, b.x + b.len / 2, b.z + b.wid / 2, true); });   // box.lv is set to -1 by world.js while the bus is away (the resolver skips other levels)
 
   // school sign, flagpole
   L.sign = { x: -6, z: 50, w: 8.4, h: 2.4 };

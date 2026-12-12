@@ -363,6 +363,7 @@
     buildFlag(scene);
     buildSky(scene);
     buildMovingCars(scene);
+    buildBuses(scene);
     return W;
   };
 
@@ -384,7 +385,7 @@
     for (i = 0; i < list.length; i++) {
       var m = list[i], near = false;
       if (on) {
-        var bs = m.geometry.boundingSphere; _c.copy(bs.center).sub(_a);
+        var bs = m.geometry.boundingSphere; _c.copy(bs.center).sub(_a); if (m.userData.moves) _c.add(m.position);
         var t = _c.dot(_b) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         near = _c.addScaledVector(_b, -t).length() < 3.1 + bs.radius;
       }
@@ -655,7 +656,6 @@
   // ------------------------------------------------------------- front of campus
   function buildFront(ctx) {
     var ly = ctx.solid, g = ctx.ground;
-    L.buses.forEach(function (b) { bus(ly, b); });
     // school sign on the lawn
     var sg = L.sign;
     var tex = canvasTex(1024, 300, function (c, w, h) {
@@ -855,6 +855,101 @@
     g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
   }
 
+
+  // ------------------------------------------------------------------ school buses (drive in, park, drive away)
+  // Two meshes share one geometry (the same bus() model, built once around the origin, facing +X).  Where each bus is
+  // comes from busState(k, tMin) alone: no accumulated state, so time jumps, fast mode and the day wrap just work.
+  // Paths: in from the street (west), up the west connector, along the lane to the parking spot; out along the lane
+  // east, down the east connector.  The far bus (index 1) goes first in both directions so the two never meet in the lane.
+  var BUS_DUR = 2.6;                                       // game minutes per drive (about 8.7 s at normal speed)
+  var BUS_SCHED = [                                        // per bus: morning in, morning out, afternoon in (game minutes)
+    { mIn: 445.8, mOut: 475.5, aIn: 880.4 },
+    { mIn: 444.8, mOut: 474.5, aIn: 879.4 }
+  ];
+  var busMeshes = [], busPaths = [], busOn = [false, false], busScratch = { x: 0, z: 0, rot: 0, hidden: true, parked: false };
+  // a path of straight pieces joined by circular arcs, sampled every 0.25 m: x, z, heading (rotation.y of a model facing +X), cumulative length
+  function makePath(pts, radii) {
+    var P = { x: [], z: [], h: [], d: [], len: 0 }, cx = pts[0][0], cz = pts[0][1], dist = 0, i;
+    function add(x, z, h) { P.x.push(x); P.z.push(z); P.h.push(h); P.d.push(dist); }
+    function line(x1, z1) {
+      var l = Math.hypot(x1 - cx, z1 - cz), n = Math.max(1, Math.ceil(l / 0.25)), h = Math.atan2(-(z1 - cz), x1 - cx), x0 = cx, z0 = cz, j;
+      if (!P.x.length) add(cx, cz, h);
+      for (j = 1; j <= n; j++) { dist += l / n; add(x0 + (x1 - x0) * j / n, z0 + (z1 - z0) * j / n, h); }
+      cx = x1; cz = z1;
+    }
+    for (i = 1; i < pts.length; i++) {
+      var a = pts[i], nx = pts[i + 1];
+      if (!nx) { line(a[0], a[1]); break; }
+      var h1 = Math.atan2(-(a[1] - cz), a[0] - cx), h2 = Math.atan2(-(nx[1] - a[1]), nx[0] - a[0]), dh = h2 - h1, R = radii[i - 1];
+      while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+      var tl = R * Math.tan(Math.abs(dh) / 2);
+      line(a[0] - Math.cos(h1) * tl, a[1] + Math.sin(h1) * tl);
+      var al = R * Math.abs(dh), k = dh / al, n2 = Math.max(2, Math.ceil(al / 0.25)), x0 = cx, z0 = cz, j;
+      for (j = 1; j <= n2; j++) {
+        var s = al * j / n2, hh = h1 + k * s; dist += al / n2;
+        add(x0 + (Math.sin(hh) - Math.sin(h1)) / k, z0 + (Math.cos(hh) - Math.cos(h1)) / k, hh);
+      }
+      cx = P.x[P.x.length - 1]; cz = P.z[P.z.length - 1];
+    }
+    P.len = dist; return P;
+  }
+  function pathAt(P, d, out) {                             // position / heading at distance d (binary search, linear interpolation)
+    var lo = 0, hi = P.d.length - 1, f;
+    if (d <= 0) { out.x = P.x[0]; out.z = P.z[0]; out.rot = P.h[0]; return; }
+    if (d >= P.len) { out.x = P.x[hi]; out.z = P.z[hi]; out.rot = P.h[hi]; return; }
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (P.d[mid] <= d) lo = mid; else hi = mid; }
+    f = (d - P.d[lo]) / ((P.d[hi] - P.d[lo]) || 1);
+    out.x = P.x[lo] + (P.x[hi] - P.x[lo]) * f; out.z = P.z[lo] + (P.z[hi] - P.z[lo]) * f; out.rot = P.h[lo] + (P.h[hi] - P.h[lo]) * f;
+  }
+  function smooth(u) { return u * u * (3 - 2 * u); }
+  // Where bus k is at game minute tMin.  Writes into `out` (reused scratch when omitted): x, z, rot (rotation.y), hidden, parked.
+  W.busState = function (k, tMin, out) {
+    out = out || busScratch;
+    var s = BUS_SCHED[k], b = L.buses[k], pin = busPaths[k].inn, pout = busPaths[k].out, u, ph = pin, d;
+    out.hidden = false; out.parked = false;
+    if (tMin >= s.aIn + BUS_DUR) { u = 1; out.parked = true; }
+    else if (tMin >= s.aIn) u = (tMin - s.aIn) / BUS_DUR;
+    else if (tMin >= s.mOut + BUS_DUR) { out.hidden = true; return out; }
+    else if (tMin >= s.mOut) { u = (tMin - s.mOut) / BUS_DUR; ph = pout; }
+    else if (tMin >= s.mIn + BUS_DUR) { u = 1; out.parked = true; }
+    else if (tMin >= s.mIn) u = (tMin - s.mIn) / BUS_DUR;
+    else { out.hidden = true; return out; }
+    if (u >= 1) { u = 1; if (ph === pin) out.parked = true; }
+    d = ph.len * smooth(u);
+    if (out.parked) { out.x = b.x; out.z = b.z; out.rot = 0; } else pathAt(ph, d, out);
+    return out;
+  };
+  function buildBuses(scene) {
+    var ly = new Layer(100000), k, geo, m;
+    bus(ly, { x: 0, z: 0 });
+    geo = ly.build(matPlain, true, true, null)[0].geometry;
+    for (k = 0; k < L.buses.length; k++) {
+      var bx = L.buses[k].x, bz = L.buses[k].z;
+      busPaths.push({
+        inn: makePath([[-76, 93], [-60, 93], [-60, bz], [bx, bz]], [10, 12]),
+        out: makePath([[bx, bz], [100, bz], [100, 90]], [10])
+      });
+      m = new THREE.Mesh(geo, matPlain); m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData.moves = true;
+      m.frustumCulled = true; scene.add(m); busMeshes.push(m); W.cutMeshes.push(m);
+    }
+    W.buses = busMeshes;
+  }
+  function updateBuses(player) {
+    var t = S.people && S.people.clock ? S.people.clock.t : 0, k, st = busScratch, m, b, was;
+    for (k = 0; k < busMeshes.length; k++) {
+      m = busMeshes[k]; b = L.buses[k]; was = busOn[k];
+      W.busState(k, t, st);
+      if (st.hidden) { if (was) { m.visible = false; busOn[k] = false; } if (b.box) b.box.lv = -1; continue; }
+      if (!was) { m.visible = true; busOn[k] = true; }
+      m.position.set(st.x, 0, st.z); m.rotation.y = st.rot;
+      if (b.box) {
+        // blocks the player only while parked, and not while the player stands where the bus is (no sudden push)
+        if (!st.parked) b.box.lv = -1;
+        else if (b.box.lv !== 0 && (!player || player.x < b.box.x0 - 0.7 || player.x > b.box.x1 + 0.7 || player.z < b.box.z0 - 0.7 || player.z > b.box.z1 + 0.7)) b.box.lv = 0;
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ per-frame
   var swingT = 0;
   W.update = function (dt, camera, player) {
@@ -863,6 +958,7 @@
     ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swingT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
     if (ctx_clouds) ctx_clouds.position.x = (swingT * 1.5) % 400;
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
+    updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed;
