@@ -385,11 +385,12 @@
   // ============================================================ the player
   // The player is one extra instance in the same buffers.
   var player = null;
-  P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level) {
+  // speed: the player's true ground speed this frame (m/s) and dt: that frame's game time step, both from player.js (the walking cycle must use the same clock the movement used)
+  P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level, speed, dt) {
     if (!player) return;
     player.y = y || 0; player.level = level || 0;
-    var pn = performance.now(), gdt = Math.min(0.1, (pn - (player.rkT || pn)) / 1000);
-    if (gdt > 0) { var gs = Math.hypot(x - player.x, z - player.z) / gdt; if (gs <= 9) player.vel += (gs - player.vel) * Math.min(1, gdt * 12); }
+    var pn = performance.now(), gdt = dt > 0 ? Math.min(0.1, dt) : 0;
+    player.vel = speed || 0;
     player.x = x; player.z = z; player.h = h; player.moving = moving; player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // runK is eased by real time, not per call
     if (gdt > 0) { if (moving) gait(player, player.vel, gdt); player.gw += ((moving ? 1 : 0) - player.gw) * Math.min(1, gdt * 10); if (player.gw < 0.005) player.gw = 0; else if (player.gw > 0.995) player.gw = 1; }
     player.hidden = !visible; player.sit = 0;
@@ -844,7 +845,8 @@
       var q2 = performance.now();
       separate(dt);
       for (i = 0; i < npcs.length; i++) {
-        n = npcs[i]; if (n === player || n.hidden) continue;
+        n = npcs[i]; if (n === player) continue;
+        if (n.hidden) { n.gw = 0; n.vel = 0; n.gx = n.x; n.gz = n.z; continue; }
         var gd = Math.hypot(n.x - n.gx, n.z - n.gz); n.gx = n.x; n.gz = n.z;
         if (dt > 0) { var gs = gd / dt; if (gs <= 9) n.vel += (gs - n.vel) * Math.min(1, dt * 12); }
         if (n.moving) gait(n, n.vel, dt);

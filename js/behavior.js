@@ -337,7 +337,7 @@
       }
     }
   }
-  function endTag(m) { m.scr = null; m.moving = false; releaseRef(m); m.wanderAt = clock.now + 0.2; }
+  function endTag(m) { m.scr = null; m.moving = false; m.runK = 0; releaseRef(m); m.wanderAt = clock.now + 0.2; }
 
   // ----- the ball games
   function ballAt(g, x, y, z) { g.ball.x = x; g.ball.y = y; g.ball.z = z; P.setBall(g.ball.k, x, y, z); }

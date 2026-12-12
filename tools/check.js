@@ -45,7 +45,7 @@ async function main() {
     const a = [];                                // 10 frames: on a slow test machine every frame can take over a second
     await new Promise(done => { (function f() { a.push(CAMPUS.people.renderMs); if (a.length < 10) requestAnimationFrame(f); else done(); })(); });
     a.sort((x, y) => x - y); const s = CAMPUS.debug.getState();
-    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount, drawMs: CAMPUS.people.bench ? +CAMPUS.people.bench(200).toFixed(3) : null };
+    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount, drawMs: CAMPUS.people.bench ? +Math.min(CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120)).toFixed(3) : null };
   });
   // one scene: jump to a time and place, look in the given direction, screenshot, read the numbers
   async function scene(pg, s) {

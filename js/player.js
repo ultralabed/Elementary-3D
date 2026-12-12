@@ -118,7 +118,7 @@
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
-    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level);
+    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt);
   };
 
   var tgt = new THREE.Vector3();
