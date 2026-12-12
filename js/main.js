@@ -17,13 +17,13 @@
     var o = {
       startIgnore: opt.startIgnore || 3000, settle: opt.settle || 1000, maxSample: opt.maxSample || 250, tau: opt.tau || 1000,
       downMs: opt.downMs || 28, downHold: opt.downHold || 2500, upMs: opt.upMs || 20, upBase: opt.upBase || 10000,
-      upMax: opt.upMax || 80000, failWin: opt.failWin || 8000, okWin: opt.okWin || 30000, hardMax: opt.hardMax || 1000
+      upMax: opt.upMax || 80000, failWin: opt.failWin || 8000, okWin: opt.okWin || 30000, hardMax: opt.hardMax || 1000, valMax: opt.valMax || 100, lockBase: opt.lockBase || 60000, lockMax: opt.lockMax || 480000
     };
     var c = {
-      level: 0, avg: 0, bigRun: 0, changes: 0, upWait: o.upBase,
+      level: 0, avg: 0, avgRaw: 0, bigRun: 0, refLevel: -1, refAvg: 0, downLock: o.lockBase, downLockUntil: -1, changes: 0, upWait: o.upBase,
       t: 0, ignoreUntil: o.startIgnore, haveAvg: false, aboveSince: -1, belowSince: -1, lastUp: -1e9, upPending: false, lastChange: 0, lastDir: 0,
       reset: function () {
-        c.t = 0; c.ignoreUntil = o.startIgnore; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.lastUp = -1e9; c.upPending = false;
+        c.t = 0; c.ignoreUntil = o.startIgnore; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.lastUp = -1e9; c.upPending = false; c.refLevel = -1; c.downLockUntil = -1; c.downLock = o.lockBase;
       },
       setLevel: function (n) {
         c.level = n; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.ignoreUntil = c.t + o.settle;
@@ -35,22 +35,38 @@
         // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device
         if (c.bigRun === 1) return c.level;
         if (ms > o.hardMax) ms = o.hardMax;
-        if (!c.haveAvg) { c.avg = ms; c.haveAvg = true; } else c.avg += (ms - c.avg) * (1 - Math.exp(-ms / o.tau));
+        var v = ms < o.valMax ? ms : o.valMax, w = 1 - Math.exp(-ms / o.tau);
+        if (!c.haveAvg) { c.avg = v; c.avgRaw = ms; c.haveAvg = true; } else { c.avg += (v - c.avg) * w; c.avgRaw += (ms - c.avgRaw) * w; }
         if (c.upPending && c.t - c.lastUp >= o.okWin) { c.upWait = o.upBase; c.upPending = false; }
         if (c.avg > o.downMs) {
           c.belowSince = -1;
           if (c.aboveSince < 0) c.aboveSince = c.t;
-          if (c.t - c.aboveSince >= o.downHold && c.level < numLevels - 1) {
-            if (c.t - c.lastUp <= o.failWin) c.upWait = Math.min(o.upMax, c.upWait * 2);
-            c.setLevel(c.level + 1); c.changes++; c.lastDir = 1; c.upPending = false;
+          if (c.t - c.aboveSince >= o.downHold && c.t >= c.downLockUntil) {
+            // the descent so far brought nothing: go back to where it started and stop trying for a while
+            if (c.refLevel >= 0 && c.level - c.refLevel >= 2) {
+              if (c.avgRaw > 0.9 * c.refAvg) {
+                c.setLevel(c.refLevel); c.downLockUntil = c.t + c.downLock; c.downLock = Math.min(o.lockMax, c.downLock * 2);
+                c.refLevel = -1; c.changes++; c.lastDir = -1;
+                return c.level;
+              }
+              c.refLevel = c.level; c.refAvg = c.avgRaw;
+            }
+            if (c.level < numLevels - 1) {
+              if (c.refLevel < 0) { c.refLevel = c.level; c.refAvg = c.avgRaw; }
+              if (c.t - c.lastUp <= o.failWin) c.upWait = Math.min(o.upMax, c.upWait * 2);
+              c.setLevel(c.level + 1); c.changes++; c.lastDir = 1; c.upPending = false;
+            }
           }
-        } else if (c.avg < o.upMs) {
-          c.aboveSince = -1;
-          if (c.belowSince < 0) c.belowSince = c.t;
-          if (c.t - c.belowSince >= c.upWait && c.level > 0) {
-            c.setLevel(c.level - 1); c.lastUp = c.t; c.upPending = true; c.changes++; c.lastDir = -1;
-          }
-        } else { c.aboveSince = -1; c.belowSince = -1; }
+        } else {
+          if (c.refLevel >= 0) { c.downLock = o.lockBase; c.refLevel = -1; }
+          if (c.avg < o.upMs) {
+            c.aboveSince = -1;
+            if (c.belowSince < 0) c.belowSince = c.t;
+            if (c.t - c.belowSince >= c.upWait && c.level > 0) {
+              c.setLevel(c.level - 1); c.lastUp = c.t; c.upPending = true; c.changes++; c.lastDir = -1;
+            }
+          } else { c.aboveSince = -1; c.belowSince = -1; }
+        }
         return c.level;
       }
     };
@@ -248,7 +264,7 @@
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;
     H.update(hudInfo);
     if (S.audio) S.audio.update(dt, Pl, started);
-    if (qAuto) {
+    if (qAuto && started) {
       var ql = qCtrl.step(frameMs);
       if (ql !== qLevel) {
         var wasDown = ql > qLevel;
