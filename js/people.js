@@ -300,8 +300,9 @@
   var SG = 28, sig = null, sv = new Float64Array(SG), benching = false;
   P.noSkip = false;      // test hook: true = always rewrite (old behaviour)
   // walking cycle from the real ground speed: the step rate rises gently with speed and the swing is as wide as the feet need to cover that ground (so slow steps do not glide)
+  // (step rate tops out at 12 rad/s walking and 14 when running: faster legs would look frantic, so at full speed the feet still glide a little)
   function gait(n, v, dt) {
-    var w = Math.min(12, 4 + 1.6 * v), sa = 3.1416 * v / (w * 0.74 * n.s * (1 + 0.2 * v + 0.5 * n.runK)), mx = 0.717 + 0.066 * n.runK;
+    var w = Math.min(12 + 2 * n.runK, 4 + 1.6 * v), sa = 3.1416 * v / (w * 0.74 * n.s * (1 + 0.08 * v + 0.25 * n.runK)), mx = 0.717 + 0.066 * n.runK;
     var a = Math.asin(sa > mx ? mx : sa) / 0.75;
     n.amp += (a - n.amp) * Math.min(1, dt * 8); if (v > 0.05) n.phase += dt * w;
   }
