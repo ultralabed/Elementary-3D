@@ -7,7 +7,8 @@
 // from the test machine:   npm install --prefix tools three@0.128.0     (or set THREE_MIN to a three.min.js file)
 //
 // Exit code 1 means a console error or page error was seen. The numbers to compare between runs are draw calls,
-// triangles and renderMs (the time people.js spends writing everybody's body parts each frame).
+// triangles and drawMs (average milliseconds to write everybody's body parts, from 200 repeats in one scene: steady to a few
+// percent). renderMsAvg / renderMsP90 are the same block timed on 10 live frames and swing by about 1 ms on the test machine.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 
@@ -44,7 +45,7 @@ async function main() {
     const a = [];                                // 10 frames: on a slow test machine every frame can take over a second
     await new Promise(done => { (function f() { a.push(CAMPUS.people.renderMs); if (a.length < 10) requestAnimationFrame(f); else done(); })(); });
     a.sort((x, y) => x - y); const s = CAMPUS.debug.getState();
-    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount };
+    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount, drawMs: CAMPUS.people.bench ? +CAMPUS.people.bench(200).toFixed(3) : null };
   });
   // one scene: jump to a time and place, look in the given direction, screenshot, read the numbers
   async function scene(pg, s) {

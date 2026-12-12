@@ -786,6 +786,24 @@
   // view options set by main.js: hideUpper = the second floor is hidden (player downstairs
   // inside); thirdPerson = hide anyone within 1.5 m of the camera so they do not block the view
   P.view = { hideUpper: false, thirdPerson: false };
+  var lastArgs = null;
+  function drawAll(dt, camera, px, pz, plevel) {
+    var i;
+    // matrices: limbs only near the camera
+    var cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, hideUp = P.view.hideUpper, tp = P.view.thirdPerson;
+    var pl = plevel || 0, t0 = performance.now(), pOnStair = !!L.stairAt(px, pz);
+    if (B) B.beginRender(px, pz, pl, camT);
+    faceBegin();
+    for (i = 0; i < npcs.length; i++) {
+      var q = npcs[i], ddx = q.x - cx, ddz = q.z - cz, ddy = q.y + 0.8 - cy;
+      q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
+      // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
+      if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
+      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
+    }
+    faceEnd();
+    P.renderMs = performance.now() - t0;
+  }
   P.update = function (dt, camera, px, pz, plevel) {
     if (!player) return;
     // fast time is an exact time-lapse: the same simulation, five steps per frame
@@ -804,22 +822,17 @@
       var q3 = performance.now(); prof.step += q1 - q0; prof.beh += q2 - q1; prof.sep += q3 - q2;
     }
     camT += dt;
-    // matrices: limbs only near the camera
-    var cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, hideUp = P.view.hideUpper, tp = P.view.thirdPerson;
-    var pl = plevel || 0, t0 = performance.now(), pOnStair = !!L.stairAt(px, pz);
-    if (B) B.beginRender(px, pz, pl, camT);
-    faceBegin();
-    for (i = 0; i < npcs.length; i++) {
-      var q = npcs[i], ddx = q.x - cx, ddz = q.z - cz, ddy = q.y + 0.8 - cy;
-      q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
-      // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
-      if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
-      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
-    }
-    faceEnd();
-    P.renderMs = performance.now() - t0;
+    lastArgs = [camera, px, pz, plevel];
+    drawAll(dt, camera, px, pz, plevel);
     for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);
+  };
+  // timing aid: re-runs only the matrix-writing block (no simulation, camT untouched, dt = 0) and returns the average ms per run
+  P.bench = function (reps) {
+    if (!lastArgs || !player) return 0;
+    var keep = P.renderMs, t = performance.now(), r = reps || 100;
+    for (var j = 0; j < r; j++) drawAll(0, lastArgs[0], lastArgs[1], lastArgs[2], lastArgs[3]);
+    var ms = (performance.now() - t) / r; P.renderMs = keep; return ms;
   };
   // stats for the debug handle
   P.visibleCount = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (!npcs[i].hidden && npcs[i] !== player) c++; return c; };
