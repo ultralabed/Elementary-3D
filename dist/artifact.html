@@ -4820,7 +4820,7 @@ window.CAMPUS.site = {
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -4977,13 +4977,13 @@ window.CAMPUS.site = {
       m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
       parts.body.parent.add(m); parts[key] = m; return m;
     };
-    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
     var pink = C('#F07C7C');
     npcs.forEach(function (n) { n.hx = hairExtra(n); n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor); });
   }
   function faceBegin() { faceSlot = 0; tuftSlot = 0; }
   function faceEnd() {
-    parts.mouth.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
+    parts.mouth.count = parts.mopen.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
     parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true;
   }
 
@@ -5002,7 +5002,7 @@ window.CAMPUS.site = {
   var HAIR_STYLE = [ // offset y,z and scale x,y,z of the hair blob relative to the head centre
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
-  var FACE_KEYS = ['mouth', 'shine', 'cheek'];
+  var FACE_KEYS = ['mouth', 'mopen', 'shine', 'cheek'];
   var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'forearm', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
@@ -5029,6 +5029,7 @@ window.CAMPUS.site = {
     var cp = Math.cos(ep), sp = Math.sin(ep), y = oy * cp - z * sp; z = oy * sp + z * cp;
     R.ox = x; R.oy = 0.84 + y; R.oz = z;
   }
+  P.mouthForce = null;      // test hook: a number 0..1 overrides every near character's mouth-open amount; null = from the talking pose
   P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
   var TRAY_Y = 0.79;
   // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
@@ -5092,6 +5093,7 @@ window.CAMPUS.site = {
     headPt(-0.06, 0.015, 0.145, hy, hp); put(parts.eyes, i * 2 + 1, R.ox, R.oy, R.oz, hp, 1, ey, 1, 0, hy);
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
+      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo || 0); headPt(0, -0.052, 0.145, hy, hp); put(parts.mopen, fs, R.ox, R.oy, R.oz, hp, mo > 0.02 ? 0.75 + 0.25 * mo : 0, mo, mo > 0.02 ? 1 : 0, 0, hy);
       headPt(0, 0, 0, hy, hp);
       put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
       parts.cheek.setColorAt(fs, n.cheekC);
@@ -5328,7 +5330,11 @@ window.CAMPUS.site = {
     if (n.hidden) return;
     if (n.scr) { B.script(n, dt); return; }
     n.sit += ((n.sitTarget && !n.path ? 1 : 0) - n.sit) * Math.min(1, dt * 8);
-    if (n.talkUntil > clock.now) { n.moving = false; return; }
+    if (n.talkUntil > clock.now) {
+      n.moving = false;
+      if (n.faceTo != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.faceTo - n.h), Math.cos(n.faceTo - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
+      return;
+    }
     if (!n.path) {
       n.moving = false;
       if (n.kind === 'student') {                           // wander between recess spots
@@ -5691,7 +5697,7 @@ window.CAMPUS.site = {
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
-      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = 0;
+      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < P.BALLS; i++) P.hideBall(i);
   };
@@ -5815,7 +5821,7 @@ window.CAMPUS.site = {
       n.scr = null; n.moving = false;
     }
     if (n.stT) releaseRef(n);
-    n.rEnd = 0; n.arrived = false; n.spdF = 1; n.lL = n.lR = n.kL = n.kR = 0;
+    n.rEnd = 0; n.arrived = false; n.spdF = 1; n.lL = n.lR = n.kL = n.kR = 0; n.mo = 0;
   }
   // called when a recess kid has been standing for a while: pick the next thing to do.  true = handled here
   B.recess = function (n) {
@@ -6129,7 +6135,7 @@ window.CAMPUS.site = {
   // ====================================================================== pose
   // Targets for the current character; the helpers below fill them in and B.pose eases the character towards them.
   var T = { hy: 0, hp: 0, ln: 0, sx: 0, aL: 0, wL: 0, zL: 0, aR: 0, wR: 0, zR: 0, lL: 0, lR: 0, jy: 0 };
-  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.kL = T.kR = T.jy = 0; }
+  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.kL = T.kR = T.jy = T.mo = 0; }
   function armsOut(l, r) { T.aL = l; T.wL = 1; T.aR = r; T.wR = 1; }
 
   // nearest standing character of the same kind (for pairs who talk)
@@ -6141,14 +6147,15 @@ window.CAMPUS.site = {
     }
     return best;
   }
+  function yap(t, id) { var a = Math.sin(t * 13 + id * 2.1) * Math.sin(t * 3.1 + id); return a > 0 ? Math.min(1, a * 1.6) : 0; }     // mouth flaps with little pauses, different per character
   function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - n.h); }
 
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
-        n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
-        if (Math.abs(n.hy) + Math.abs(n.hp) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.ln) + Math.abs(n.lL) + Math.abs(n.lR) + n.kL + n.kR < 0.02) { n.posed = false; n.kL = n.kR = 0; n.hy = n.hp = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.ln = n.sx = 0; }
+        n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
+        if (Math.abs(n.hy) + Math.abs(n.hp) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.ln) + Math.abs(n.lL) + Math.abs(n.lR) + n.kL + n.kR + n.mo < 0.02) { n.posed = false; n.kL = n.kR = 0; n.mo = 0; n.hy = n.hp = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.ln = n.sx = 0; }
       }
       return;
     }
@@ -6156,11 +6163,12 @@ window.CAMPUS.site = {
     var t = clock.now, id = n.id, sit = n.sit > 0.5;
     clearT();
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
+    if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
     n.wL = ez(n.wL, T.wL, kf); n.wR = ez(n.wR, T.wR, kf);
     if (T.wL > 0.01) n.aL = ez(n.aL, T.aL, kf); if (T.wR > 0.01) n.aR = ez(n.aR, T.aR, kf);
-    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.jy = T.jy;
+    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.mo = ez(n.mo || 0, T.mo, Math.min(1, dt * 30)); n.jy = T.jy;
   };
 
   function studentPose(n, t, dt, sit) {
@@ -6188,7 +6196,7 @@ window.CAMPUS.site = {
       var mate = n.stO.mate && n.stO.mate.taken, talk = Math.sin(t * 0.8 + id * 1.9) > 0.1;
       T.hy = mate ? toward(n, mate.x, mate.z) * 0.8 : 0.3 * Math.sin(t * 0.4 + id);
       T.hp = talk ? 0.05 + 0.08 * Math.sin(t * 5 + id) : 0.1;
-      if (talk) { T.aR = -0.9 + Math.sin(t * 3.1 + id) * 0.45; T.wR = 1; T.zR = -0.25; }
+      if (talk) { T.mo = yap(t, id); T.aR = -0.9 + Math.sin(t * 3.1 + id) * 0.45; T.wR = 1; T.zR = -0.25; }
     } else if (st === 'hop' && n.arrived && !n.path) {
       g = n.stO;
       if (n.stI === 0) { var hp1 = (t * 1.5 + id * 0.2) % 1, hop = Math.abs(Math.sin(hp1 * PI)); T.jy = 0.2 * hop; armsOut(0, 0); T.zL = 0.5; T.zR = -0.5; T.lL = T.lR = hop * 0.3; T.hp = 0.15; }
@@ -6293,7 +6301,7 @@ window.CAMPUS.site = {
     if (m2) {
       n.faceTo = Math.atan2(m2.x - n.x, m2.z - n.z);
       var turn = (id < m2.id) ? 0 : 1, sp = Math.sin(t * 0.9 + (turn ? PI : 0)) > 0;      // taking turns to talk
-      T.hy = clamp(toward(n, m2.x, m2.z), -0.8, 0.8) * 0.5; T.hp = sp ? 0.04 + 0.08 * Math.sin(t * 5 + id) : 0.02;
+      T.hy = clamp(toward(n, m2.x, m2.z), -0.8, 0.8) * 0.5; T.hp = sp ? 0.04 + 0.08 * Math.sin(t * 5 + id) : 0.02; if (sp) T.mo = yap(t, id);
       if (sp) { T.aR = -0.8 + 0.45 * Math.sin(t * 3.3 + id); T.wR = 1; T.zR = -0.3; if (Math.sin(t * 0.37 + id) > 0.3) { T.aL = -0.7 + 0.4 * Math.sin(t * 2.9); T.wL = 1; T.zL = 0.3; } }
     } else {
       T.hy = 0.75 * Math.sin(t * 0.45 + id * 1.7) * Math.sin(t * 0.13 + id * 0.7); T.hp = 0.05 * Math.sin(t * 0.31 + id);
@@ -6305,7 +6313,7 @@ window.CAMPUS.site = {
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
-        n.faceTo = cdir + PI; T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
+        n.faceTo = cdir + PI; T.mo = yap(t, id); T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
         if (Math.sin(t * 0.5 + id) > 0.2) { T.aL = -0.9 + 0.3 * Math.sin(t * 2.2); T.wL = 1; T.zL = 0.35; }
       } else if (cyc < 11) {                                         // turned to the board, pointing and writing
         n.faceTo = cdir; T.aR = -1.9 + 0.12 * Math.sin(t * 3.1); T.wR = 1; T.zR = -0.15; T.hp = -0.1;
@@ -7123,7 +7131,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     var n = P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level);
     if (!n) { H.toast('Nobody close enough - walk up to someone and press F', 1.8); return; }
     // face the player and speak
-    n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z); n.h = n.faceTo;
+    if (n.sit < 0.5) n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z);     // (seated ones only turn the head)
     var line = P.speak(n);
     H.say(n, line, 3.4);
     if (S.audio) S.audio.talk(n, line);
