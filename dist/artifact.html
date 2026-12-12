@@ -3669,7 +3669,7 @@ window.CAMPUS.site = {
       mesh.position.set(-250 + i * 70, 0, z); mesh.rotation.y = dir > 0 ? 0 : Math.PI;
       mesh.frustumCulled = true;
       scene.add(mesh);
-      movingCars.push({ mesh: mesh, dir: dir, speed: 4 + (i % 3) * 1.5, z: z });
+      movingCars.push({ mesh: mesh, dir: dir, speed: 4 + (i % 3) * 1.5, z: z, v: 4 });
     }
   }
 
@@ -3789,8 +3789,8 @@ window.CAMPUS.site = {
     geo = ly.build(matPlain, true, true, null)[0].geometry;
     for (k = 0; k < L.buses.length; k++) {
       var bx = L.buses[k].x, bz = L.buses[k].z, s = BUS_SCHED[k], pp = {
-        inn: makePath([[-170, 93], [-60, 93], [-60, bz], [bx, bz]], [10, 12], [BUS_LIM_STREET, BUS_LIM_LANE, BUS_LIM_LANE], BUS_LIM_STREET, 0),
-        out: makePath([[bx, bz], [100, bz], [100, 93], [300, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
+        inn: makePath([[-330, 93], [-60, 93], [-60, bz], [bx, bz]], [10, 12], [BUS_LIM_STREET, BUS_LIM_LANE, BUS_LIM_LANE], BUS_LIM_STREET, 0),
+        out: makePath([[bx, bz], [100, bz], [100, 93], [330, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
       };
       busPaths.push(pp);
       s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC;
@@ -3828,12 +3828,12 @@ window.CAMPUS.site = {
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
+    var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
     movingCars.forEach(function (c) {
-      var m = c.mesh, sp = c.speed;
-      // brake for the player standing in front of the car
+      var m = c.mesh, sp = c.speed, pbrake = false;
       if (player) {
         var ax = (player.x - m.position.x) * c.dir, az = Math.abs(player.z - m.position.z);
-        if (ax > 0 && ax < 10 && az < 2.5) sp = 0;
+        if (ax > 0 && ax < 10 && az < 2.5) pbrake = true;
       }
       if (busAny) {
         // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
@@ -3853,10 +3853,21 @@ window.CAMPUS.site = {
           if (Math.abs(busZ[bk] - c.z) >= 2.2 + ez) continue;
           var ah = (busX[bk] - m.position.x) * c.dir;
           if (ah > 0) { if (ah < 9 + ex) sp = Math.min(sp, cr * c.dir > 0.5 ? busSpd[bk] : 0); if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
-          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2) m.position.x += c.dir * (ex + 3.2 + ah); }
+          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2 && !pbrake) m.position.x += c.dir * (ex + 3.2 + ah); }
         }
       }
-      m.position.x += c.dir * sp * dt;
+      // stop behind a car that is standing still just ahead in the same lane
+      for (var oi = 0; oi < movingCars.length; oi++) {
+        var oc = movingCars[oi];
+        if (oc === c || oc.z !== c.z || oc.dir !== c.dir || !(oc.v < 0.5)) continue;
+        var od = (oc.mesh.position.x - m.position.x) * c.dir;
+        if (od < 0) od += 660;
+        if (od > 0.5 && od < 7) { sp = 0; break; }
+      }
+      // the player brake comes last so that nothing can override it
+      if (pbrake) sp = 0;
+      c.v = sp;
+      m.position.x += c.dir * sp * cdt;
       if (m.position.x > 330) m.position.x = -330; else if (m.position.x < -330) m.position.x = 330;
     });
   };
@@ -4987,7 +4998,7 @@ window.CAMPUS.site = {
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, mo: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0, talkFace: null, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -5499,7 +5510,7 @@ window.CAMPUS.site = {
     n.sit += ((n.sitTarget && !n.path ? 1 : 0) - n.sit) * Math.min(1, dt * 8);
     if (n.talkUntil > clock.now) {
       n.moving = false;
-      if (n.faceTo != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.faceTo - n.h), Math.cos(n.faceTo - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
+      if (n.talkFace != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.talkFace - n.h), Math.cos(n.talkFace - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
       return;
     }
     if (!n.path) {
@@ -5669,7 +5680,7 @@ window.CAMPUS.site = {
     if (n.kind === 'student') pool = LINES.student[n.act] || LINES.student.class;
     else pool = LINES[n.role] || LINES.Teacher;
     var base = pool[Math.floor(Math.random() * pool.length)];
-    n.talkUntil = clock.now + 3; n.lastSpeech = base;
+    n.talkUntil = clock.now + 3 * (clock.fast ? 5 : 1); n.lastSpeech = base;
     return base;
   };
   // closest visible character within maxD that is not behind a wall (ray at chest height)
@@ -7298,7 +7309,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     var n = P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level);
     if (!n) { H.toast('Nobody close enough - walk up to someone and press F', 1.8); return; }
     // face the player and speak
-    if (n.sit < 0.5) n.faceTo = Math.atan2(Pl.x - n.x, Pl.z - n.z);     // (seated ones only turn the head)
+    n.talkFace = n.sit < 0.5 ? Math.atan2(Pl.x - n.x, Pl.z - n.z) : null;     // (seated ones only turn the head)
     var line = P.speak(n);
     H.say(n, line, 3.4);
     if (S.audio) S.audio.talk(n, line);
@@ -7306,11 +7317,11 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
 
   // keep the sun's shadow box centred on the player, snapped to shadow texels
   var right = null, up = null, dir = null, tmpUp = null;
-  // re-light the scene from the school clock, stepped every 2 game minutes so shadow edges do not crawl
+  // re-light the scene from the school clock, stepped every 0.5 game minutes so shadow edges do not crawl
   var lastLightT = -999;
   function applyDayLight() {
     var t = P.clock.t, d = t - lastLightT;
-    if (d >= 0 && d < 2) return;
+    if (d >= 0 && d < 0.5) return;
     lastLightT = t;
     var L2 = S.world.dayLight(t);
     sun.color.copy(L2.sunColor); sun.intensity = L2.sunInt; hemi.color.copy(L2.hemiSky); hemi.groundColor.copy(L2.hemiGround); hemi.intensity = L2.hemiInt;
