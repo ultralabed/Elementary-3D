@@ -864,9 +864,9 @@
   // so the two never meet in the lane.  Speed along a path follows speed limits (street, lane, arcs) with bounded acceleration
   // and braking; the time at every 0.25 m sample is tabulated once (P.t), so the pose at a given time is a table lookup.
   var BUS_MIN_PER_SEC = 0.3, BUS_ACC = 1.6, BUS_BRAKE = 2.0, BUS_LIM_STREET = 10, BUS_LIM_LANE = 8, BUS_LIM_ARC = 4;
-  var BUS_SCHED = [                                        // per bus (game minutes): parked at (morning), leaves at (morning), parked at (afternoon)
-    { mPark: 448.6, mLeave: 478.2, aPark: 883.2 },
-    { mPark: 447.4, mLeave: 477.0, aPark: 882.0 }
+  var BUS_SCHED = [                                        // per bus (game minutes): parked at (morning), leaves at (morning), parked at (afternoon), leaves at (afternoon)
+    { mPark: 448.6, mLeave: 478.2, aPark: 883.2, aLeave: 919.7 },
+    { mPark: 447.4, mLeave: 477.0, aPark: 882.0, aLeave: 918.5 }
   ];
   var busMeshes = [], busPaths = [], busOn = [false, false], busScratch = { x: 0, z: 0, rot: 0, spd: 0, hidden: true, parked: false, leaving: false };
   var busAct = [false, false], busLeave = [false, false], busX = [0, 0], busZ = [0, 0], busRot = [0, 0], busSpd = [0, 0], busAny = false;   // moving buses, read by the street cars
@@ -918,7 +918,9 @@
     out = out || busScratch;
     var s = BUS_SCHED[k], b = L.buses[k], pin = busPaths[k].inn, pout = busPaths[k].out, ph = pin, sec;
     out.hidden = false; out.parked = false; out.leaving = false; out.spd = 0;
-    if (tMin >= s.aPark) out.parked = true;
+    if (tMin >= s.aEnd) { out.hidden = true; return out; }
+    else if (tMin >= s.aLeave) { sec = (tMin - s.aLeave) / BUS_MIN_PER_SEC; ph = pout; }
+    else if (tMin >= s.aPark) out.parked = true;
     else if (tMin >= s.aIn) sec = (tMin - s.aIn) / BUS_MIN_PER_SEC;
     else if (tMin >= s.mEnd) { out.hidden = true; return out; }
     else if (tMin >= s.mLeave) { sec = (tMin - s.mLeave) / BUS_MIN_PER_SEC; ph = pout; }
@@ -938,7 +940,7 @@
         out: makePath([[bx, bz], [100, bz], [100, 93], [330, 93]], [10, 10], [BUS_LIM_LANE, BUS_LIM_LANE, BUS_LIM_STREET], 0, BUS_LIM_STREET)
       };
       busPaths.push(pp);
-      s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC;
+      s.mIn = s.mPark - pp.inn.T * BUS_MIN_PER_SEC; s.mEnd = s.mLeave + pp.out.T * BUS_MIN_PER_SEC; s.aIn = s.aPark - pp.inn.T * BUS_MIN_PER_SEC; s.aEnd = s.aLeave + pp.out.T * BUS_MIN_PER_SEC;
       m = new THREE.Mesh(geo, matPlain); m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData.moves = true;
       m.frustumCulled = true; scene.add(m); busMeshes.push(m); W.cutMeshes.push(m);
     }

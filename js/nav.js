@@ -201,6 +201,8 @@
     L.buses.forEach(function (b, bi) {
       for (i = -3; i <= 3; i++) spot('bus' + bi, b.x + i * 1.35, 60.3, { maxd: 12 });
     });
+    // bus doors (school side of each bus, 0.55 m outside its box): where children get off and on
+    L.buses.forEach(function (b, bi) { spot('door' + bi, b.x + 3.8, b.z - b.wid / 2 - 0.55, { maxd: 12, h: Math.PI }); });
     for (i = 0; i < 18; i++) spot('car', 52 + i * 2.3, 59.6, { maxd: 12 });
     for (i = 0; i < 12; i++) spot('drop', (i < 6 ? L.buses[0].x : L.buses[1].x) + ((i % 6) - 2.5) * 1.4, 60.2, { maxd: 12 });
 
