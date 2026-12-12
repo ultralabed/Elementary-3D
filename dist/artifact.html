@@ -5111,7 +5111,7 @@ window.CAMPUS.site = {
   // each eye and a little colour on the cheeks; some long-haired characters get pigtails or a ponytail and some a bun.
   // All of these are drawn only within FACE_NEAR of the camera (they are too small to see further away): each frame the
   // characters that are close enough take the first slots of these parts, and only that many are drawn.
-  var FACE_NEAR = 24, HEAD_R = 0.16, faceSlot = 0, tuftSlot = 0;
+  var FACE_NEAR = 24, HEAD_R = 0.16, faceSlot = 0, tuftSlot = 0, glassSlot = 0, stripeSlot = 0, capCount = 0;
   function onHead(g, inset) {                    // bend a flat piece of face onto the round head (the head centre is the origin)
     var p = g.attributes.position;
     for (var v = 0; v < p.count; v++) {
@@ -5141,6 +5141,34 @@ window.CAMPUS.site = {
     if (n.hairStyle === 2) return u < 0.3 ? 2 : 0;
     return 0;
   }
+  // glasses, caps and striped shirts: also taken from the character's number (own salt per feature), never from rnd()
+  function lookHash(n, salt) {
+    var h = Math.imul(n.id * 977 + salt, 2654435761) >>> 0; h = Math.imul(h ^ (h >>> 16), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; h = (h ^ (h >>> 16)) >>> 0;
+    return (h % 1000) / 1000;
+  }
+  var CAP_COLORS = ['#E24B4B', '#2F6FD0', '#2E9E5B', '#F2B134', '#7A4FC4', '#2B3550'];
+  // cap crown per hair style (y, z from the head centre; radii x, y, z): big enough to cover that hair blob from the top, ending above the eyes so the hair still shows at the back and sides
+  var CAP_CROWN = [[0.11, -0.03, 0.185, 0.13, 0.2], [0.12, -0.05, 0.19, 0.15, 0.21], [0.13, -0.045, 0.205, 0.15, 0.215], [0.095, -0.01, 0.175, 0.115, 0.18]];
+  function assignLooks() {
+    var caps = 0;
+    npcs.forEach(function (n) {
+      n.gl = 0; n.cap = -1; n.stripe = 0; n.capC = null; n.capB = null; n.stripeC = null;
+      if (n.id === 0) return;
+      var adult = n.kind !== 'student';
+      n.gl = lookHash(n, 101) < (adult ? 0.35 : 0.08) ? 1 : 0;
+      if (n.role === 'PE Coach') n.hx = 0;
+      if (n.hx === 0 && (n.role === 'PE Coach' || (!adult && lookHash(n, 202) < 0.215))) {
+        n.cap = caps++;
+        n.capC = n.role === 'PE Coach' ? C('#D83A3A') : C(CAP_COLORS[Math.floor(lookHash(n, 303) * CAP_COLORS.length)]);
+        n.capB = n.capC.clone().multiplyScalar(0.8);
+      }
+      if (!adult && lookHash(n, 404) < 0.22) {
+        n.stripe = 1; var sc = C(n.shirt);
+        n.stripeC = (0.2126 * sc.r + 0.7152 * sc.g + 0.0722 * sc.b) > 0.78 ? C('#4A78C8') : sc.clone().lerp(C('#FFFFFF'), 0.75);
+      }
+    });
+    capCount = caps;
+  }
   var TUFTS = [null, [[0.185, -0.04, -0.05, 0.058], [-0.185, -0.04, -0.05, 0.058]], [[0, 0.255, -0.07, 0.07]],
     [[0, 0.05, -0.235, 0.065], [0, -0.06, -0.27, 0.05]]];   // x, y, z from the head centre, and radius
   function makeFaceParts() {
@@ -5159,14 +5187,31 @@ window.CAMPUS.site = {
       m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
       parts.body.parent.add(m); parts[key] = m; return m;
     };
-    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N);
+    npcs.forEach(function (n) { n.hx = hairExtra(n); });
+    assignLooks();
+    mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2 + 2 * capCount);
+    // glasses: two thin round rims in front of the eyes (turned a little to follow the round head), a bridge and two arms back to the ears
+    var gparts = [];
+    [1, -1].forEach(function (k) {
+      var rim = new THREE.TorusGeometry(0.04, 0.0045, 6, 16); rim.rotateY(k * 0.3); rim.translate(k * 0.06, 0.017, 0.176); gparts.push(rim);
+      var ax = k * 0.0985, az = 0.166, bx = k * 0.152, bz = 0.06, len = Math.hypot(bx - ax, bz - az);
+      var arm = new THREE.CylinderGeometry(0.003, 0.003, len, 5); arm.rotateX(Math.PI / 2); arm.rotateY(Math.atan2(bx - ax, bz - az)); arm.translate((ax + bx) / 2, 0.02, (az + bz) / 2); gparts.push(arm);
+    });
+    var bridge = new THREE.CylinderGeometry(0.0035, 0.0035, 0.05, 5); bridge.rotateZ(Math.PI / 2); bridge.translate(0, 0.03, 0.175); gparts.push(bridge);
+    mk('glass', joinGeos(gparts), N, C('#2B2B33'));
+    // striped shirt: three thin open bands round the torso (same 10 facets as the body cylinder, a hair wider)
+    mk('stripe', joinGeos([-0.04, 0, 0.04].map(function (y) { var g = new THREE.CylinderGeometry(0.1225, 0.1225, 0.028, 10, 1, true); g.translate(0, y, 0); return g; })), N);
     var pink = C('#F07C7C');
-    npcs.forEach(function (n) { n.hx = hairExtra(n); n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor); });
+    npcs.forEach(function (n) {
+      n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor);
+      if (n.cap >= 0) { parts.tuft.setColorAt(n.cap * 2, n.capC); parts.tuft.setColorAt(n.cap * 2 + 1, n.capB); }
+    });
   }
-  function faceBegin() { faceSlot = 0; tuftSlot = 0; }
+  function faceBegin() { faceSlot = 0; tuftSlot = 2 * capCount; glassSlot = 0; stripeSlot = 0; }
   function faceEnd() {
-    parts.mouth.count = parts.mopen.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot;
-    parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true;
+    parts.mouth.count = parts.mopen.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot; parts.glass.count = glassSlot; parts.stripe.count = stripeSlot;
+    parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true; parts.stripe.instanceColor.needsUpdate = true;
   }
 
   // write a compose(pos, quat, scale) matrix into an instance buffer
@@ -5184,7 +5229,7 @@ window.CAMPUS.site = {
   var HAIR_STYLE = [ // offset y,z and scale x,y,z of the hair blob relative to the head centre
     [0.05, -0.045, 1.0, 1.0, 1.0], [0.0, -0.07, 1.02, 1.38, 1.0], [0.06, -0.035, 1.14, 1.14, 1.12], null];
   var PART_KEYS = ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'pack'];
-  var FACE_KEYS = ['mouth', 'mopen', 'shine', 'cheek'];
+  var FACE_KEYS = ['mouth', 'mopen', 'shine', 'cheek', 'glass', 'stripe'];
   var ALL_KEYS = PART_KEYS.concat(['eyes', 'shin', 'forearm', 'tray', 'ball', 'tuft'], FACE_KEYS);
   var R = { bx: 0, by: 0, bz: 0, s: 1, ch: 1, sh: 0, hs: 0, hc: 1, ln: 0, h: 0, ox: 0, oy: 0, oz: 0 };    // per-character transform shared by put()
   // write one body part: local offset (lx,ly,lz), rotation about X (rx), about Z (rz, arm splay), extra yaw (ey, head turn),
@@ -5238,7 +5283,9 @@ window.CAMPUS.site = {
     else { var w = P.noSkip ? true : (benching ? n.wr : changed(i, n, near)); if (!benching) n.wr = w; if (!w) return; }
     if (n.hidden || n.cull) {
       for (k = 0; k < PART_KEYS.length; k++) wz0(parts[PART_KEYS[k]].instanceMatrix.array, i * 16);
-      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.forearm.instanceMatrix.array, i * 32); wz0(parts.forearm.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16); return;
+      wz0(parts.eyes.instanceMatrix.array, i * 32); wz0(parts.eyes.instanceMatrix.array, i * 32 + 16); wz0(parts.shin.instanceMatrix.array, i * 32); wz0(parts.shin.instanceMatrix.array, i * 32 + 16); wz0(parts.forearm.instanceMatrix.array, i * 32); wz0(parts.forearm.instanceMatrix.array, i * 32 + 16); wz0(parts.tray.instanceMatrix.array, i * 16);
+      if (n.cap >= 0) { wz0(parts.tuft.instanceMatrix.array, n.cap * 32); wz0(parts.tuft.instanceMatrix.array, n.cap * 32 + 16); }
+      return;
     }
     var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
@@ -5283,6 +5330,13 @@ window.CAMPUS.site = {
         headPt(tf[k][0], tf[k][1], tf[k][2], hy, hp); put(parts.tuft, tuftSlot, R.ox, R.oy, R.oz, hp, tf[k][3], tf[k][3], tf[k][3], 0, hy);
         parts.tuft.setColorAt(tuftSlot++, n.hairC);
       }
+      if (n.gl) { headPt(0, 0, 0, hy, hp); put(parts.glass, glassSlot++, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); }
+      if (n.stripe) { put(parts.stripe, stripeSlot, 0, 0.53, 0, 0, wid, 1, wid); parts.stripe.setColorAt(stripeSlot++, n.stripeC); }
+    }
+    if (n.cap >= 0) {                           // cap: crown and brim live in the first two tuft slots per wearer (fixed, so they never pop in), drawn at any distance
+      var cw = CAP_CROWN[n.hairStyle];
+      headPt(0, cw[0], cw[1], hy, hp); put(parts.tuft, n.cap * 2, R.ox, R.oy, R.oz, hp, cw[2], cw[3], cw[4], 0, hy);
+      headPt(0, 0.07, 0.15, hy, hp); put(parts.tuft, n.cap * 2 + 1, R.ox, R.oy, R.oz, hp, 0.085, 0.012, 0.075, 0, hy);
     }
     R.ln = 0;
     var thL = -legA + legSit + n.lL, thR = legA + legSit + n.lR, sb = 1.5 * sit;      // thigh angles; sb: seated knee bend (thighs stay level, shins hang down)
@@ -5845,6 +5899,15 @@ window.CAMPUS.site = {
   P.count = function () { return npcs.length - 1; };
   P.LINE_SPD = LINE_SPD;
   P.parts = function () { return parts; };
+  P.lookStats = function () {
+    var r = { glasses: { adults: 0, students: 0 }, caps: { students: 0, staff: 0 }, stripes: 0 };
+    npcs.forEach(function (n) {
+      if (n.gl) { if (n.kind === 'student') r.glasses.students++; else r.glasses.adults++; }
+      if (n.cap >= 0) { if (n.kind === 'student') r.caps.students++; else r.caps.staff++; }
+      if (n.stripe) r.stripes++;
+    });
+    return r;
+  };
   // internals shared with behavior.js
   P.core = { npcs: npcs, nav: nav, clock: clock, goTo: goTo, placeAt: placeAt, setDest: setDest, pickSpot: pickSpot, rnd: function () { return rnd(); }, unstack: unstack, STUDENT_SPD: STUDENT_SPD, STAFF_SPD: STAFF_SPD };
   P.player = function () { return player; };
