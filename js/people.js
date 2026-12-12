@@ -242,7 +242,7 @@
       m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
       parts.body.parent.add(m); parts[key] = m; return m;
     };
-    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 8, 6); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N); mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2);
     var pink = C('#F07C7C');
     npcs.forEach(function (n) { n.hx = hairExtra(n); n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor); });
   }
