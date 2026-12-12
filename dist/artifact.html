@@ -4796,7 +4796,7 @@ window.CAMPUS.site = {
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, talkUntil: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
     };
@@ -5010,11 +5010,18 @@ window.CAMPUS.site = {
   // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
   var SG = 28, sig = null, sv = new Float64Array(SG), benching = false;
   P.noSkip = false;      // test hook: true = always rewrite (old behaviour)
+  // walking cycle from the real ground speed: the step rate rises gently with speed and the swing is as wide as the feet need to cover that ground (so slow steps do not glide)
+  // (step rate tops out at 12 rad/s walking and 14 when running: faster legs would look frantic, so at full speed the feet still glide a little)
+  function gait(n, v, dt) {
+    var w = Math.min(12 + 2 * n.runK, 4 + 1.6 * v), sa = 3.1416 * v / (w * 0.74 * n.s * (1 + 0.08 * v + 0.25 * n.runK)), mx = 0.717 + 0.066 * n.runK;
+    var a = Math.asin(sa > mx ? mx : sa) / 0.75;
+    n.amp += (a - n.amp) * Math.min(1, dt * 8); if (v > 0.05) n.phase += dt * w;
+  }
   function changed(i, n, near) {
     var o = i * SG, d = false, k;
     sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = n.h || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
-    sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.moving) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
-    sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = 0;
+    sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.gw > 0) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
+    sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = n.gw || 0;
     for (k = 0; k < SG; k++) { if (sig[o + k] !== sv[k]) { d = true; sig[o + k] = sv[k]; } }
     return d;
   }
@@ -5028,7 +5035,7 @@ window.CAMPUS.site = {
     }
     var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
-      if (n.moving) { legA = Math.sin(n.phase) * 0.75 * n.amp; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp; kA = 0.9 * n.amp * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
+      if (n.gw > 0) { legA = Math.sin(n.phase) * 0.75 * n.amp * n.gw; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp * n.gw; kA = 0.9 * n.amp * n.gw * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
       else if (face) bob = Math.sin(camT * 2.2 + n.id) * 0.006;
     }
     var legSit = -1.5 * sit, armSit = -0.55 * sit, baseL = legA * 0.9 + armSit, baseR = -legA * 0.9 + armSit;
@@ -5042,7 +5049,7 @@ window.CAMPUS.site = {
     var hsty = HAIR_STYLE[n.hairStyle];
     if (hsty) { headPt(0, hsty[0], hsty[1], hy, hp); put(parts.hair, i, R.ox, R.oy, R.oz, hp, hsty[2], hsty[3], hsty[4], 0, hy); } else wz0(parts.hair.instanceMatrix.array, i * 16);
     // elbow bend of the forearms (>= 0, folds forward/up): standing 0.15, walking 0.25-0.6 growing as the arm swings forward, running ~1.35, seated 0.9; posed arms ease to 0.12 so their hands stay put
-    var mv = n.moving ? Math.min(1, n.amp * 2) : 0, run = n.moving ? n.runK : 0, fwL = Math.min(1, Math.max(0, -baseL + armSit) / 0.7), fwR = Math.min(1, Math.max(0, -baseR + armSit) / 0.7);
+    var mv = Math.min(1, n.amp * 2) * n.gw, run = n.runK * n.gw, fwL = Math.min(1, Math.max(0, -baseL + armSit) / 0.7), fwR = Math.min(1, Math.max(0, -baseR + armSit) / 0.7);
     var frL = (0.15 + (0.25 + 0.4 * fwL - 0.15) * mv) * (1 - run) + 1.35 * run, frR = (0.15 + (0.25 + 0.4 * fwR - 0.15) * mv) * (1 - run) + 1.35 * run;
     var bdL = (frL * (1 - sit) + 0.9 * sit) * (1 - n.wL) + 0.12 * n.wL, bdR = (frR * (1 - sit) + 0.9 * sit) * (1 - n.wR) + 0.12 * n.wR;
     var aX = 0.17 * wid + 0.02, cL = Math.cos(angL), cR = Math.cos(angR);
@@ -5092,8 +5099,11 @@ window.CAMPUS.site = {
   P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level) {
     if (!player) return;
     player.y = y || 0; player.level = level || 0;
-    player.x = x; player.z = z; player.h = h; player.moving = moving; player.amp = amp; var pn = performance.now(); player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // runK is eased by real time, not per call
-    player.hidden = !visible; player.phase = phase; player.sit = 0;
+    var pn = performance.now(), gdt = Math.min(0.1, (pn - (player.rkT || pn)) / 1000);
+    if (gdt > 0) { var gs = Math.hypot(x - player.x, z - player.z) / gdt; if (gs <= 9) player.vel += (gs - player.vel) * Math.min(1, gdt * 12); }
+    player.x = x; player.z = z; player.h = h; player.moving = moving; player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // runK is eased by real time, not per call
+    if (gdt > 0) { if (moving) gait(player, player.vel, gdt); player.gw += ((moving ? 1 : 0) - player.gw) * Math.min(1, gdt * 10); if (player.gw < 0.005) player.gw = 0; else if (player.gw > 0.995) player.gw = 1; }
+    player.hidden = !visible; player.sit = 0;
   };
 
   // ===================================================== routing / planning
@@ -5135,7 +5145,7 @@ window.CAMPUS.site = {
     n.x = spot.x + n.jx; n.z = spot.z + n.jz; n.level = spot.level || 0; n.yo = spot.y || 0;
     n.y = L.surfaceY(n.x, n.z, n.level) + n.yo; if (spot.h != null) n.h = spot.h; n.sitTarget = spot.sit; n.sit = spot.sit ? 1 : 0;
     if (n.jx || n.jz) { var r = L.resolve(n.x, n.z, 0.26, true, n.level); n.x = r.x; n.z = r.z; unstack(n); }
-    n.node = spot.i; n.path = null; n.moving = false;
+    n.node = spot.i; n.path = null; n.moving = false; n.gx = n.x; n.gz = n.z;
   }
   function goTo(n, spot, wait, force) {
     if (!force && n.dest === spot && !n.path) return;       // (force: walk there even though the spot is the recorded destination, e.g. after a scripted game moved the child)
@@ -5342,9 +5352,7 @@ window.CAMPUS.site = {
       n.x += dx / dist * step; n.z += dz / dist * step; n.moving = true;
       var da = Math.atan2(dx, dz) - n.h; da = Math.atan2(Math.sin(da), Math.cos(da));
       n.h += da * Math.min(1, dt * 10);
-      n.amp += (Math.min(1.2, spd / 4.0) - n.amp) * Math.min(1, dt * 8);
       n.runK += (((n.rushing && n.act === 'recess') || n.peOn ? 1 : 0) - n.runK) * Math.min(1, dt * 8);   // runK: 0 walking arms .. 1 pumping elbows; set by what the child does (recess rush, PE jogging), never by speed
-      n.phase += dt * spd * 2.4;
       // stuck watchdog: no progress for 2.5 s -> jump to the node
       if (Math.abs(dist - n.lastD) < 0.01 && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
       n.lastD = dist;
@@ -5546,6 +5554,14 @@ window.CAMPUS.site = {
       if (B) B.update(dt);
       var q2 = performance.now();
       separate(dt);
+      for (i = 0; i < npcs.length; i++) {
+        n = npcs[i]; if (n === player || n.hidden) continue;
+        var gd = Math.hypot(n.x - n.gx, n.z - n.gz); n.gx = n.x; n.gz = n.z;
+        if (dt > 0) { var gs = gd / dt; if (gs <= 9) n.vel += (gs - n.vel) * Math.min(1, dt * 12); }
+        if (n.moving) gait(n, n.vel, dt);
+        n.gw += ((n.moving ? 1 : 0) - n.gw) * Math.min(1, dt * 10);
+        if (n.gw < 0.005) n.gw = 0; else if (n.gw > 0.995) n.gw = 1;
+      }
       var q3 = performance.now(); prof.step += q1 - q0; prof.beh += q2 - q1; prof.sep += q3 - q2;
     }
     camT += dt;
@@ -5862,7 +5878,7 @@ window.CAMPUS.site = {
         if (sc.d0 === undefined) { sc.sx = n.x; sc.sz = n.z; sc.d0 = Math.max(0.5, Math.hypot(tx - n.x, tz - 1.75 - n.z) / 2.6); }
         var u = Math.min(1, sc.t / sc.d0), e0 = ease3(u);
         n.x = sc.sx + (tx - sc.sx) * e0; n.z = sc.sz + (tz - 1.75 - sc.sz) * e0; n.y = 0; n.h += wrap(0 - n.h) * Math.min(1, dt * 8);
-        n.moving = u < 1; n.amp = 0.8; n.runK = 0; n.phase += dt * 6; n.sit += (0 - n.sit) * Math.min(1, dt * 10);
+        n.moving = u < 1; n.runK = 0; n.sit += (0 - n.sit) * Math.min(1, dt * 10);
         if (sc.t >= sc.d0) { sc.ph = 1; sc.t = 0; } break; }
       case 1: {                                                    // climb
         var u1 = Math.min(1, sc.t / 2.2); n.x = tx; n.z = tz - 1.75; n.y = 1.78 * u1; n.h = 0;
@@ -5926,7 +5942,7 @@ window.CAMPUS.site = {
         m.x = clamp(m.x + sc.vx * dt, a.x0 + 0.3, a.x1 - 0.3); m.z = clamp(m.z + sc.vz * dt, a.z0 + 0.3, a.z1 - 0.3);
         var sp = Math.hypot(sc.vx, sc.vz);
         if (sp > 0.3) { m.h += wrap(Math.atan2(sc.vx, sc.vz) - m.h) * Math.min(1, dt * 10); }
-        m.runK = ez(m.runK, sp > 2.5 ? 1 : 0, Math.min(1, dt * 8)); m.moving = sp > 0.3; m.amp = ez(m.amp, Math.min(1.2, sp / 4), Math.min(1, dt * 8)); m.phase += dt * Math.max(sp, 0.01) * 2.4;
+        m.runK = ez(m.runK, sp > 2.5 ? 1 : 0, Math.min(1, dt * 8)); m.moving = sp > 0.3;
         L.surface(m); m.y += m.yo;
         if (now > sc.until) { endTag(m); }
       }
@@ -6053,7 +6069,7 @@ window.CAMPUS.site = {
             slideRank++;
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
               var qs2 = Math.min(qd, 2.2 * dt); n.x += qdx / qd * qs2; n.z += qdz / qd * qs2; n.h += wrap(Math.atan2(qdx, qdz) - n.h) * Math.min(1, dt * 10);
-              n.moving = true; n.amp = 0.7; n.runK = 0; n.phase += dt * 5.5;
+              n.moving = true; n.runK = 0;
             } else { n.moving = false; n.faceTo = 0; }
           } else { n.arrived = true; startStation(n); }
         }
