@@ -104,8 +104,20 @@
 
   // keep the sun's shadow box centred on the player, snapped to shadow texels
   var right = null, up = null, dir = null, tmpUp = null;
+  // re-light the scene from the school clock, stepped every 2 game minutes so shadow edges do not crawl
+  var lastLightT = -999;
+  function applyDayLight() {
+    var t = P.clock.t, d = t - lastLightT;
+    if (d >= 0 && d < 2) return;
+    lastLightT = t;
+    var L2 = S.world.dayLight(t);
+    sun.color.copy(L2.sunColor); sun.intensity = L2.sunInt; hemi.color.copy(L2.hemiSky); hemi.groundColor.copy(L2.hemiGround); hemi.intensity = L2.hemiInt;
+    scene.fog.color.copy(L2.fog); scene.background.copy(L2.fog);
+  }
   function updateSun(cx, cz) {
-    if (!right) { right = new THREE.Vector3(); up = new THREE.Vector3(); tmpUp = new THREE.Vector3(0, 1, 0); dir = S.world.sunDir.clone(); }
+    applyDayLight();
+    if (!right) { right = new THREE.Vector3(); up = new THREE.Vector3(); tmpUp = new THREE.Vector3(0, 1, 0); dir = new THREE.Vector3(); }
+    dir.copy(S.world.sunDir);
     right.crossVectors(tmpUp, dir).normalize(); up.crossVectors(dir, right).normalize();
     var texel = 110 / 2048, t = tmpV.set(cx, 0, cz);
     var a = Math.round(t.dot(right) / texel) * texel, b = Math.round(t.dot(up) / texel) * texel, c = t.dot(dir);
@@ -206,7 +218,7 @@
       return {
         x: Pl.x, z: Pl.z, y: Pl.y, level: Pl.level, place: L.placeAt(Pl.x, Pl.z, Pl.level), period: P.blockName(), time: P.clock.t / 60, clock: P.fmtTime(),
         inside: Pl.inside, npcCount: P.count(), visibleNpc: P.visibleCount(), fps: Math.round(fpsAvg), calls: info.calls, triangles: info.triangles,
-        roofVisible: S.world.roofGroup.visible, upperRoofVisible: S.world.roofUpGroup.visible, upperVisible: S.world.upperGroup.visible, upperDrawn: P.drawnOnLevel(1), programs: renderer.info.programs ? renderer.info.programs.length : 0, fast: P.clock.fast, started: started, fp: Pl.fp, muted: !!(S.audio && S.audio.muted), camDist: Pl.camDist, zoom: Pl.dist, cutOn: S.world.cut.uCutOn.value
+        roofVisible: S.world.roofGroup.visible, upperRoofVisible: S.world.roofUpGroup.visible, upperVisible: S.world.upperGroup.visible, upperDrawn: P.drawnOnLevel(1), programs: renderer.info.programs ? renderer.info.programs.length : 0, light: { hour: S.world.light.hour, sunEl: S.world.light.sunEl, sunInt: S.world.light.sunInt, hemiInt: S.world.light.hemiInt }, fast: P.clock.fast, started: started, fp: Pl.fp, muted: !!(S.audio && S.audio.muted), camDist: Pl.camDist, zoom: Pl.dist, cutOn: S.world.cut.uCutOn.value
       };
     },
     // advance only the simulation (no rendering) - used by tests
