@@ -389,6 +389,7 @@
     buildSky(scene);
     buildMovingCars(scene);
     buildBuses(scene);
+    buildParentCars(scene);
     return W;
   };
 
@@ -829,8 +830,9 @@
 
   // ------------------------------------------------------ cars on the boulevard
   var movingCars = []; W.movingCars = movingCars;
+  var CAR_COLS = ['#E24B4B', '#3E8EDE', '#F2C230', '#4CB86B', '#9A6CEA', '#FF8A33', '#FFFFFF', '#35B8C8'];
   function buildMovingCars(scene) {
-    var cols = ['#E24B4B', '#3E8EDE', '#F2C230', '#4CB86B', '#9A6CEA', '#FF8A33', '#FFFFFF', '#35B8C8'];
+    var cols = CAR_COLS;
     for (var i = 0; i < 8; i++) {
       var ly = new Layer(100000); carBody(ly, 0, 0, 0, cols[i]);
       var mesh = ly.build(matSolid, true, false, null)[0]; mesh.matrixAutoUpdate = true;
@@ -897,7 +899,8 @@
   var busAct = [false, false], busLeave = [false, false], busX = [0, 0], busZ = [0, 0], busRot = [0, 0], busSpd = [0, 0], busAny = false;   // moving buses, read by the street cars
   // a path of straight pieces (speed limit lims[j] each) joined by circular arcs, sampled every 0.25 m: x, z, heading (rotation.y of a model facing +X),
   // distance d, speed v and time t at each sample; v0 / v1 = speed at the start / end
-  function makePath(pts, radii, lims, v0, v1) {
+  function makePath(pts, radii, lims, v0, v1, acc, brk, arcLims) {
+    acc = acc || BUS_ACC; brk = brk || BUS_BRAKE;
     var P = { x: [], z: [], h: [], d: [], v: [], t: [], len: 0, T: 0 }, lm = [], cx = pts[0][0], cz = pts[0][1], dist = 0, i, n;
     function add(x, z, h, l) { P.x.push(x); P.z.push(z); P.h.push(h); P.d.push(dist); lm.push(l); }
     function line(x1, z1, l) {
@@ -916,16 +919,16 @@
       var al = R * Math.abs(dh), k = dh / al, n2 = Math.max(2, Math.ceil(al / 0.25)), x0 = cx, z0 = cz, j;
       for (j = 1; j <= n2; j++) {
         var hh = h1 + k * al * j / n2; dist += al / n2;
-        add(x0 + (Math.sin(hh) - Math.sin(h1)) / k, z0 + (Math.cos(hh) - Math.cos(h1)) / k, hh, BUS_LIM_ARC);
+        add(x0 + (Math.sin(hh) - Math.sin(h1)) / k, z0 + (Math.cos(hh) - Math.cos(h1)) / k, hh, arcLims ? arcLims[i - 1] : BUS_LIM_ARC);
       }
       cx = P.x[P.x.length - 1]; cz = P.z[P.z.length - 1];
     }
     P.len = dist; n = P.x.length;
     for (i = 0; i < n; i++) P.v.push(lm[i]);
     P.v[0] = Math.min(P.v[0], v0);
-    for (i = 0; i < n - 1; i++) P.v[i + 1] = Math.min(P.v[i + 1], Math.sqrt(P.v[i] * P.v[i] + 2 * BUS_ACC * (P.d[i + 1] - P.d[i])));
+    for (i = 0; i < n - 1; i++) P.v[i + 1] = Math.min(P.v[i + 1], Math.sqrt(P.v[i] * P.v[i] + 2 * acc * (P.d[i + 1] - P.d[i])));
     P.v[n - 1] = Math.min(P.v[n - 1], v1);
-    for (i = n - 2; i >= 0; i--) P.v[i] = Math.min(P.v[i], Math.sqrt(P.v[i + 1] * P.v[i + 1] + 2 * BUS_BRAKE * (P.d[i + 1] - P.d[i])));
+    for (i = n - 2; i >= 0; i--) P.v[i] = Math.min(P.v[i], Math.sqrt(P.v[i + 1] * P.v[i + 1] + 2 * brk * (P.d[i + 1] - P.d[i])));
     P.t.push(0);
     for (i = 0; i < n - 1; i++) P.t.push(P.t[i] + 2 * (P.d[i + 1] - P.d[i]) / Math.max(0.02, P.v[i] + P.v[i + 1]));
     P.T = P.t[n - 1]; return P;
@@ -936,7 +939,8 @@
     if (sec >= P.T) { out.x = P.x[hi]; out.z = P.z[hi]; out.rot = P.h[hi]; out.spd = P.v[hi]; return; }
     while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (P.t[mid] <= sec) lo = mid; else hi = mid; }
     f = (sec - P.t[lo]) / ((P.t[hi] - P.t[lo]) || 1);
-    out.x = P.x[lo] + (P.x[hi] - P.x[lo]) * f; out.z = P.z[lo] + (P.z[hi] - P.z[lo]) * f; out.rot = P.h[lo] + (P.h[hi] - P.h[lo]) * f; out.spd = P.v[lo] + (P.v[hi] - P.v[lo]) * f;
+    var dh = P.h[hi] - P.h[lo]; if (dh > Math.PI) dh -= 2 * Math.PI; else if (dh < -Math.PI) dh += 2 * Math.PI;
+    out.x = P.x[lo] + (P.x[hi] - P.x[lo]) * f; out.z = P.z[lo] + (P.z[hi] - P.z[lo]) * f; out.rot = P.h[lo] + dh * f; out.spd = P.v[lo] + (P.v[hi] - P.v[lo]) * f;
   }
   // Where bus k is at game minute tMin.  Writes into `out` (reused scratch when omitted): x, z, rot (rotation.y), spd (m/s), hidden, parked.
   W.busState = function (k, tMin, out) {
@@ -990,8 +994,133 @@
     }
   }
 
+  // ------------------------------------------------------------------ parents' cars (pick-up curbs)
+  // Small cars drive in from the street in platoons, stop at bays along a curb, and leave.  Like the buses, where a car is comes from the
+  // game time alone (pcState(visit, tMin)): a visit = one car of one platoon, with a start time t0, a stop time t1, a departure time t2 and an end time t3.
+  // Two curbs, each a one-way loop: the east curb is reached by the east connector (right-hand lane in, left-hand lane out), the west curb by the west connector.
+  // Cars run along the curb lane to the bay (the first car of a platoon takes bay `k0`, the one nearest the U-turn, the rest follow), the platoon leaves in the
+  // same order, goes on to a U-turn at the far end of the curb, back along the return lane, down the connector and away.  The connector lanes lie either side of the
+  // bus path, so a car and a bus never share a lane there.  Everything is drawn as ONE mesh: all the cars are baked into one buffer (a slot per active car, positions
+  // rewritten on the CPU each frame), so it is one draw call, with the ordinary vertex-colour material (no new shader program), and none when no car is active.
+  var PC = { Zc: L.carCurbs.carZ, Zr: L.carCurbs.retZ, XS: 200, bayGap: L.carCurbs.bayGap, hl: 2.1, hw: 1.0, dwell: 4.5, headway: 1.8, vStreet: 10, vConn: 6, vLane: 5.5, vTurn: 3.2, vArc: 4, acc: 2.6, brk: 3.4 };
+  var PC_CURB = L.carCurbs.list;
+  var PC_PLAT = [                                          // [curb, start (game minute), first bay, cars, late]: morning, then the afternoon; `late` ones are for children who missed the bus
+    [0, 435, 0, 9], [0, 441.6, 0, 9], [0, 448.2, 0, 9], [0, 454.8, 0, 9], [0, 461.4, 0, 9],
+    [1, 440.3, 0, 6], [1, 446.9, 0, 6], [1, 453.5, 0, 6], [1, 460.1, 0, 6], [1, 466.7, 0, 6],
+    [0, 885.5, 0, 9], [0, 892.1, 0, 9], [0, 898.7, 0, 9],
+    [1, 883.4, 0, 6], [1, 890, 0, 6], [1, 896.6, 0, 6], [1, 903.2, 0, 6], [1, 909.8, 0, 6], [1, 916.4, 0, 6, 1]
+  ];
+  var pcIn = [[], []], pcOut = [[], []], pcX = [[], []], pcVisits = [], pcMesh = null, pcNv = 0, pcNi = 0, pcSlots = 0, pcBase = null, pcBody = [], pcSlotVis = [], pcAct = [], pcN = 0;
+  function pcState(v, t, o) {
+    o.on = false; o.stopped = false; o.spd = 0; o.ph = 0;
+    if (t < v.t0 || t >= v.t3) return o;
+    o.on = true;
+    if (t < v.t1) { pathAt(pcIn[v.c][v.k], (t - v.t0) / BUS_MIN_PER_SEC, o); o.ph = 1; }
+    else if (t < v.t2) { var P = pcIn[v.c][v.k], e = P.x.length - 1; o.x = P.x[e]; o.z = P.z[e]; o.rot = P.h[e]; o.stopped = true; o.ph = 2; }
+    else { pathAt(pcOut[v.c][v.k], (t - v.t2) / BUS_MIN_PER_SEC, o); o.ph = 3; }
+    return o;
+  }
+  function buildParentCars(scene) {
+    var c, k, i, j, bx, sc = BUS_MIN_PER_SEC, cb;
+    for (c = 0; c < PC_CURB.length; c++) {
+      cb = PC_CURB[c];
+      for (k = 0; k < cb.n; k++) {
+        bx = L.carBayX(c, k); var xu = cb.bay0 + cb.d * 6.5, sx = -cb.d * PC.XS; pcX[c].push(bx);
+        pcIn[c].push(makePath([[sx, cb.za], [cb.xa, cb.za], [cb.xa, PC.Zc], [bx, PC.Zc]], [4.5, 4.5], [PC.vStreet, PC.vConn, PC.vLane], PC.vStreet, 0, PC.acc, PC.brk, [PC.vArc, PC.vArc]));
+        pcOut[c].push(makePath([[bx, PC.Zc], [xu, PC.Zc], [xu, PC.Zr], [cb.xb, PC.Zr], [cb.xb, cb.zo], [sx, cb.zo]], [2, 2, 3.5, 4], [PC.vLane, PC.vTurn, PC.vLane, PC.vConn, PC.vStreet], 0, PC.vStreet, PC.acc, PC.brk, [PC.vTurn, PC.vTurn, PC.vArc, PC.vArc]));
+      }
+    }
+    PC_PLAT.forEach(function (pl, pi) {
+      for (var q = 0; q < pl[3]; q++) {
+        k = pl[2] + q;
+        var v = { id: pcVisits.length, c: pl[0], plat: pi, k: k, q: q, x: pcX[pl[0]][k], col: (pcVisits.length * 3 + pi) % 8, am: pl[1] < 600, late: !!pl[4], t0: pl[1] + q * PC.headway * sc };
+        v.t1 = v.t0 + pcIn[v.c][k].T * sc; v.t2 = v.t1 + PC.dwell * sc; v.t3 = v.t2 + pcOut[v.c][k].T * sc;
+        pcVisits.push(v);
+      }
+    });
+    // the model: the boulevard car with a body colour placeholder, plus a flat dark blob under it (the cars cast no real shadow: that would cost a second draw call)
+    var ly = new Layer(100000), ph = C('#FF00FF');
+    carBody(ly, 0, 0, 0, '#FF00FF'); box(ly, 0, 0.09, 0, 4.7, 0.02, 2.1, '#30333B', 0, null);
+    var g = ly.build(matPlain, false, false, null)[0].geometry, bp = g.attributes.position.array, bn = g.attributes.normal.array, bc = g.attributes.color.array, bi = g.index.array;
+    pcNv = g.attributes.position.count; pcNi = bi.length;
+    for (i = 0; i < pcNv; i++) if (Math.abs(bc[i * 3] - ph.r) < 1e-4 && Math.abs(bc[i * 3 + 1] - ph.g) < 1e-4 && Math.abs(bc[i * 3 + 2] - ph.b) < 1e-4) pcBody.push(i);
+    // slots needed = the most cars active at once
+    var ev = [], cur = 0, mx = 0;
+    pcVisits.forEach(function (v) { ev.push([v.t0, 1], [v.t3, -1]); });
+    ev.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    ev.forEach(function (e) { cur += e[1]; if (cur > mx) mx = cur; });
+    pcSlots = mx + 1;
+    var pos = new Float32Array(pcSlots * pcNv * 3), nor = new Float32Array(pcSlots * pcNv * 3), col = new Float32Array(pcSlots * pcNv * 3), idx = (pcSlots * pcNv > 65000) ? new Uint32Array(pcSlots * pcNi) : new Uint16Array(pcSlots * pcNi);
+    for (j = 0; j < pcSlots; j++) {
+      col.set(bc, j * pcNv * 3);
+      for (i = 0; i < pcNi; i++) idx[j * pcNi + i] = bi[i] + j * pcNv;
+    }
+    pcBase = { p: new Float32Array(bp), n: new Float32Array(bn), c: new Float32Array(bc) };
+    var mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    mg.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+    mg.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+    mg.setIndex(new THREE.BufferAttribute(idx, 1)); mg.setDrawRange(0, 0);
+    mg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2, 75), 235);
+    pcMesh = new THREE.Mesh(mg, matPlain); pcMesh.castShadow = false; pcMesh.receiveShadow = true; pcMesh.visible = false; pcMesh.frustumCulled = true;
+    scene.add(pcMesh);
+    for (j = 0; j < pcSlots; j++) { pcSlotVis.push(-1); pcAct.push({ v: null, on: false, x: 0, z: 0, rot: 0, spd: 0, ph: 0, stopped: false }); }
+    W.pcar = { P: PC, curbs: PC_CURB, plat: PC_PLAT, visits: pcVisits, state: pcState, bayX: pcX, inn: pcIn, out: pcOut, mesh: pcMesh, nv: pcNv, ni: pcNi, slots: pcSlots, active: pcAct };
+    W.carVisits = pcVisits;
+  }
+  // which cars are on the road at game minute t: fills pcAct[0..pcN-1]; returns the count
+  function pcCollect(t) {
+    var n = 0, i, v, a;
+    for (i = 0; i < pcVisits.length; i++) {
+      v = pcVisits[i]; if (t < v.t0 || t >= v.t3) continue;
+      if (n >= pcSlots) break;
+      a = pcAct[n]; pcState(v, t, a); a.v = v; n++;
+    }
+    pcN = n; return n;
+  }
+  function pcDraw() {
+    var n = pcN, j, i, a, g = pcMesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, bp = pcBase.p, bn = pcBase.n, nv = pcNv, dirty = false;
+    if (!n) { if (pcMesh.visible) pcMesh.visible = false; return; }
+    pcMesh.visible = true;
+    for (j = 0; j < n; j++) {
+      a = pcAct[j];
+      if (pcSlotVis[j] !== a.v.id) {
+        var cc = C(CAR_COLS[a.v.col]), cb = col.array, o3 = j * nv * 3;
+        cb.set(pcBase.c, o3);
+        for (i = 0; i < pcBody.length; i++) { cb[o3 + pcBody[i] * 3] = cc.r; cb[o3 + pcBody[i] * 3 + 1] = cc.g; cb[o3 + pcBody[i] * 3 + 2] = cc.b; }
+        pcSlotVis[j] = a.v.id; dirty = true;
+      }
+      var c = Math.cos(a.rot), s = Math.sin(a.rot), pa = pos.array, na = nor.array, o = j * nv * 3, k3;
+      for (i = 0; i < nv; i++) {
+        k3 = i * 3;
+        pa[o + k3] = a.x + bp[k3] * c + bp[k3 + 2] * s; pa[o + k3 + 1] = bp[k3 + 1]; pa[o + k3 + 2] = a.z - bp[k3] * s + bp[k3 + 2] * c;
+        na[o + k3] = bn[k3] * c + bn[k3 + 2] * s; na[o + k3 + 1] = bn[k3 + 1]; na[o + k3 + 2] = -bn[k3] * s + bn[k3 + 2] * c;
+      }
+    }
+    pos.updateRange.offset = 0; pos.updateRange.count = n * nv * 3; nor.updateRange.offset = 0; nor.updateRange.count = n * nv * 3;
+    pos.needsUpdate = true; nor.needsUpdate = true;
+    if (dirty) { col.updateRange.offset = 0; col.updateRange.count = n * nv * 3; col.needsUpdate = true; }
+    g.setDrawRange(0, n * pcNi);
+  }
+  // a car never drives through the player: it is moved sideways out of the car's way (a car that has to keep to its timetable cannot wait)
+  function pcPushPlayer() {
+    var pl = S.player, j, a, c, s, dx, dz, lx, lz, ax, az;
+    if (!pl || pl.level !== 0 || pl.inside) return;
+    for (j = 0; j < pcN; j++) {
+      a = pcAct[j];
+      dx = pl.x - a.x; dz = pl.z - a.z; if (dx * dx + dz * dz > 25) continue;
+      c = Math.cos(a.rot); s = Math.sin(a.rot);
+      lx = dx * c - dz * s; lz = dx * s + dz * c; ax = PC.hl + 0.5; az = PC.hw + 0.5;
+      if (Math.abs(lx) < ax && Math.abs(lz) < az) {
+        lz = (lz < 0 ? -az : az) - 0;
+        pl.x = a.x + lx * c + lz * s; pl.z = a.z - lx * s + lz * c;
+        var r = L.resolve(pl.x, pl.z, 0.35, false, pl.level); pl.x = r.x; pl.z = r.z;
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ per-frame
-  var swingT = 0;
+  var swingT = 0, oX = [], oZ = [], oRot = [], oSpd = [], oHL = [], oHW = [], oJ = [];
   W.update = function (dt, camera, player) {
     swingT += dt;
     var ctx = W.ctx;
@@ -1002,33 +1131,54 @@
     if (W.sky) W.sky.position.copy(camera.position);
     if (S.people && S.people.clock && S.interior && S.interior.updateClocks) S.interior.updateClocks(S.people.clock.t);
     if (S.people && S.people.clock && S.interior && S.interior.updateBoards) S.interior.updateBoards(S.people.clock.t);
-    var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
+    var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1), tNow = S.people && S.people.clock ? S.people.clock.t : 0, ob, on = 0;
+    var tt = tNow + (player ? 0 : cdt * BUS_MIN_PER_SEC), gIn = [false, false], gOut = [false, false], pv;
+    pcCollect(tt); pcDraw(); pcPushPlayer();
+    // street cars are held back upstream while a platoon of parents' cars is entering the street (they would end up squeezed between two of them) or leaving it
+    for (ob = 0; ob < pcVisits.length; ob++) { pv = pcVisits[ob]; if (tt >= pv.t0 - 2 && tt <= pv.t0 + 3.8) gIn[pv.c] = true; }
+    for (ob = 0; ob < pcN; ob++) if (pcAct[ob].ph === 3) { if (pcAct[ob].v.c === 0 ? (pcAct[ob].x > 62 && pcAct[ob].z > 62) : (pcAct[ob].x < -35 && pcAct[ob].z > 62)) gOut[pcAct[ob].v.c] = true; }
+    // everything moving that the street cars must make way for: the two buses, and the parents' cars that are on the connector or the street
+    for (ob = 0; ob < 2; ob++) if (busAct[ob]) {
+      oX[on] = busX[ob]; oZ[on] = busZ[ob]; oRot[on] = busRot[ob]; oSpd[on] = busSpd[ob]; oHL[on] = 5.3; oHW[on] = 1.3;
+      oJ[on] = busLeave[ob] ? (busX[ob] > 86 && busX[ob] < 125 ? 1 : -1) : (busX[ob] > -105 && busX[ob] < -35 ? 0 : -1); on++;
+    }
+    for (ob = 0; ob < pcN; ob++) if (pcAct[ob].z > 66) {
+      oX[on] = pcAct[ob].x; oZ[on] = pcAct[ob].z; oRot[on] = pcAct[ob].rot; oSpd[on] = pcAct[ob].spd; oHL[on] = PC.hl + 1.0; oHW[on] = PC.hw + 0.7;
+      oJ[on] = pcAct[ob].z > 70 ? (pcAct[ob].v.c === 0 ? (pcAct[ob].ph === 3 && pcAct[ob].x > 80 ? 1 : -1) : (pcAct[ob].ph === 1 && pcAct[ob].x < -40 ? 0 : -1)) : -1; on++;
+    }
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed, pbrake = false;
       if (player) {
         var ax = (player.x - m.position.x) * c.dir, az = Math.abs(player.z - m.position.z);
         if (ax > 0 && ax < 10 && az < 2.5) pbrake = true;
       }
-      if (busAny) {
+      var hd = 1e9;
+      if (c.z === 89 && c.dir < 0) { if (gIn[0]) hd = Math.min(hd, m.position.x - 215); if (gOut[1]) hd = Math.min(hd, m.position.x + 5); }
+      else if (c.z === 93 && c.dir > 0) { if (gIn[1]) hd = Math.min(hd, -215 - m.position.x); if (gOut[0]) hd = Math.min(hd, 60 - m.position.x); }
+      if (hd >= 0 && hd < 3) sp = 0;
+      if (on) {
         // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
         // cars outside wait at the edge, cars already inside hurry out
         if (c.z > 85 && c.z < 95) for (var jn = 0; jn < 2; jn++) {
           var jx = jn ? 100 : -60, claimed = false;
-          for (bk = 0; bk < 2; bk++) if (busAct[bk] && busLeave[bk] === (jn === 1) && busX[bk] > jx - (jn ? 14 : 45) && busX[bk] < jx + 25) claimed = true;
+          for (bk = 0; bk < on; bk++) if (oJ[bk] === jn) claimed = true;
           if (!claimed) continue;
           var jf = m.position.x + c.dir * 2.4, j0 = jx - 14, j1 = jx + 14;
           if (m.position.x > j0 && m.position.x < j1) sp = Math.max(sp, 8);
           else if ((c.dir > 0 && jf > j0 - 1.5 && jf < j1) || (c.dir < 0 && jf < j1 + 1.5 && jf > j0)) sp = 0;
         }
-        // never drive through a moving bus: stay behind one that is ahead, get out of the way of one coming up behind
-        for (var bk = 0; bk < 2; bk++) {
-          if (!busAct[bk]) continue;
-          var cr = Math.cos(busRot[bk]), sr = Math.sin(busRot[bk]), ex = 5.3 * Math.abs(cr) + 1.3 * Math.abs(sr), ez = 5.3 * Math.abs(sr) + 1.3 * Math.abs(cr);
-          if (Math.abs(busZ[bk] - c.z) >= 2.2 + ez) continue;
-          var ah = (busX[bk] - m.position.x) * c.dir;
-          if (ah > 0) { if (ah < 9 + ex) sp = Math.min(sp, cr * c.dir > 0.5 ? busSpd[bk] : 0); if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
-          else if (-ah < 8 + ex && cr * c.dir > 0.5) { sp = Math.max(sp, busSpd[bk]); if (-ah < ex + 3.2 && !pbrake) m.position.x += c.dir * (ex + 3.2 + ah); }
+        // never drive through a moving bus or car: stay behind one that is ahead, get out of the way of one coming up behind (a car held up in front wins over one pushing from behind)
+        var spB = -1, spA = 1e9;
+        for (var pass = 0; pass < 2; pass++) for (var bk = 0; bk < on; bk++) {
+          var cr = Math.cos(oRot[bk]), sr = Math.sin(oRot[bk]), ex = oHL[bk] * Math.abs(cr) + oHW[bk] * Math.abs(sr), ez = oHL[bk] * Math.abs(sr) + oHW[bk] * Math.abs(cr);
+          if (Math.abs(oZ[bk] - c.z) >= 2.2 + ez) continue;
+          var ah = (oX[bk] - m.position.x) * c.dir;
+          if (pass === 0) {
+            if (ah <= 0 && -ah < 8 + ex && cr * c.dir > 0.5) { if (oSpd[bk] > spB) spB = oSpd[bk]; if (-ah < ex + 3.2 && !pbrake) m.position.x += c.dir * (ex + 3.2 + ah); }
+          } else if (ah > 0) { if (ah < 9 + ex) { var fs = cr * c.dir > 0.5 ? oSpd[bk] : 0; if (fs < spA) spA = fs; } if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
         }
+        if (spB >= 0) sp = Math.max(sp, spB);
+        if (spA < 1e9) sp = Math.min(sp, spA);
       }
       // stop behind a car that is standing still just ahead in the same lane
       for (var oi = 0; oi < movingCars.length; oi++) {

@@ -19,7 +19,7 @@
 
   // ===================================================== the pretend schedule
   // Game time is in minutes after midnight.
-  var T = { ARRIVE: 450, MORNING: 480, LUNCH: 660, AFTERNOON: 815, DISMISS: 885, END: 930, RESET: 935, MORNING_RESTART: 435 };
+  var T = { ARRIVE: 440, MORNING: 480, LUNCH: 660, AFTERNOON: 815, DISMISS: 885, END: 930, RESET: 935, MORNING_RESTART: 435 };
   P.T = T;
   var clock = P.clock = { t: 7 * 60 + 38, fast: false, minPerSec: 0.3, now: 0 };   // a school day is about 28 real minutes
   P.blockName = function (t) {
@@ -527,7 +527,7 @@
     if (act === 'specials') { n.spRoom = L.specialRooms[cl.index % 6]; var list = nav.spots['special:' + n.spRoom]; return list[n.specialSlot % list.length]; }
     if (act === 'lunch') { var l = nm.lunch; return l[n.lunchIdx % l.length]; }
     if (act === 'recess') return pickSpot('rec:' + n.recessZone);
-    if (act === 'dismiss') return !n.busRider ? pickSpot('car') : (busPk[n.busIdx] ? nav.spots['door' + n.busIdx][0] : pickSpot('bus' + n.busIdx));
+    if (act === 'dismiss') return !n.busRider ? (n.pmV >= 0 ? nav.carBay[carV[n.pmV].c][carV[n.pmV].k][n.pmQ] : pickSpot('car')) : (busPk[n.busIdx] ? nav.spots['door' + n.busIdx][0] : pickSpot('bus' + n.busIdx));
     return null;
   }
   function assignSlots() {
@@ -539,6 +539,84 @@
         n.recessZone = ['playground', 'field', 'court'][(cl.index + cl.wave) % 3];
       });
     });
+  }
+
+  // ============================================ parents' cars (see world.js, parents' cars)
+  // Every child who is driven (not a bus rider) belongs to one car visit in the morning and one in the afternoon.  The visits (W.carVisits) are a fixed
+  // timetable, so who arrives with which car never depends on how the game got to this minute: the morning child steps out beside their stopped car and walks in;
+  // the afternoon child walks to the bay of their car, waits, and disappears into a car that is stopped beside them.
+  var carV = [], bayVis = [[], []], CAR_BOARD = 0.6, CAR_STEP = 0.45;          // seconds after the stop that the first child steps out / gets in; seconds between children
+  function hsh(i, sd) { var x = Math.sin(i * 12.9898 + sd * 78.233) * 43758.5453; return x - Math.floor(x); }
+  function carSizes(total, vs, lo, sd) {
+    var sz = [], i, left, r = 0;
+    for (i = 0; i < vs.length; i++) sz.push(lo);
+    left = total - lo * vs.length;
+    while (left > 0 && r < 400) { for (i = 0; i < vs.length && left > 0; i++) if (sz[i] < (vs[i].late ? 1 : 4) && hsh(i, sd + r) < 0.5) { sz[i]++; left--; } r++; }
+    return sz;
+  }
+  function buildCarPlan() {
+    var W = S.world, vs = W.carVisits, hubs = [nav.hubByName('d70'), nav.hubByName('d-36')], riders = [], i, j, k;
+    if (!vs) return; carV = vs;
+    vs.forEach(function (v) { (bayVis[v.c][v.k] = bayVis[v.c][v.k] || []).push(v); });
+    npcs.forEach(function (n) {
+      n.amV = -1; n.amQ = -1; n.pmV = -1; n.pmQ = -1; n.pmWalk = 0; n.carB = false; n.late = false;
+      if (n.kind !== 'student' || n.busRider) return;
+      riders.push(n);
+      var seat = nav.spots['seat:' + n.cls.id][n.seatIdx], r0 = nav.route(seat.i, hubs[0].i), r1 = nav.route(seat.i, hubs[1].i), l0 = 0, l1 = 0;
+      for (j = 1; r0 && j < r0.length; j++) l0 += Math.hypot(nav.nodes[r0[j]].x - nav.nodes[r0[j - 1]].x, nav.nodes[r0[j]].z - nav.nodes[r0[j - 1]].z);
+      for (j = 1; r1 && j < r1.length; j++) l1 += Math.hypot(nav.nodes[r1[j]].x - nav.nodes[r1[j - 1]].x, nav.nodes[r1[j]].z - nav.nodes[r1[j - 1]].z);
+      n.walkE = l0; n.walkW = l1;
+    });
+    // morning: the visits in order of stopping, the children in a fixed shuffled order
+    var am = vs.filter(function (v) { return v.am; }).sort(function (a, b) { return a.t1 - b.t1; }), pm = vs.filter(function (v) { return !v.am; }).sort(function (a, b) { return a.t1 - b.t1; });
+    var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11), pos = 0;
+    am.forEach(function (v, ix) { for (var q = 0; q < sz[ix]; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
+    // afternoon: each car in turn takes the children who have the shortest walk to its curb, so nobody is asked to be somewhere sooner than they can get there
+    var pool = riders.slice(); sz = carSizes(riders.length, pm, 1, 23);
+    pm.forEach(function (v, ix) {
+      var key = v.c ? 'walkW' : 'walkE';
+      pool.sort(function (a, b) { return a[key] - b[key]; });
+      for (var q = 0; q < sz[ix] && pool.length; q++) { var n = pool.shift(); n.pmV = v.id; n.pmQ = q; n.pmWalk = n[key]; }
+    });
+    P.carPlan = { am: am, pm: pm };
+  }
+  // seconds a child needs to get from the classroom to the curb (a little generous: the first part of the way is a class leaving together)
+  function carLeadSec(n) { return n.pmWalk / (STUDENT_SPD * n.speedMul) * 1.12 + 1.5; }
+  // a child wanting a car steps in when a car is stopped within 2 m at their bay (their own car, or any car at the bay once their own car's time has come)
+  function carBoard(n) {
+    var sp = n.dest, t = clock.t, cs = clock.minPerSec, list, i, v, q = n.pmQ > 0 ? n.pmQ : 0;
+    if (!sp || sp.curb == null || n.path) return false;
+    list = bayVis[sp.curb][sp.bay]; if (!list) return false;
+    if (n.pmV >= 0 && t < carV[n.pmV].t1) return false;
+    for (i = 0; i < list.length; i++) {
+      v = list[i]; if (t < v.t1 + (CAR_BOARD + CAR_STEP * q) * cs || t > v.t2 - 0.4 * cs) continue;
+      if (Math.hypot(n.x - v.x, n.z - L.carCurbs.carZ) > 2.0) continue;
+      n.hidden = true; n.carB = false; n.bV = v.id; n.bT = t; n.path = null; return true;
+    }
+    return false;
+  }
+  // a child steps out beside their stopped car (morning)
+  function carArrive(n) {
+    var v = carV[n.amV], pd = n.pend.dest, cs = clock.minPerSec;
+    if (clock.t < v.t1 + (CAR_BOARD + CAR_STEP * n.amQ) * cs) return;
+    if (clock.t > v.t2 - 0.3 * cs) { n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, pd); n.aT = -1; return; }       // the car has gone already (a time jump, a slow machine): they are in school
+    if (routeBudget <= 0 && clock.t < v.t2 - 1.5 * cs) return;      // the route budget can wait, but not until the car has gone
+    routeBudget--;
+    n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, nav.carBay[v.c][v.k][n.amQ]); n.aT = clock.t; n.aV = v.id; goTo(n, pd, 0);
+  }
+  // a time jump into the afternoon: a child whose car has gone is not there; one whose car is about to come is at the curb; the rest are still in the classroom, about to set off
+  function carDismissSnap(n, dest) {
+    var v = carV[n.pmV], cs = clock.minPerSec, lead = carLeadSec(n);
+    n.board = false; n.bdAt = 0; n.carB = false;
+    if (clock.t >= v.t2) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; return; }
+    n.hidden = false; n.carB = true;
+    if (v.t1 - clock.t <= (lead + 5) * cs) { placeAt(n, dest); return; }
+    placeAt(n, nav.spots['seat:' + n.cls.id][n.seatIdx]); goTo(n, dest, 0); n.wait = Math.max(0, (v.t1 - 5 * cs - clock.t) / cs - lead);
+  }
+  // a bus rider who has missed the bus walks to the west pick-up curb and goes home in a car
+  function lateRider(n) {
+    var sp = nav.carBay[1][Math.floor(rnd() * 3)][Math.floor(rnd() * 5)];
+    n.late = true; n.pmV = -1; n.pmQ = -1; n.carB = true; n.board = false; n.leaving = false; n.bdAt = 0; goTo(n, sp, 0);
   }
 
   // full block list per group, incl. arrival, dismissal and the end of the day
@@ -578,6 +656,7 @@
   var ARRIVE_SPREAD = 45, DISMISS_SPREAD = 55;      // real seconds over which arrivals / departures are spread
   function planStudent(n, snap) {
     if (n.pend) {                                          // waiting to get off the bus
+      if (n.pend.car) { carArrive(n); return; }
       if (clock.now < n.pend.at || routeBudget <= 0) return;
       var pd = n.pend.dest, bi = n.busRider ? n.busIdx : -1, sp;
       if (bi >= 0 && !busMLeft[bi]) {                      // a bus rider steps out of the door of their own bus, one at a time
@@ -591,13 +670,17 @@
       goTo(n, pd, 0); return;
     }
     if (n.bdAt > 0) {                                      // (after a time jump) standing beside the bus until it is time to board
-      if (!busPk[n.busIdx]) n.bdAt = 0;
+      if (!busPk[n.busIdx]) lateRider(n);
       else if (clock.now >= n.bdAt && routeBudget > 0) { routeBudget--; n.bdAt = 0; goTo(n, nav.spots['door' + n.busIdx][0], 0); n.board = true; n.leaving = true; }
     }
+    if (n.carB && !n.hidden && carBoard(n)) return;
     var t = clock.t, b = BLOCKS[n.group], ci = blockIndex(n.group, t), dest, act;
     if (ci < 0 || b[ci][1] === 'hidden') { n.hidden = true; n.path = null; n.blk = ci; n.act = 'hidden'; n.dest = null; n.node = -1; return; }
     if (snap) {
       act = b[ci][1]; if (B) B.onAct(n, n.act, act); n.blk = ci; n.act = act; n.lookBlk = -1; dest = studentDest(n, act);
+      n.carB = false; n.late = false;
+      if (act === 'arrive' && !n.busRider && n.amV >= 0 && dest) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; n.pend = { dest: dest, at: 0, car: true }; return; }      // gets out of their car (or is in school already) within the next few steps
+      if (act === 'dismiss' && !n.busRider && n.pmV >= 0 && dest) { carDismissSnap(n, dest); return; }
       n.hidden = false; n.board = false; n.bdAt = 0;
       if (act === 'dismiss' && n.busRider) {               // a bus rider: already on the bus if it has gone, else beside it and walking to the door soon
         if (busALeft[n.busIdx]) { n.hidden = true; n.dest = null; n.node = -1; return; }
@@ -621,10 +704,13 @@
     dest = (n.lookBlk === ti && n.nextDest && act !== 'lunch') ? n.nextDest : (act === 'lunch' && B ? B.lunchDest(n) : studentDest(n, act));
     if (!dest) return;
     if (act === 'arrive' || n.hidden) {                    // gets off a bus at some moment during the arrival period
-      n.hidden = true; n.node = -1; n.dest = null; n.pend = { dest: dest, at: clock.now + rnd() * ARRIVE_SPREAD }; return;
+      n.hidden = true; n.node = -1; n.dest = null; n.pend = { dest: dest, at: clock.now + rnd() * ARRIVE_SPREAD, car: !n.busRider && n.amV >= 0 && act === 'arrive' }; return;
     }
     n.rushing = (act === 'recess');
     if (dest === n.dest) return;
+    if (act === 'dismiss' && !n.busRider && n.pmV >= 0) {  // a driven child leaves the classroom so as to reach the curb just before their car stops
+      goTo(n, dest, 0); n.wait = Math.max(0, (carV[n.pmV].t1 - 5 * clock.minPerSec - clock.t) / clock.minPerSec - carLeadSec(n)); n.carB = true; n.leaving = false; n.board = false; return;
+    }
     goTo(n, dest, act === 'dismiss' ? rnd() * DISMISS_SPREAD : 0);
     n.board = (act === 'dismiss' && n.busRider && dest.key.charAt(0) === 'd');
     n.leaving = (act === 'dismiss' && (!n.busRider || n.board));
@@ -742,7 +828,7 @@
         if (n.leaving) {                                    // leaves: a car rider is picked up; a bus rider boards if the bus is still there, else waits beside it
           n.leaving = false;
           if (!n.board) n.hidden = true;
-          else { n.board = false; if (busPk[n.busIdx]) { n.hidden = true; n.bT = clock.t; n.bD = Math.hypot(n.x - nav.spots['door' + n.busIdx][0].x, n.z - nav.spots['door' + n.busIdx][0].z); } else goTo(n, pickSpot('bus' + n.busIdx), 0); }
+          else { n.board = false; if (busPk[n.busIdx]) { n.hidden = true; n.bT = clock.t; n.bD = Math.hypot(n.x - nav.spots['door' + n.busIdx][0].x, n.z - nav.spots['door' + n.busIdx][0].z); } else lateRider(n); }
         }
         return;
       }
@@ -898,6 +984,7 @@
     player.hairColor = '#2B1B10'; player.hairStyle = 0; player.pack = '#FFD23F'; player.hidden = false; player.id = 0;
     makeParts(scene); makeTags(scene);
     B = S.behavior; if (B) B.init(P.core);
+    buildCarPlan();
     computeTick();
     P.snapAll(true);
   };
@@ -907,7 +994,7 @@
     computeTick(); if (B) B.reset();
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; if (n === player) continue;
-      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null;
+      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null; n.carB = false; n.late = false;
       if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
       if (initial && n.kind === 'student' && P.activity(n.group, clock.t) === 'arrive') { n.hidden = true; plan(n, false); } else plan(n, true);
     }

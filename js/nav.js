@@ -210,7 +210,14 @@
     });
     // bus doors (school side of each bus, 0.55 m outside its box): where children get off and on
     L.buses.forEach(function (b, bi) { spot('door' + bi, b.x + 3.8, b.z - b.wid / 2 - 0.55, { maxd: 12, h: Math.PI }); });
-    for (i = 0; i < 18; i++) spot('car', 52 + i * 2.3, 59.6, { maxd: 12 });
+    // parents' pick-up curbs: one standing spot per child beside each bay (see layout.js L.carCurbs), nav.carBay[curb][bay][slot]
+    nav.carBay = L.carCurbs.list.map(function (cb, c) {
+      var bays = []; for (var k = 0; k < cb.n; k++) {
+        var row = [], bx = L.carBayX(c, k);
+        L.carCurbs.slots.forEach(function (dx, q) { var sp = spot('car', bx + dx, L.carCurbs.spotZ, { maxd: 12, h: 0 }); sp.curb = c; sp.bay = k; sp.slot = q; row.push(sp); });
+        bays.push(row);
+      } return bays;
+    });
     for (i = 0; i < 12; i++) spot('drop', (i < 6 ? L.buses[0].x : L.buses[1].x) + ((i % 6) - 2.5) * 1.4, 60.2, { maxd: 12 });
 
     // --------------------------------------------------- outdoor: recess

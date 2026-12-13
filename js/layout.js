@@ -407,6 +407,13 @@
 
   // buses parked in the drop-off lane (long side along X, doors face the school)
   L.buses = [{ x: -10, z: 63, len: 10.5, wid: 2.6 }, { x: 34, z: 63, len: 10.5, wid: 2.6 }];
+  // parents' pick-up curbs on the drop-off strip (see world.js, parents' cars): d = direction of travel along the curb lane (-1 = west), bay0 = x of the bay nearest the U-turn,
+  // n bays 4.9 m apart going away from the U-turn; xa / xb = connector lane in / out, za / zo = street lane in / out; children stand at z `spotZ`, at the x offsets `slots`, beside the car.
+  L.carCurbs = {
+    list: [{ d: -1, bay0: 51.5, n: 9, xa: 103.2, xb: 96.8, za: 89, zo: 93, jn: 1 }, { d: 1, bay0: -28.5, n: 6, xa: -63.2, xb: -56.8, za: 93, zo: 89, jn: 0 }],
+    bayGap: 4.9, spotZ: 59.2, slots: [-1.2, -0.6, 0, 0.6, 1.2], carZ: 60.6, retZ: 64.6
+  };
+  L.carBayX = function (c, k) { var cb = L.carCurbs.list[c]; return cb.bay0 - cb.d * L.carCurbs.bayGap * k; };
   L.buses.forEach(function (b) { b.box = L.addBox(b.x - b.len / 2, b.z - b.wid / 2, b.x + b.len / 2, b.z + b.wid / 2, true); });   // box.lv is set to -1 by world.js while the bus is away (the resolver skips other levels)
 
   // school sign, flagpole
