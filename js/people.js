@@ -486,6 +486,13 @@
     }
     L.surface(n); n.y += n.yo;                 // the nudge may have moved it along a stair flight
   }
+  function crowdedAt(n) {                    // another visible character (walking or not) within 0.3 m on the same level
+    for (var i = 0; i < npcs.length; i++) {
+      var o = npcs[i]; if (o === n || o.hidden || o.level !== n.level) continue;
+      var dx = n.x - o.x, dz = n.z - o.z; if (dx * dx + dz * dz < 0.09) return true;
+    }
+    return false;
+  }
   function placeAt(n, spot) {
     setDest(n, spot);
     n.x = spot.x + n.jx; n.z = spot.z + n.jz; n.level = spot.level || 0; n.yo = spot.y || 0;
@@ -570,7 +577,10 @@
         doorNext[bi] = clock.now + DOOR_GAP; sp = nav.spots['door' + bi][0];
       } else sp = bi >= 0 ? pickSpot('drop') : pickSpot('car');
       routeBudget--;
-      n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, sp); goTo(n, pd, 0); return;
+      n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, sp);
+      if (bi < 0) for (var tries = 0; tries < 8 && crowdedAt(n); tries++) { n.node = -1; n.dest = null; placeAt(n, pickSpot('car')); }
+      if (bi < 0 && crowdedAt(n)) unstack(n);
+      goTo(n, pd, 0); return;
     }
     if (n.bdAt > 0) {                                      // (after a time jump) standing beside the bus until it is time to board
       if (!busPk[n.busIdx]) n.bdAt = 0;
