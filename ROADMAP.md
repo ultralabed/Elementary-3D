@@ -500,6 +500,7 @@ renderMs 每次跑會有大約 ±0.3 毫秒的誤差。軟體算圖的每秒格�
   - **截圖：** `loop/r39/pic_new_3.png`（12:07 主走廊路口；同方向擠成一團還在 → 新增第 28 件）、`loop/r39/mine/cafe_ab.png`（餐廳俯視，左舊右新；兩張時間點不同，只能看出隊伍還是沿著櫃台排）。**沒有一張乾淨的「兩個人迎面閃開」連拍**，這件事靠數字不是靠圖。
   - **沒測／已知：** 樓梯和二樓沒有特別看；玩家本人不在這個規則裡（NPC 不會閃玩家，玩家也不會被推）；站著的人旁邊有牆時讓開會被牆擋住，可能小小抖一下，沒量；午餐等候時間每次差 1～3 分鐘是模擬本來就不完全固定（開場那幾格真實時間不同）；真的顯示卡、觸控。
   - **下一步：** 第 26 件（家長的車的小毛病 a～m，挑幾個做）、第 28 件。R8a、22、24 是審查 R8 之後的第 1～3 件，再做 1 件安排審查 R9。Artifact 第 45 版。GitHub 還是 403。
+- **2026-12-13 第 40 輪（進行中，20:06 UTC 寫）：** 幫手（Sonnet）在 `loop/wt2` 做第 26 件裡的三個：(j) 路邊同一格站兩個小朋友（`people.js` `buildCarPlan`；量法 `cd loop/review8 && node loads8.js new 14.9 wrap` 的 `pairs` 32／`prMax` 27.9／`dupSteps` 6353，目標 ≤3／<3 秒／<300）；(e) 迴轉點把玩家來回推（`world.js` `vehPush` 記住推的那一邊約 1.5 秒；量法 `node push_sweep.js new` 的 `rev`／`moved`／`mx`／`body`）；(a) 車子在 x = ±200 突然出現／消失（`world.js` `pcDraw` 只改畫法：前後 1.2 秒放大／縮小）。舊版副本和輸出在 `loop/r40/`。**它交卷後我要：** 讀 diff、自己重跑上面三個量法＋`normal_day.js`、`persist8.js`（`changedNext 0`）、`skip.js`、`missed7.js new 30 0 0.6`、`my1.js`、`street7.js new normal 2 0.05`、`keys7d.js`、quick check（65／78／58／83）、看車子出現的連拍；通過就照老方法合併（`git -C loop/wt2 diff -- js > loop/r40/x.patch; git apply`）、打勾（第 26 件只把 j、e、a 標成做完，其他留著）、筆記、重建、commit、發佈 Artifact（會是第 46 版）、同步 wt2。**之後：** Opus 審查 R9（看 `7f57cdd` R8a、`bf5ac7f` 第 22 件、`74bab8f` 第 24 件、和這一批；`loop/review8/` 的做法照抄成 `loop/review9/`，`old` = `9efd3f3` 之前的 `f16d441`）。再來第 28 件。
 
 ## 等使用者決定
 
