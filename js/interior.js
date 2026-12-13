@@ -122,7 +122,8 @@
     wdisc(ly, 'x', W9.x, ns, W9.z, cv, 0.03, 0.046, 0.082, '#3A4150', 10);
     clocks[setIdx].push({ x: W9.x, y: cv + yOff, z: W9.z, sgn: c.sgn });
   }
-  function handGeo() { return geoFrom(function (l) { box(l, 0, 0.5, 0, 1, 1, 1, '#FFFFFF'); }); }
+  // the dark colour is baked into the hand geometry: this three.js version shares one shader program per material, and when the first instanced mesh drawn has no per-instance colours, per-instance colours are ignored for every mesh using that material
+  function handGeo() { return geoFrom(function (l) { box(l, 0, 0.5, 0, 1, 1, 1, '#2A2F3A'); }); }
   function putHand(arr, idx, ck, sn, cs, len, wid, th, off) {
     var o = idx * 16, sg = ck.sgn;
     arr[o] = 0; arr[o + 1] = -sn * wid; arr[o + 2] = sg * cs * wid; arr[o + 3] = 0;
@@ -179,8 +180,9 @@
     var hGeo = handGeo();
     [ctx.extra, ctx.extraUp, ctx.extraUnder].forEach(function (list, lv) {      // clock hands: two instances per clock, rewritten by I.updateClocks
       if (!clocks[lv].length) return;
-      var hm = new THREE.InstancedMesh(hGeo, S.world.matInstanced, clocks[lv].length * 2), dark = C('#2A2F3A');
-      for (var k = 0; k < clocks[lv].length * 2; k++) hm.setColorAt(k, dark);
+      var hm = new THREE.InstancedMesh(hGeo, S.world.matInstancedCut, clocks[lv].length * 2), white = C('#FFFFFF');      // the cut-away material, always: when the wall and the clock face are cut away the hands must go with them
+      hm.userData.keepMat = true;
+      for (var k = 0; k < clocks[lv].length * 2; k++) hm.setColorAt(k, white);
       hm.instanceColor.needsUpdate = true; hm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       hm.castShadow = false; hm.receiveShadow = false; hm.frustumCulled = false;
       clockMesh[lv] = hm; list.push(hm);

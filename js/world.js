@@ -342,7 +342,7 @@
       if (upper) { inner = W.upperInterior = new THREE.Group(); g.add(inner); }
       q.ground.build(upper ? matPlainCut : matPlain, false, true, g);
       q.low.build(matPlain, true, true, inner).forEach(function (m) { if (upper) upSwap.push(m); });
-      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh) upSwap.push(m); });
+      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh && !m.userData.keepMat) upSwap.push(m); });
       q.solid.build(matSolid, true, true, g).forEach(function (m) { cutMeshes.push(m); });
       q.glass.build(matGlass, false, false, g).forEach(function (m) { m.renderOrder = 5; });
       extra.forEach(function (m) { inner.add(m); });
