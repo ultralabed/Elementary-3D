@@ -1069,6 +1069,39 @@
     W.carVisits = pcVisits;
     pcGate = []; pcVisits.forEach(function (v) { var g = pcGate[v.plat]; if (!g) pcGate[v.plat] = [v.c, v.t0, v.t0]; else { if (v.t0 < g[1]) g[1] = v.t0; if (v.t0 > g[2]) g[2] = v.t0; } });
   }
+  // lane 89 at the west junction: the game minutes in which a bus or a parents' car has its body across the lane near x -67 .. -52 (turning in from lane 93,
+  // or turning out of the connector into the lane), read off the timetable once, as sorted blocks wbS[i] .. wbE[i]; street cars wait before such a block and go through between two of them
+  var wbS = [], wbE = [], wbN = 0, wbI = 0, wbOK = false;
+  function wbHit(x, z, rot, hl, hw) {
+    var c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot)), ex = hl * c + hw * s, ez = hl * s + hw * c;
+    if (!(Math.abs(z - 89) < ez + 1.0 && x + ex > -70 && x - ex < -52)) return false;
+    return !(c > 0.9 && Math.cos(rot) < 0);      // (a car driving along the lane westwards is a leader to follow, not a crossing)
+  }
+  function wbBuild() {
+    var iv = [], o = { x: 0, z: 0, rot: 0, hidden: false }, i, k, t, v = null, a1 = 1e9, b1 = -1e9, a2 = 1e9, b2 = -1e9, a, b, sc = W.busSched, w, ws;
+    wbOK = true;
+    for (i = 0; i < pcVisits.length && !v; i++) if (pcVisits[i].c === 1) v = pcVisits[i];
+    if (v) {      // every west visit crosses at the same moment after it starts and merges at the same moment before it ends: sample one
+      for (t = v.t0; t < Math.min(v.t1, v.t0 + 10); t += 0.02) { pcState(v, t, o); if (o.ph === 1 && wbHit(o.x, o.z, o.rot, 2.1, 1.0)) { a1 = Math.min(a1, t - v.t0); b1 = Math.max(b1, t - v.t0); } }
+      for (t = Math.max(v.t2, v.t3 - 10); t < v.t3; t += 0.02) { pcState(v, t, o); if (o.ph === 3 && wbHit(o.x, o.z, o.rot, 2.1, 1.0)) { a2 = Math.min(a2, t - v.t3); b2 = Math.max(b2, t - v.t3); } }
+      for (i = 0; i < pcVisits.length; i++) if (pcVisits[i].c === 1) {
+        if (b1 >= a1) iv.push([pcVisits[i].t0 + a1 - 0.02, pcVisits[i].t0 + b1 + 0.02]);
+        if (b2 >= a2) iv.push([pcVisits[i].t3 + a2 - 0.02, pcVisits[i].t3 + b2 + 0.02]);
+      }
+    }
+    for (k = 0; sc && k < 2; k++) for (w = 0; w < 2; w++) {
+      a = 1e9; b = -1e9; ws = w ? [sc[k].aIn, sc[k].aPark] : [sc[k].mIn, sc[k].mPark];
+      for (t = ws[0]; t < ws[1]; t += 0.02) { W.busState(k, t, o); if (!o.hidden && wbHit(o.x, o.z, o.rot, 5.3, 1.3)) { a = Math.min(a, t); b = Math.max(b, t); } }
+      if (b >= a) iv.push([a - 0.02, b + 0.02]);
+    }
+    iv.sort(function (p, q) { return p[0] - q[0]; });
+    wbN = 0;
+    for (i = 0; i < iv.length; i++) {
+      if (wbN && iv[i][0] - wbE[wbN - 1] < 1.3) wbE[wbN - 1] = Math.max(wbE[wbN - 1], iv[i][1]);      // (a street car needs about 4 s from a standing start to get through, a shorter gap is no gap)
+      else { wbS[wbN] = iv[i][0]; wbE[wbN] = iv[i][1]; wbN++; }
+    }
+    W.westBlocks = { s: wbS, e: wbE, n: wbN };
+  }
   // which cars are on the road at game minute t: fills pcAct[0..pcN-1]; returns the count
   function pcCollect(t) {
     var n = 0, i, v, a;
@@ -1182,8 +1215,15 @@
       oX[on] = pcAct[ob].x; oZ[on] = pcAct[ob].z; oRot[on] = pcAct[ob].rot; oSpd[on] = pcAct[ob].spd; oHL[on] = PC.hl + 1.0; oHW[on] = PC.hw + 0.7;
       oJ[on] = pcAct[ob].z > 70 ? (pcAct[ob].v.c === 0 ? (pcAct[ob].ph === 3 && pcAct[ob].x > 80 && pcAct[ob].x < 125 && pcAct[ob].z < 92 ? 1 : -1) : (pcAct[ob].ph === 1 && pcAct[ob].x < -40 && pcAct[ob].x > -105 ? 0 : -1)) : -1; on++;
     }
-    movingCars.forEach(function (c) {
-      var m = c.mesh, sp = c.speed, pbrake = false;
+    var wbBusy = false, wbNext = 1e9;
+    if (!wbOK && pcVisits.length && W.busSched) wbBuild();
+    if (wbN) {
+      while (wbI > 0 && wbE[wbI - 1] > tt) wbI--;
+      while (wbI < wbN && wbE[wbI] <= tt) wbI++;
+      if (wbI < wbN && wbS[wbI] <= tt) { wbBusy = true; wbNext = wbI + 1 < wbN ? wbS[wbI + 1] : 1e9; } else wbNext = wbI < wbN ? wbS[wbI] : 1e9;
+    }
+    movingCars.forEach(function (c, ci) {
+      var m = c.mesh, sp = c.speed, pbrake = false, inj = false, nudge = false;
       if (player) {
         var ax = (player.x - m.position.x) * c.dir, az = Math.abs(player.z - m.position.z);
         if (ax > 0 && ax < 10 && az < 2.5) pbrake = true;
@@ -1192,10 +1232,21 @@
       if (c.z === 89 && c.dir < 0) { if (gIn[0]) hd = Math.min(hd, m.position.x - 215); if (gOut[1]) hd = Math.min(hd, m.position.x + 5); }
       else if (c.z === 93 && c.dir > 0) { if (gIn[1]) hd = Math.min(hd, -215 - m.position.x); if (gOut[0]) hd = Math.min(hd, 60 - m.position.x); }
       if (hd >= 0 && hd < 3) sp = 0;
+      if (wbN && c.dir < 0 && c.z === 89) {
+        // west junction, lane 89: wait at x -51.8 unless the zone (to x -70.3) can be crossed before the next block, and is free of other street cars; once past the line, hurry out
+        var wx = m.position.x;
+        if (wx > -52.0) {
+          var wgo = !wbBusy && tt + (wx + 70.3) / 5 * BUS_MIN_PER_SEC + 0.15 < wbNext;
+          for (var wi = 0; wgo && wi < movingCars.length; wi++) { var wc = movingCars[wi]; if (wc !== c && wc.z === 89 && wc.dir < 0 && wc.mesh.position.x < wx && wc.mesh.position.x > -76.3 && wc.mesh.position.x < -51.8) wgo = false; }
+          if (!wgo) sp = Math.min(sp, wx - -51.8 <= 0.3 ? 0 : (wx - -51.8) * 1.5);
+        } else if (wx > -90.3) { sp = Math.max(sp, 8); inj = true; }
+      }
       if (on) {
         // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
         // cars outside wait at the edge, cars already inside hurry out
+        // (lane 89 at the west junction is not handled here: the timetable table below keeps it clear)
         if (c.z > 85 && c.z < 95) for (var jn = 0; jn < 2; jn++) {
+          if (jn === 0 && c.dir < 0) continue;
           var jx = jn ? 100 : -60, claimed = false;
           for (bk = 0; bk < on; bk++) if (oJ[bk] === jn) claimed = true;
           if (!claimed) continue;
@@ -1210,10 +1261,15 @@
           if (Math.abs(oZ[bk] - c.z) >= 2.2 + ez) continue;
           var ah = (oX[bk] - m.position.x) * c.dir;
           if (pass === 0) {
-            if (ah <= 0 && -ah < 8 + ex && cr * c.dir > 0.5) { if (oSpd[bk] > spB) spB = oSpd[bk]; if (-ah < ex + 3.2 && !pbrake) m.position.x += c.dir * (ex + 3.2 + ah); }
-          } else if (ah > 0) { if (ah < 9 + ex) { var fs = cr * c.dir > 0.5 ? oSpd[bk] : 0; if (fs < spA) spA = fs; } if (ah < ex + 2.7) m.position.x -= c.dir * (ex + 2.7 - ah); }   // a bus that has just appeared on top of a car: the car is moved back
+            if (ah <= 0 && -ah < 8 + ex && cr * c.dir > 0.5) { if (oSpd[bk] > spB) spB = oSpd[bk]; if (-ah < ex + 4 && !pbrake) nudge = true; if (-ah < ex + 2.2 && !pbrake) m.position.x += c.dir * Math.min(1, ex + 3.2 + ah); }   // closing from behind: speed up first; the last resort is a push of 1 m at most (a bigger shove is only ever needed after a time jump)
+          } else if (ah > 0) {
+            var cd = cr * c.dir;
+            if ((cd < -0.5 && Math.abs(oZ[bk] - c.z) > 2.5) || (inj && cd < 0.5)) continue;   // beside the lane and heading against it (a turning car whose box only reaches over), or crossing while the car is hurrying out past a merging car: not an obstacle
+            if (ah < 9 + ex) { var fs = cd > 0.5 ? oSpd[bk] : 0; if (ah < ex + 2.7) fs = Math.max(0, fs - 1.5); if (fs < spA) spA = fs; }
+            if (ah < ex + 1.7) m.position.x -= c.dir * Math.min(1, ex + 2.7 - ah);   // too close to a vehicle ahead: the car is moved back by 1 m at most
+          }
         }
-        if (spB >= 0) sp = Math.max(sp, spB);
+        if (spB >= 0) sp = Math.max(sp, nudge ? spB + 2 : spB);
         if (spA < 1e9) sp = Math.min(sp, spA);
       }
       // a faster car that closes up on a slower one in its lane trades cruising speeds with it (the one ahead pulls away, the one behind drops back), so cars never drive through each other
@@ -1222,7 +1278,7 @@
         if (sc === c || sc.z !== c.z || sc.dir !== c.dir || sc.speed >= c.speed) continue;
         var sd = (sc.mesh.position.x - m.position.x) * c.dir;
         if (sd < 0) sd += 660;
-        if (sd > 0 && sd < 8) { var ts = c.speed; c.speed = sc.speed; sc.speed = ts; break; }
+        if (sd >= 0 && sd < 8) { var ts = c.speed; c.speed = sc.speed; sc.speed = ts; break; }
       }
       // stop behind a car that is standing still just ahead in the same lane
       for (var oi = 0; oi < movingCars.length; oi++) {
@@ -1232,6 +1288,16 @@
         if (od < 0) od += 660;
         if (od > 0.5 && od < 7) { sp = 0; break; }
       }
+      // car-following: keep 4.6 m (centre to centre) behind the nearest car ahead in the lane; never move closer than that, so no teleport is needed
+      var fg = 1e9, fv = 0;
+      for (var fi = 0; fi < movingCars.length; fi++) {
+        var fc = movingCars[fi];
+        if (fc === c || fc.z !== c.z || fc.dir !== c.dir) continue;
+        var fd = (fc.mesh.position.x - m.position.x) * c.dir;
+        if (fd < 0 || (fd === 0 && fi < ci)) fd += 660;
+        if (fd < fg) { fg = fd; fv = fc.v; }
+      }
+      if (fg < 12) { var fe = fg - 4.6; sp = fe <= 0 ? 0 : Math.min(sp, fe / cdt, fv + 1.5 * fe); }
       // the player brake comes last so that nothing can override it
       if (pbrake) sp = 0;
       c.v = sp;

@@ -545,7 +545,7 @@
   // Every child who is driven (not a bus rider) belongs to one car visit in the morning and one in the afternoon.  The visits (W.carVisits) are a fixed
   // timetable, so who arrives with which car never depends on how the game got to this minute: the morning child steps out beside their stopped car and walks in;
   // the afternoon child walks to the bay of their car, waits, and disappears into a car that is stopped beside them.
-  var carV = [], retN = [], waitQ = 0, bayVis = [[], []], CAR_BOARD = 0.6, CAR_STEP = 0.45;          // seconds after the stop that the first child steps out / gets in; seconds between children
+  var carV = [], loadV = [], slotV = [], boardV = [], waitQ = 0, bayVis = [[], []], CAR_BOARD = 0.6, CAR_STEP = 0.45, CAR_MAX = 4;          // seconds after the stop that the first child steps out / gets in; seconds between children
   function hsh(i, sd) { var x = Math.sin(i * 12.9898 + sd * 78.233) * 43758.5453; return x - Math.floor(x); }
   function carSizes(total, vs, lo, sd) {
     var sz = [], i, left, r = 0;
@@ -557,10 +557,10 @@
   }
   function buildCarPlan() {
     var W = S.world, vs = W.carVisits, hubs = [nav.hubByName('d70'), nav.hubByName('d-36')], riders = [], i, j, k;
-    if (!vs) return; carV = vs; retN = []; waitQ = 0;
+    if (!vs) return; carV = vs; loadV = []; slotV = []; boardV = []; waitQ = 0;
     vs.forEach(function (v) { (bayVis[v.c][v.k] = bayVis[v.c][v.k] || []).push(v); });
     npcs.forEach(function (n) {
-      n.amV = -1; n.amQ = -1; n.pmV = -1; n.pmQ = -1; n.pmWalk = 0; n.carB = false; n.late = false; n.stranded = false;
+      n.amV = -1; n.amQ = -1; n.pmV = -1; n.pmQ = -1; n.pmWalk = 0; n.carB = false; n.stranded = false;
       if (n.kind !== 'student' || n.busRider) return;
       riders.push(n);
       var seat = nav.spots['seat:' + n.cls.id][n.seatIdx], r0 = nav.route(seat.i, hubs[0].i), r1 = nav.route(seat.i, hubs[1].i), l0 = 0, l1 = 0;
@@ -579,8 +579,14 @@
       pool.sort(function (a, b) { return a[key] - b[key]; });
       for (var q = 0; q < sz[ix] && pool.length; q++) { var n = pool.shift(); n.pmV = v.id; n.pmQ = q; n.pmWalk = n[key]; }
     });
+    P.restoreCarLoads();
     P.carPlan = { am: am, pm: pm };
   }
+  // the live loads and slots of the afternoon cars are what the children are booked on right now (the plan, plus anyone re-targeted since); nobody has boarded yet
+  P.restoreCarLoads = function () {
+    var i, n; loadV.length = 0; slotV.length = 0; boardV.length = 0;
+    for (i = 0; i < npcs.length; i++) { n = npcs[i]; if (n.kind !== 'student' || n.busRider || n.pmV < 0) continue; loadV[n.pmV] = (loadV[n.pmV] || 0) + 1; slotV[n.pmV] = (slotV[n.pmV] || 0) | (1 << n.pmQ); }
+  };
   // seconds a child needs to get from the classroom to the curb (a little generous: the first part of the way is a class leaving together)
   function carLeadSec(n) { return n.pmWalk / (STUDENT_SPD * n.speedMul) * 1.12 + 1.5; }
   // a child wanting a car steps in when a car is stopped within 2 m at their bay (their own car, or any car at the bay once their own car's time has come)
@@ -591,9 +597,9 @@
     if (n.pmV >= 0 && t < carV[n.pmV].t1) return false;
     if (n.talkUntil > clock.now) return false;
     for (i = 0; i < list.length; i++) {
-      v = list[i]; if (t < v.t1 + (CAR_BOARD + CAR_STEP * q) * cs || t > v.t2 - 0.4 * cs) continue;
+      v = list[i]; if (t < v.t1 + (CAR_BOARD + CAR_STEP * q) * cs || t > v.t2 - 0.4 * cs || (boardV[v.id] || 0) >= CAR_MAX) continue;
       if (Math.hypot(n.x - v.x, n.z - L.carCurbs.carZ) > 2.0) continue;
-      n.hidden = true; n.carB = false; n.bV = v.id; n.bT = t; n.path = null; return true;
+      n.hidden = true; n.carB = false; n.bV = v.id; n.bT = t; n.path = null; boardV[v.id] = (boardV[v.id] || 0) + 1; return true;
     }
     return false;
   }
@@ -618,7 +624,17 @@
   // a bus rider who has missed the bus walks to the west pick-up curb and goes home in a car
   function lateRider(n) {
     n.board = false; n.leaving = false; n.bdAt = 0;
-    if (carRetarget(n)) n.late = true; else carGiveUp(n);
+    if (!carRetarget(n)) carGiveUp(n);
+  }
+  // a standing spot beside the bay of car v that nobody is booked on for that car and nobody else is standing on or walking to right now (-1: none)
+  function freeSlot(v, n) {
+    var row = nav.carBay[v.c][v.k], q, o;
+    for (q = 0; q < row.length; q++) {
+      if ((slotV[v.id] || 0) & (1 << q)) continue;
+      o = (occ[row[q].i] || 0) - (n.dest === row[q] ? 1 : 0);
+      if (o <= 0) return q;
+    }
+    return -1;
   }
   // picks the afternoon car (either curb) that goes soonest of those the child can still reach (walk estimated with a safety factor), and walks to its bay
   function carRetarget(n) {
@@ -628,30 +644,33 @@
     if (from < 0) return false;
     routeBudget = 100;
     for (i = 0; i < carV.length; i++) {
-      v = carV[i]; if (v.am || v.t2 - 0.4 * cs <= t) continue;
-      q = (retN[v.id] || 0) % 5; sp = nav.carBay[v.c][v.k][q]; if (!sp) continue;
+      v = carV[i]; if (v.am || v.t2 - 0.4 * cs <= t || (loadV[v.id] || 0) >= CAR_MAX) continue;
+      q = freeSlot(v, n); if (q < 0) continue; sp = nav.carBay[v.c][v.k][q];
       len = routeLen(from, sp.i);
       bt = Math.max(t + (len / (STUDENT_SPD * n.speedMul) * 1.05 + 0.5) * cs, v.t1 + (CAR_BOARD + CAR_STEP * q) * cs);
       if (bt >= v.t2 - 0.8 * cs) continue;
-      sc = v.t2 + (retN[v.id] || 0) * 1.5 * cs + len * 1e-5;
+      sc = v.t2 + (loadV[v.id] || 0) * 1.5 * cs + len * 1e-5;
       if (sc < bs) { bs = sc; best = v; bq = q; bp = sp; }
     }
     routeBudget = keep;
     if (!best) return false;
-    retN[best.id] = (retN[best.id] || 0) + 1;
+    loadV[best.id] = (loadV[best.id] || 0) + 1; slotV[best.id] = (slotV[best.id] || 0) | (1 << bq);
     n.pmV = best.id; n.pmQ = bq; n.carB = true; goTo(n, bp, 0, true);
     return true;
   }
   // no car can be reached any more: wait indoors in the front lobby (hidden at the end of the day like everybody else)
   function carGiveUp(n) {
     var wl = nav.spots['wait:lobby'], sp = wl && wl.length ? wl[waitQ++ % wl.length] : pickSpot('stroll:lobby');
-    n.carB = false; n.late = false; n.stranded = true; n.board = false; n.leaving = false; n.bdAt = 0;
+    n.carB = false; n.stranded = true; n.board = false; n.leaving = false; n.bdAt = 0;
     if (sp) goTo(n, sp, 0, true);
   }
   // a child wanting a car whose own car has gone: stays if a later car comes to this bay, otherwise looks for another one
   function carMissed(n) {
-    var sp = n.dest, cs = clock.minPerSec, t = clock.t, list, i;
-    if (sp && sp.curb != null) { list = bayVis[sp.curb][sp.bay]; if (list) for (i = 0; i < list.length; i++) if (list[i].t2 - 1.0 * cs > t && !list[i].am) return; }
+    var sp = n.dest, cs = clock.minPerSec, t = clock.t, list, i, v;
+    if (sp && sp.curb != null) { list = bayVis[sp.curb][sp.bay]; if (list) for (i = 0; i < list.length; i++) {
+      v = list[i]; if (v.t2 - 1.0 * cs <= t || v.am || (loadV[v.id] || 0) >= CAR_MAX || ((slotV[v.id] || 0) & (1 << sp.slot))) continue;
+      loadV[v.id] = (loadV[v.id] || 0) + 1; slotV[v.id] = (slotV[v.id] || 0) | (1 << sp.slot); n.pmV = v.id; n.pmQ = sp.slot; return;      // a later car comes to this bay and has room: wait here for it
+    } }
     if (!carRetarget(n)) carGiveUp(n);
   }
 
@@ -714,7 +733,7 @@
     if (ci < 0 || b[ci][1] === 'hidden') { n.hidden = true; n.path = null; n.blk = ci; n.act = 'hidden'; n.dest = null; n.node = -1; return; }
     if (snap) {
       act = b[ci][1]; if (B) B.onAct(n, n.act, act); n.blk = ci; n.act = act; n.lookBlk = -1; dest = studentDest(n, act);
-      n.carB = false; n.late = false; n.stranded = false;
+      n.carB = false; n.stranded = false;
       if (act === 'arrive' && !n.busRider && n.amV >= 0 && dest) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; n.pend = { dest: dest, at: 0, car: true }; return; }      // gets out of their car (or is in school already) within the next few steps
       if (act === 'dismiss' && !n.busRider && n.pmV >= 0 && dest) { carDismissSnap(n, dest); return; }
       n.hidden = false; n.board = false; n.bdAt = 0;
@@ -1027,10 +1046,10 @@
   // Teleport everybody to where they belong right now.  With `initial`, students
   // who would be arriving instead start at the buses so the first minutes look alive.
   P.snapAll = function (initial) {
-    computeTick(); if (B) B.reset(); retN = []; waitQ = 0;
+    computeTick(); if (B) B.reset(); P.restoreCarLoads(); waitQ = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; if (n === player) continue;
-      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null; n.carB = false; n.late = false; n.stranded = false;
+      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null; n.carB = false; n.stranded = false;
       if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
       if (initial && n.kind === 'student' && P.activity(n.group, clock.t) === 'arrive') { n.hidden = true; plan(n, false); } else plan(n, true);
     }
