@@ -86,7 +86,7 @@
   function qMove(n, slot, wait) {
     var to = nav.queue[slot], from = n.node >= 0 ? nav.nodes[n.node] : null;
     n.spdF = ((from && Math.hypot(from.x - to.x, from.z - to.z) < 1.2) ? 0.6 : P.LINE_SPD) * (rush > 1 ? Math.min(rush, 2) : 1);
-    if (n.path || n.dest !== to) core.goTo(n, to, wait);
+    if (n.path || n.dest !== to) core.goTo(n, to, n.path ? 0 : wait);          // (somebody already walking is not stopped again: the staggered start is only for people who stand in the line)
   }
   function leaveLunch(n) {
     var i = qs.indexOf(n); if (i >= 0) { qs.splice(i, 1); for (var j = i; j < qs.length; j++) qMove(qs[j], j, 0); }
@@ -100,7 +100,7 @@
   var SERVE_EACH = 0.5, SERVE_MARGIN = 20, SERVE_MIN = 0.2;   // real seconds per tray at the normal pace, spare seconds wanted, fastest interval
   function handTray(h, s) {
     var w = clock.now - h.qT, bw = B.stats.byWave[h.cls.wave]; B.stats.served++; if (w > B.stats.maxWait) B.stats.maxWait = w; if (w > bw.maxWait) bw.maxWait = w; bw.served++;
-    h.gotTray = true; h.prop = 1; h.lphase = 3; h.spdF = P.LINE_SPD; core.goTo(h, seatOf(h), 0.35 + s * 0.15);
+    h.gotTray = true; h.prop = 1; h.lphase = 3; h.spdF = P.LINE_SPD; core.goTo(h, seatOf(h), s * 0.02);
   }
   function kitchenPace() {
     var i, n, need = 0, left = Infinity, mps = clock.minPerSec, w = -1, reshuffle = false;
@@ -140,7 +140,7 @@
       qs.splice(s - served, 1); served++;
       handTray(h, s);
     }
-    if (served) { serveT = SERVE / rush; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.05 + j * 0.012); }   // the line shuffles forward, front first
+    if (served) { serveT = SERVE / rush; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.12 + j * 0.012); }   // the line shuffles forward, front first
   }
 
   B.queueInfo = function () { return { line: qs.length, waiting: ov.length, headReady: !!(qs[0] && !qs[0].path && qs[0].node === nav.queue[0].i), headPath: !!(qs[0] && qs[0].path) }; };

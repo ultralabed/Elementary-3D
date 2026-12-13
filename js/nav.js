@@ -149,6 +149,13 @@
     // serving line: 26 slots along the counter wall (hubs, so people can walk from slot to slot); slot 0 is the head
     nav.queue = [];
     for (i = 0; i < 26; i++) { var qh = hub('q' + i, 2.45, 15.9 + 0.7 * i); qh.strip = true; qh.qi = i; nav.queue.push(qh); }
+    // two walking lanes beside the line, on the table side: lane A (x 1.05) is for people who leave the line with a tray, lane B (x 1.75) for people who come to join it,
+    // so nobody walks through the people standing in the line and the two streams do not meet head on
+    nav.laneA = []; nav.laneB = [];
+    for (i = 0; i < 26; i++) {
+      var la = hub('qa' + i, 1.05, 15.9 + 0.7 * i), lb = hub('qb' + i, 1.75, 15.9 + 0.7 * i);
+      la.qlane = 'A'; lb.qlane = 'B'; la.qi = lb.qi = i; nav.laneA.push(la); nav.laneB.push(lb);
+    }
     spot('stroll:cafe', -6, 21, {}); spot('stroll:cafe', -6, 30, {});
     [[-14.8, 14.2], [-1, 13.6], [-15, 36.2], [-1.5, 36.4], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], {}); });
 
@@ -280,15 +287,28 @@
     function link(a, b, d) { a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); }
     for (i = 0; i < hubs.length; i++) for (j = i + 1; j < hubs.length; j++) {
       var a = hubs[i], b = hubs[j], d = Math.hypot(a.x - b.x, a.z - b.z);
-      if (d > 62 || a.level !== b.level) continue;
+      if (d > 62 || a.level !== b.level || a.qlane || b.qlane) continue;
       if (a.strip || b.strip) {                           // the serving line and the counter-side hubs are never a through route: they only link sideways to the aisles (and to each other along the line)
         var sa = a.strip, sb = b.strip, other = sa ? b : a;
         if (sa && sb) { if (!(a.qi !== undefined && b.qi !== undefined && Math.abs(a.qi - b.qi) === 1)) continue; }
-        else if (!(/^cf\d_2$/.test(other.name) && d <= 7)) continue;
+        else if (!(/^cf\d_2$/.test(other.name) && d <= 7) || (sa ? a : b).qi !== undefined) continue;
       }
+      if (a.qi !== undefined && b.qi !== undefined) d *= 1.3;                  // (a little dearer than the same distance along a lane, so that people leaving the line step into the lane first)
       if ((a.rm || b.rm) && a.rm !== b.rm && !(a.rm && b.name === a.rm + ':door') && !(b.rm && a.name === b.rm + ':door')) continue;   // classroom corridor hubs stay in their room
       if (L.segBlocked(a.x, a.z, b.x, b.z, 0.45, 0.25, a.level)) continue;
       link(a, b, d);
+    }
+    // the lanes: people step from their place into lane A, and come from lane B into their place; both lanes run along the line, and meet the aisles between the tables
+    // (A leads out to the aisles, the aisles lead into B, so the routes are one way there)
+    for (i = 0; i < 26; i++) {
+      var qh2 = nav.queue[i], la2 = nav.laneA[i], lb2 = nav.laneB[i];
+      qh2.adj.push({ j: la2.i, d: Math.hypot(qh2.x - la2.x, qh2.z - la2.z) }); lb2.adj.push({ j: qh2.i, d: Math.hypot(qh2.x - lb2.x, qh2.z - lb2.z) });
+      if (i > 0) { link(la2, nav.laneA[i - 1], 0.7); link(lb2, nav.laneB[i - 1], 0.7); }
+      for (j = 0; j < hubs.length; j++) {
+        var ah = hubs[j]; if (!/^cf\d_2$/.test(ah.name)) continue;
+        var ad = Math.hypot(ah.x - la2.x, ah.z - la2.z); if (ad > 7 || L.segBlocked(ah.x, ah.z, la2.x, la2.z, 0.45, 0.25, 0)) continue;
+        la2.adj.push({ j: ah.i, d: ad }); ah.adj.push({ j: lb2.i, d: Math.hypot(ah.x - lb2.x, ah.z - lb2.z) });
+      }
     }
     // the two stair flights (true walking length incl. the rise)
     link(byName.stWg, byName.stWu, 9.2 + 2); link(byName.stEg, byName.stEu, 9.2 + 2);
