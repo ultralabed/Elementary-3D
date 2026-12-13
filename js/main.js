@@ -343,7 +343,7 @@
     getState: function () {
       return {
         x: Pl.x, z: Pl.z, y: Pl.y, level: Pl.level, place: L.placeAt(Pl.x, Pl.z, Pl.level), period: P.blockName(), time: P.clock.t / 60, clock: P.fmtTime(),
-        inside: Pl.inside, npcCount: P.count(), visibleNpc: P.visibleCount(), fps: Math.round(fpsAvg), calls: info.calls, triangles: info.triangles,
+        inside: Pl.inside, seated: !!Pl.seat, seat: Pl.seat ? { x: Pl.seat.x, z: Pl.seat.z } : undefined, npcCount: P.count(), visibleNpc: P.visibleCount(), fps: Math.round(fpsAvg), calls: info.calls, triangles: info.triangles,
         roofVisible: S.world.roofGroup.visible, upperRoofVisible: S.world.roofUpGroup.visible, upperVisible: S.world.upperGroup.visible, upperDrawn: P.drawnOnLevel(1), programs: renderer.info.programs ? renderer.info.programs.length : 0, light: { hour: S.world.light.hour, sunEl: S.world.light.sunEl, sunInt: S.world.light.sunInt, hemiInt: S.world.light.hemiInt }, fast: P.clock.fast, quality: qualityInfo(), started: started, fp: Pl.fp, muted: !!(S.audio && S.audio.muted), camDist: Pl.camDist, zoom: Pl.dist, cutOn: S.world.cut.uCutOn.value
       };
     },

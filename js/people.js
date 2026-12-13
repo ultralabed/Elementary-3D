@@ -442,14 +442,14 @@
   // The player is one extra instance in the same buffers.
   var player = null;
   // speed: the player's true ground speed this frame (m/s) and dt: that frame's game time step, both from player.js (the walking cycle must use the same clock the movement used)
-  P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level, speed, dt) {
+  P.setPlayer = function (x, z, h, moving, amp, visible, phase, y, level, speed, dt, sit) {
     if (!player) return;
     player.y = y || 0; player.level = level || 0;
     var pn = performance.now(), gdt = dt > 0 ? Math.min(0.1, dt) : 0;
     player.vel = speed || 0;
     player.x = x; player.z = z; player.h = h; player.moving = moving; player.runK += ((amp > 1.1 ? 1 : 0) - player.runK) * Math.min(1, (pn - (player.rkT || pn)) * 0.008); player.rkT = pn;   // runK is eased by real time, not per call
     if (gdt > 0) { if (moving) gait(player, player.vel, gdt); player.gw += ((moving ? 1 : 0) - player.gw) * Math.min(1, gdt * 10); if (player.gw < 0.005) player.gw = 0; else if (player.gw > 0.995) player.gw = 1; }
-    player.hidden = !visible; player.sit = 0;
+    player.hidden = !visible; player.sit = sit || 0;
   };
 
   // ===================================================== routing / planning

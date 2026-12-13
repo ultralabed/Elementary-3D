@@ -182,7 +182,7 @@
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
     // talk prompt
     var near = info.nearNpc;
-    var want = (near && !bubbleNpc) ? 'Press F to talk to ' + near.name : '';
+    var want = bubbleNpc ? '' : (near ? 'Press F to talk to ' + near.name : (pl.seatHint || ''));
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {

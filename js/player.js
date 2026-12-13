@@ -11,7 +11,8 @@
   var S = window.CAMPUS, L = S.layout, THREE = window.THREE;
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
-    moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {}
+    moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
+    seat: null, seatHint: ''      // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
   };
   var RADIUS = 0.35, WALK = 5.4, RUN = 12, STAIR_MAX = 8, EYE = 1.12;   // m/s; on a stair flight speed is capped so the climb stays smooth
   var lastWheel = -1e9, ZOOM_LEAD = 6, ZOOM_SPEED = 3;      // target may lead by 6 m; camera moves at most 3 m/s
@@ -36,6 +37,7 @@
       if (c === 'KeyV') Pl.fp = !Pl.fp;
       else if (c === 'KeyM' && Pl.on.map) Pl.on.map();
       else if (c === 'KeyF' && Pl.on.talk) Pl.on.talk();
+      else if (c === 'KeyC' && Pl.on.sit) Pl.on.sit();
       else if (c === 'KeyT' && Pl.on.fast) Pl.on.fast();
       else if (c === 'KeyN' && Pl.on.mute) Pl.on.mute();
     });
@@ -85,14 +87,95 @@
 
   // Put the player somewhere (pushed out of anything solid).
   Pl.teleport = function (x, z, level) {
+    Pl.seat = null; sitU = 0; Pl.seatHint = '';          // moved from outside: never stay seated
     Pl.level = level ? 1 : 0;
     var r = L.resolve(x, z, RADIUS, false, Pl.level); Pl.x = r.x; Pl.z = r.z; L.surface(Pl);
   };
+
+  // ---------------------------------------------------------------- sitting
+  // Seats are the nav spots with sit set.  A free one within SEAT_R of the standing player is
+  // looked for about five times a second (never per frame); C slides the player onto it in
+  // SEAT_TIME seconds using the same seated pose the pupils use, C or a walk key slides back.
+  var SEAT_R = 1.3, SEAT_TIME = 0.35, TAKEN_R = 0.45, ARRIVE_R = 1.0, EXIT_R = 0.6;
+  var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, takenT = 0, sitE = 0;
+  var from = { x: 0, z: 0, y: 0, h: 0 }, to = { y: 0, dh: 0 }, lastX = 0, lastZ = 0;
+  function seatFree(sp) {
+    var list = S.people.list, me = S.people.player(), i;
+    for (i = 0; i < list.length; i++) {
+      var o = list[i]; if (o === me || o.hidden) continue;
+      if (o.dest === sp) return false;
+      var dx = o.x - sp.x, dz = o.z - sp.z;
+      if (dx * dx + dz * dz < TAKEN_R * TAKEN_R && o.level === sp.level) return false;
+    }
+    return true;
+  }
+  function findSeat() {
+    if (!seatNodes) { seatNodes = S.nav.nodes.filter(function (n) { return n.sit && n.leaf; }); }
+    var best = null, bd = SEAT_R * SEAT_R, i;
+    for (i = 0; i < seatNodes.length; i++) {
+      var n = seatNodes[i]; if (n.level !== Pl.level) continue;
+      var dx = n.x - Pl.x, dz = n.z - Pl.z, d = dx * dx + dz * dz;
+      if (d >= bd || !seatFree(n)) continue;
+      if (L.rayWall(Pl.x, 0.6, Pl.z, n.x, 0.6, n.z, 0, Pl.level) < 1) continue;
+      bd = d; best = n;
+    }
+    return best;
+  }
+  function sitDown(sp) {
+    from.x = Pl.x; from.z = Pl.z; from.y = Pl.y; from.h = Pl.heading;
+    to.y = L.surfaceY(sp.x, sp.z, sp.level) + (sp.y || 0);
+    to.dh = sp.h == null ? 0 : Math.atan2(Math.sin(sp.h - Pl.heading), Math.cos(sp.h - Pl.heading));
+    Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; takenT = 0; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = 'Press C to stand up';
+  }
+  function standUp() {
+    if (!Pl.seat || !sitGoal) return;
+    sitGoal = 0; Pl.seatHint = '';
+    var sp = Pl.seat, dx = from.x - sp.x, dz = from.z - sp.z, d = Math.hypot(dx, dz);
+    if (sitU >= 1 && d < EXIT_R) {                // the spot we came from is too close to the chair (someone may take it): step out further, trying the way we came, then behind and to the sides
+      var a0 = d < 0.05 ? (sp.h || 0) : Math.atan2(dx, dz), k;
+      for (k = 0; k < 4; k++) {
+        var a = a0 + (k === 0 ? 0 : (k === 1 ? Math.PI : (k === 2 ? 1.5708 : -1.5708)));
+        var r = L.resolve(sp.x + Math.sin(a) * EXIT_R, sp.z + Math.cos(a) * EXIT_R, RADIUS, false, Pl.level);
+        if (Math.hypot(r.x - sp.x, r.z - sp.z) >= EXIT_R - 0.05) { from.x = r.x; from.z = r.z; break; }
+      }
+    }
+  }
+  Pl.on.sit = function () {
+    if (Pl.seat) { standUp(); return; }
+    var sp = findSeat(); if (sp) sitDown(sp);
+  };
+  function seatStep(dt) {
+    var sp = Pl.seat;
+    if (sitGoal && (Pl.x - lastX) * (Pl.x - lastX) + (Pl.z - lastZ) * (Pl.z - lastZ) > 0.01) { Pl.seat = null; sitU = 0; return false; }      // moved from outside
+    if (sitGoal && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || Math.hypot(joy.x, joy.z) > 0.3)) standUp();
+    if (sitGoal && (takenT -= dt) <= 0) {
+      takenT = 0.25;
+      var list = S.people.list, me = S.people.player();
+      for (var i = 0; i < list.length; i++) {
+        var o = list[i]; if (o === me || o.hidden || o.level !== sp.level) continue;
+        var dx = o.x - sp.x, dz = o.z - sp.z, d2 = dx * dx + dz * dz;
+        if ((o.dest === sp && d2 < ARRIVE_R * ARRIVE_R) || (o.sit > 0.5 && d2 < TAKEN_R * TAKEN_R)) { standUp(); if (S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4); break; }
+      }
+    }
+    sitU = clamp(sitU + (sitGoal ? dt : -dt) / SEAT_TIME, 0, 1);
+    sitE = sitU * sitU * (3 - 2 * sitU);
+    Pl.x = from.x + (sp.x - from.x) * sitE; Pl.z = from.z + (sp.z - from.z) * sitE; Pl.y = from.y + (to.y - from.y) * sitE;
+    Pl.heading = from.h + to.dh * sitE;
+    if (!sitGoal && sitU <= 0) { Pl.seat = null; sitE = 0; Pl.x = from.x; Pl.z = from.z; L.surface(Pl); }
+    return true;
+  }
 
   Pl.update = function (dt) {
     // turning
     var turn = (keys.KeyQ || keys.ArrowLeft ? 1 : 0) - (keys.KeyE || keys.ArrowRight ? 1 : 0);
     Pl.yaw += turn * 1.9 * dt;
+    if (Pl.seat && seatStep(dt)) {
+      Pl.moving = false; Pl.speed = 0; Pl.running = false;
+      lastX = Pl.x; lastZ = Pl.z;
+      Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
+      S.people.setPlayer(Pl.x, Pl.z, Pl.heading, false, 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, 0, dt, sitE);
+      return;
+    }
     // movement relative to the camera
     var fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.z;
     var str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
@@ -118,7 +201,8 @@
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
-    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt);
+    if ((hintT -= dt) <= 0) { hintT = 0.2; Pl.seatHint = findSeat() ? 'Press C to sit' : ''; }
+    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
 
   var tgt = new THREE.Vector3();
