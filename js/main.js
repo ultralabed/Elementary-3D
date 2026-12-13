@@ -31,8 +31,10 @@
       step: function (ms) {
         if (ms > o.maxSample) c.bigRun++; else c.bigRun = 0;
         // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device.
-        // A stall does not advance the controller clock and restarts the holds, so no timer expires while nobody was looking.
-        if (ms > 0 && c.bigRun === 1) { c.aboveSince = -1; c.belowSince = -1; return c.level; }
+        // A stall does not advance the controller clock, so no timer expires while nobody was looking; after a long one (over a second:
+        // the tab was hidden) the holds also start again from fresh samples. A short single hitch must not restart them, or a device
+        // that hitches every few seconds could never finish the hold that steps the quality back up.
+        if (ms > 0 && c.bigRun === 1) { if (ms > o.hardMax) { c.aboveSince = -1; c.belowSince = -1; } return c.level; }
         c.t += ms;
         if (ms <= 0 || c.t < c.ignoreUntil) return c.level;
         if (ms > o.hardMax) ms = o.hardMax;
