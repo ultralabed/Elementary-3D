@@ -282,6 +282,11 @@ renderMs 每次跑會有大約 ±0.3 毫秒的誤差。軟體算圖的每秒格�
   - **沒測的：** `FURN_TINT = true` 的樣子；真的把分頁藏起來（只用假的畫面時間測）。
   - 下一輪做 13（可以坐下）。下一次審查輪：做完 13、14、15、16 之後。
 
+- **2026-12-13 第 21 輪（進行中，還沒合併）：** 第 13 件「按 C 坐下」。幫手的 commit 是工作樹 `loop/wt`（`wip` 分支）的 `f7996c6`（`js/player.js` 新的 `findSeat`、`seatFree`、`sitDown`、`standUp`、`seatStep`、`Pl.on.sit`；`P.setPlayer` 最後多一個 `sit` 參數；`js/hud.js` 的提示；`getState()` 多 `seated`、`seat`；`index.html` 的按鍵說明）。
+  - 我已經讀過程式、看過三張照片（長椅、教室椅子、餐廳，坐姿和高度都正常）。幫手的測試：坐下／站起來、座位有人時不能坐、被 `setTime` 放回座位的小朋友會讓玩家自動站起來並出現提示、坐著可以按 F 講話、`teleport` 會清掉坐著的狀態、`verifySkip` diff 0、快速檢查 64/78/58/83 沒有錯誤。
+  - **還差：** 我自己的測試 `loop/r21/my1.js`（坐在小朋友的椅子上，等他「走回來」，玩家要在他坐下前自動站起來）還在跑。看完結果（和 `loop/r21/my/taken.png`、`taken_end.png`）沒問題就：把 `f7996c6` 揀到 main（commit 訊息補上署名兩行）、打勾 13、把這段換成正式筆記、`python3 tools/build_artifact.py`、commit、試一次 `git push origin main`、發佈 Artifact（會是第 29 版）、`git -C <工作樹> reset -q --hard main`。
+  - 幫手說沒測的：坐著時換樓層、觸控搖桿站起來、餐廳座位的側面高度、椅背會穿過玩家的背包（外觀小問題）。
+
 ## 等使用者決定
 
 - **GitHub 不讓這個工作階段上傳了（2026-12-12 18:30 UTC 開始）。** 讀取正常，`git push` 回 403，GitHub 回報的權限是 `pull: true, push: false`（18:10 左右那次上傳還是成功的）。這是 GitHub 那邊的授權，不能繞過。**需要使用者做：** 到 https://claude.ai/connect-github 重新連結 GitHub，並確認 Claude GitHub App 在 `Elementary-3D` 這個 repo 上有「寫入」權限。
