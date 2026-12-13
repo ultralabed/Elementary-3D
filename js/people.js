@@ -580,11 +580,16 @@
     var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11), pos = 0;
     am.forEach(function (v, ix) { for (var q = 0; q < sz[ix] && pos < order.length; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
     // afternoon: each car in turn takes the children who have the shortest walk to its curb, so nobody is asked to be somewhere sooner than they can get there
-    var pool = riders.slice(); sz = carSizes(riders.length, pm, 1, 23);
+    var pool = riders.slice(), lastUse = {}; sz = carSizes(riders.length, pm, 1, 23);
     pm.forEach(function (v, ix) {
-      var key = v.c ? 'walkW' : 'walkE';
+      var key = v.c ? 'walkW' : 'walkE', bk = v.c * 64 + v.k, ns = nav.carBay[v.c][v.k].length, lu = lastUse[bk] = lastUse[bk] || [], cost = [], ord = [], q, s, e, n;
+      // the children of the cars before this one at the same bay may still be standing there: this car's children take the curb spots that the nearest cars in time used least (ties: the lower one)
+      for (s = 0; s < ns; s++) { cost[s] = 0; ord.push(s); }
+      for (e = 0; e < lu.length; e++) cost[lu[e][0]] += 1 / (1 + Math.max(0, v.t1 - lu[e][1]) / 6);
+      ord.sort(function (a, b) { return (cost[a] - cost[b]) || (a - b); });
+      ord.length = Math.min(sz[ix], ns); ord.sort(function (a, b) { return a - b; });
       pool.sort(function (a, b) { return a[key] - b[key]; });
-      for (var q = 0; q < sz[ix] && pool.length; q++) { var n = pool.shift(); n.pmV0 = n.pmV = v.id; n.pmQ0 = n.pmQ = q; n.pmWalk = n[key]; }
+      for (q = 0; q < sz[ix] && pool.length; q++) { n = pool.shift(); n.pmV0 = n.pmV = v.id; n.pmQ0 = n.pmQ = ord[q]; n.pmWalk = n[key]; lu.push([ord[q], v.t1]); }
     });
     P.restoreCarLoads();
     P.carPlan = { am: am, pm: pm };
@@ -625,23 +630,38 @@
     n.board = false; n.bdAt = 0; n.carB = false;
     if (clock.t >= v.t2 - 0.4 * cs) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; return; }
     n.hidden = false; n.carB = true;
-    if (v.t1 - clock.t <= (lead + 5) * cs) { placeAt(n, dest); return; }
+    if (v.t1 - clock.t <= 5.5 * cs) { placeAt(n, dest); return; }
     placeAt(n, nav.spots['seat:' + n.cls.id][n.seatIdx]); goTo(n, dest, 0); n.wait = Math.max(0, (v.t1 - 5 * cs - clock.t) / cs - lead);
+    if (n.path && n.wait <= 0) carSnapWalk(n, (v.t1 - 5 * cs - clock.t) / cs);
+  }
+  // a child who set off for the curb already (a time jump) is partway along the route, where they would be if they were to arrive 5 s before the car: `rem` s from now
+  function carSnapWalk(n, rem) {
+    var p = n.path, i, seg, tot = 0, d, a, b, f, spd = STUDENT_SPD * n.speedMul;
+    for (i = 1; i < p.length; i++) tot += Math.hypot(nav.nodes[p[i]].x - nav.nodes[p[i - 1]].x, nav.nodes[p[i]].z - nav.nodes[p[i - 1]].z);
+    d = tot - spd * rem; if (d <= 0) return;
+    for (i = 1; i < p.length; i++) {
+      a = nav.nodes[p[i - 1]]; b = nav.nodes[p[i]]; seg = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d >= seg) { d -= seg; continue; }
+      f = seg > 0 ? d / seg : 0; n.x = a.x + (b.x - a.x) * f; n.z = a.z + (b.z - a.z) * f; n.node = a.i; n.pi = i; n.level = a.level; n.yo = a.y || 0; n.h = Math.atan2(b.x - a.x, b.z - a.z); n.moving = true; n.gx = n.x; n.gz = n.z;
+      n.y = L.surfaceY(n.x, n.z, n.level) + n.yo; return;
+    }
+    placeAt(n, n.dest);
   }
   // a bus rider who has missed the bus walks to the west pick-up curb and goes home in a car
   function lateRider(n) {
     n.board = false; n.leaving = false; n.bdAt = 0;
     if (!carRetarget(n)) carGiveUp(n);
   }
-  // a standing spot beside the bay of car v that nobody is booked on for that car and nobody else is standing on or walking to right now (-1: none)
+  // a standing spot beside the bay of car v that nobody is booked on for that car and nobody else is standing on or walking to right now; failing that the least wanted unbooked one (-1: none)
   function freeSlot(v, n) {
-    var row = nav.carBay[v.c][v.k], q, o;
+    var row = nav.carBay[v.c][v.k], q, o, bq = -1, bo = 1e9;
     for (q = 0; q < row.length; q++) {
       if ((slotV[v.id] || 0) & (1 << q)) continue;
       o = (occ[row[q].i] || 0) - (n.dest === row[q] ? 1 : 0);
       if (o <= 0) return q;
+      if (o < bo) { bo = o; bq = q; }
     }
-    return -1;
+    return bq;
   }
   // picks the afternoon car (either curb) that goes soonest of those the child can still reach (walk estimated with a safety factor), and walks to its bay
   function carRetarget(n) {
@@ -671,11 +691,16 @@
     n.carB = false; n.stranded = true; n.board = false; n.leaving = false; n.bdAt = 0;
     if (sp) goTo(n, sp, 0, true);
   }
+  // is this curb spot booked by a car of the bay that has not left yet (its children stand there from before the car arrives)?
+  function slotBooked(list, q, t) {
+    for (var i = 0; i < list.length; i++) if (!list[i].am && list[i].t2 > t && ((slotV[list[i].id] || 0) & (1 << q))) return true;
+    return false;
+  }
   // a child wanting a car whose own car has gone: stays if a later car comes to this bay, otherwise looks for another one
   function carMissed(n) {
     var sp = n.dest, cs = clock.minPerSec, t = clock.t, list, i, v;
     if (sp && sp.curb != null) { list = bayVis[sp.curb][sp.bay]; if (list) for (i = 0; i < list.length; i++) {
-      v = list[i]; if (v.t2 - 1.0 * cs <= t || v.am || (loadV[v.id] || 0) >= CAR_MAX || ((slotV[v.id] || 0) & (1 << sp.slot))) continue;
+      v = list[i]; if (v.t2 - 1.0 * cs <= t || v.am || (loadV[v.id] || 0) >= CAR_MAX || slotBooked(list, sp.slot, t)) continue;
       loadV[v.id] = (loadV[v.id] || 0) + 1; slotV[v.id] = (slotV[v.id] || 0) | (1 << sp.slot); n.pmV = v.id; n.pmQ = sp.slot; return;      // a later car comes to this bay and has room: wait here for it
     } }
     if (!carRetarget(n)) carGiveUp(n);

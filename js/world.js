@@ -1122,8 +1122,10 @@
     W.westBlocks = { s: wbS, e: wbE, n: wbN };
   }
   // which cars are on the road at game minute t: fills pcAct[0..pcN-1]; returns the count
+  var pcT = 0, PC_GROW = 1.2 * BUS_MIN_PER_SEC;       // game minute of the cars now collected; a car grows in / shrinks out over its first / last 1.2 real seconds (drawing only: the logic keeps the true position and size)
   function pcCollect(t) {
     var n = 0, i, v, a;
+    pcT = t;
     for (i = 0; i < pcVisits.length; i++) {
       v = pcVisits[i]; if (t < v.t0 || t >= v.t3) continue;
       if (n >= pcSlots) break;
@@ -1141,7 +1143,7 @@
     if (cam.projectionMatrix && cam.matrixWorldInverse) { cam.updateMatrixWorld(); pcPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); pcFr.setFromProjectionMatrix(pcPM); if (pcFr.intersectsSphere(bs)) { for (j = 0, i = 0; j < n && !i; j++) { pcSp.center.set(pcAct[j].x, 1, pcAct[j].z); i = pcFr.intersectsSphere(pcSp) ? 1 : 0; } } else i = 0; if (!i) { pcMesh.visible = false; pcStale = true; return; } }
     pcMesh.visible = true;
     if (pos.updateRange.count === -1) { pcDF = 0; pcDT = 0; }
-    var f0 = 1e9, f1 = -1, pa = pos.array, na = nor.array, c, s, o, k3, o3, cc, cb;
+    var f0 = 1e9, f1 = -1, pa = pos.array, na = nor.array, c, s, o, k3, o3, cc, cb, sc, e;
     for (j = 0; j < n; j++) {
       a = pcAct[j];
       if (pcSlotVis[j] !== a.v.id) {
@@ -1150,13 +1152,15 @@
         for (i = 0; i < pcBody.length; i++) { cb[o3 + pcBody[i] * 3] = cc.r; cb[o3 + pcBody[i] * 3 + 1] = cc.g; cb[o3 + pcBody[i] * 3 + 2] = cc.b; }
         pcSlotVis[j] = a.v.id; dirty = true;
       }
-      if (a.ph === 2 && !pcStale && pcWr[j] === a.v.id) continue;
-      pcWr[j] = a.ph === 2 ? a.v.id : -1;
+      sc = 1; e = pcT - a.v.t0; if (e < PC_GROW) sc = e / PC_GROW; e = (a.v.t3 - pcT) / PC_GROW; if (e < sc) sc = e;
+      if (sc < 1) { sc = sc > 0 ? sc * sc * (3 - 2 * sc) : 0; }
+      if (a.ph === 2 && sc === 1 && !pcStale && pcWr[j] === a.v.id) continue;
+      pcWr[j] = a.ph === 2 && sc === 1 ? a.v.id : -1;
       if (j < f0) f0 = j; f1 = j;
       c = Math.cos(a.rot); s = Math.sin(a.rot); o = j * nv * 3;
       for (i = 0; i < nv; i++) {
         k3 = i * 3;
-        pa[o + k3] = a.x + bp[k3] * c + bp[k3 + 2] * s; pa[o + k3 + 1] = bp[k3 + 1]; pa[o + k3 + 2] = a.z - bp[k3] * s + bp[k3 + 2] * c;
+        pa[o + k3] = a.x + (bp[k3] * c + bp[k3 + 2] * s) * sc; pa[o + k3 + 1] = bp[k3 + 1] * sc; pa[o + k3 + 2] = a.z + (bp[k3 + 2] * c - bp[k3] * s) * sc;
         na[o + k3] = bn[k3] * c + bn[k3 + 2] * s; na[o + k3 + 1] = bn[k3 + 1]; na[o + k3 + 2] = -bn[k3] * s + bn[k3 + 2] * c;
       }
     }
