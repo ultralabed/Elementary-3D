@@ -246,6 +246,7 @@
     sun.target.updateMatrixWorld();
   }
 
+  var pushX = 0, pushZ = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     var frameMs = now - last, dt = Math.min(0.05, frameMs / 1000 || 0.016); last = now;
@@ -267,7 +268,14 @@
     if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
     applyVisibility(started, dt);
     P.update(dt, camera, Pl.x, Pl.z, Pl.level);
+    pushX = Pl.x; pushZ = Pl.z;
     S.world.update(dt, camera, { x: Pl.x, z: Pl.z });
+    if (started && (Pl.x !== pushX || Pl.z !== pushZ)) {
+      // a bus or car pushed the player this frame: figure, camera, cut-away target and marker follow at once
+      P.movePlayer(Pl.x, Pl.z); Pl.updateCamera(camera, 0);
+      cut.uCutCam.value.copy(camera.position); cut.uCutTarget.value.set(Pl.x, Pl.y + 1.3, Pl.z);
+      if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
+    }
     updateSun(started ? Pl.x : 8, started ? Pl.z : 10);
     // nearby character for the F prompt
     nearNpc = started ? P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level) : null;

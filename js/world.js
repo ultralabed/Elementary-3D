@@ -1201,8 +1201,14 @@
     var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1), tNow = S.people && S.people.clock ? S.people.clock.t : 0, ob, on = 0;
     var tt = tNow + (player ? 0 : cdt * BUS_MIN_PER_SEC), gIn = [false, false], gOut = [false, false], pv;
     pcCollect(tt); pcDraw(camera);
-    for (ob = 0; ob < 2; ob++) if (busAct[ob]) vehPush(busX[ob], busZ[ob], busRot[ob], busSpd[ob], 5.8, 5.2, 1.3, cdt);
-    for (ob = 0; ob < pcN; ob++) vehPush(pcAct[ob].x, pcAct[ob].z, pcAct[ob].rot, pcAct[ob].spd, PC.hl, PC.hl, PC.hw, cdt);
+    // (pushed out of one vehicle the player can end up inside the next one of a platoon: a second pass settles that; the sideways glide is applied once only)
+    var pl0 = S.player, ppx = pl0 ? pl0.x : 0, ppz = pl0 ? pl0.z : 0;
+    for (var vp = 0; vp < 2; vp++) {
+      for (ob = 0; ob < 2; ob++) if (busAct[ob]) vehPush(busX[ob], busZ[ob], busRot[ob], busSpd[ob], 5.8, 5.2, 1.3, vp ? 0 : cdt);
+      for (ob = 0; ob < pcN; ob++) vehPush(pcAct[ob].x, pcAct[ob].z, pcAct[ob].rot, pcAct[ob].spd, PC.hl, PC.hl, PC.hw, vp ? 0 : cdt);
+      if (!pl0 || (pl0.x === ppx && pl0.z === ppz)) break;
+      ppx = pl0.x; ppz = pl0.z;
+    }
     // street cars are held back upstream while a platoon of parents' cars is entering the street (they would end up squeezed between two of them) or leaving it
     for (ob = 0; ob < pcGate.length; ob++) { pv = pcGate[ob]; if (pv && tt >= pv[1] - 2.0 && tt <= pv[2] + 0.5) gIn[pv[0]] = true; }
     for (ob = 0; ob < pcN; ob++) if (pcAct[ob].ph === 3) { if (pcAct[ob].v.c === 0 ? (pcAct[ob].x > 62 && pcAct[ob].x < 130 && pcAct[ob].z > 62 && pcAct[ob].z < 92) : (pcAct[ob].x < -35 && pcAct[ob].x > -90 && pcAct[ob].z > 62 && pcAct[ob].z < 88)) gOut[pcAct[ob].v.c] = true; }
@@ -1239,14 +1245,14 @@
           var wgo = !wbBusy && tt + (wx + 70.3) / 5 * BUS_MIN_PER_SEC + 0.15 < wbNext;
           for (var wi = 0; wgo && wi < movingCars.length; wi++) { var wc = movingCars[wi]; if (wc !== c && wc.z === 89 && wc.dir < 0 && wc.mesh.position.x < wx && wc.mesh.position.x > -76.3 && wc.mesh.position.x < -51.8) wgo = false; }
           if (!wgo) sp = Math.min(sp, wx - -51.8 <= 0.3 ? 0 : (wx - -51.8) * 1.5);
-        } else if (wx > -90.3) { sp = Math.max(sp, 8); inj = true; }
+        } else if (wx > -90.3 && (wbBusy || wbNext - tt < 3)) { sp = Math.max(sp, 8); inj = true; }      // hurry out only when a car line is running or about to
       }
       if (on) {
         // the junction a bus is about to use (west when arriving, east when leaving) is kept clear from shortly before it gets there until 25 m after:
         // cars outside wait at the edge, cars already inside hurry out
         // (lane 89 at the west junction is not handled here: the timetable table below keeps it clear)
         if (c.z > 85 && c.z < 95) for (var jn = 0; jn < 2; jn++) {
-          if (jn === 0 && c.dir < 0) continue;
+          if (jn === 0 && c.dir < 0 && wbN > 0) continue;
           var jx = jn ? 100 : -60, claimed = false;
           for (bk = 0; bk < on; bk++) if (oJ[bk] === jn) claimed = true;
           if (!claimed) continue;

@@ -466,6 +466,13 @@
     for (i = 0; i < l.length; i++) if ((occ[l[i].i] || 0) === min) cand.push(l[i]);
     return cand[Math.floor(rnd() * cand.length)];
   }
+  // a spot of the list that nobody else stands on or walks to (the walker's own claim does not count); null when there is none, then the walker stays where he is
+  function pickFree(key, n) {
+    var l = nav.spots[key]; if (!l || !l.length) return null;
+    cand.length = 0;
+    for (var i = 0; i < l.length; i++) if (l[i] !== n.dest && (occ[l[i].i] || 0) === 0) cand.push(l[i]);
+    return cand.length ? cand[Math.floor(rnd() * cand.length)] : null;
+  }
   function setDest(n, spot) {
     if (n.resv === spot) n.resv = null; else occ[spot.i] = (occ[spot.i] || 0) + 1;
     if (n.dest && n.dest !== spot) occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1);
@@ -681,10 +688,12 @@
     var b = BLOCKS[n.group], nb = n.blk + 1;
     if (nb >= b.length) return Infinity;
     var keep = routeBudget, trip = 4; routeBudget = 1;                 // always the real route, never the straight-line stand-in
-    if (n.lookBlk === nb && n.nextDest) trip = tripMinutes(n, n.nextDest, b[nb][1]);
+    if (n.lookBlk === nb && n.nextDest) trip = tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[n.blk] && b[n.blk][1], b[nb][1]);
     routeBudget = keep; return b[nb][0] - trip;
   };
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
+  // nobody has to be on time for recess: after lunch a child stays at the table at least until 10 minutes before lunch ends (far recess spots would else empty the cafeteria early)
+  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : trip; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
     if (!n.dest || !dest) return 0;
@@ -750,7 +759,7 @@
         if (n.nextDest && b[nb][1] === 'recess') { occ[n.nextDest.i] = (occ[n.nextDest.i] || 0) + 1; n.resv = n.nextDest; }
       }
       // re-estimated every step: a student who wandered far away at recess must leave earlier
-      if (n.blk === nb || t >= b[nb][0] - tripMinutes(n, n.nextDest, b[nb][1])) ti = nb;      // once left, stay committed
+      if (n.blk === nb || t >= b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1])) ti = nb;      // once left, stay committed
     }
     if (ti === n.blk) return;
     if (routeBudget <= 0) return;                          // try again next step
@@ -853,7 +862,7 @@
         var dd = null;
         if (B && n.role === 'Teacher') dd = B.teacherNext(n, key);            // pace the front, sometimes an aisle; patrol on yard duty
         else if (B && n.role === 'PE Coach' && n.ctx === 'recess') dd = B.dutyNext(n);
-        else if (key) dd = pickSpot(key);
+        else if (key) dd = pickFree(key, n);
         if (dd && dd !== n.dest) goTo(n, dd, 0);
       }
       if (n.faceTo != null) { var df = Math.atan2(Math.sin(n.faceTo - n.h), Math.cos(n.faceTo - n.h)); n.h += df * Math.min(1, dt * 8); }
@@ -1062,6 +1071,16 @@
   // inside); thirdPerson = hide anyone within 1.5 m of the camera so they do not block the view
   P.view = { hideUpper: false, thirdPerson: false };
   var lastArgs = null;
+  var pIdx = -1, pSl = [0, 0, 0, 0];
+  // the world moved the player after this frame's draw (a vehicle pushed him out of its way): write only his figure again at the new place
+  P.movePlayer = function (x, z) {
+    if (!player || pIdx < 0) return;
+    var f = faceSlot, tu = tuftSlot, g = glassSlot, st = stripeSlot;
+    player.x = x; player.z = z;
+    faceSlot = pSl[0]; tuftSlot = pSl[1]; glassSlot = pSl[2]; stripeSlot = pSl[3];
+    renderNPC(pIdx, player, true, camT, true);
+    faceSlot = f; tuftSlot = tu; glassSlot = g; stripeSlot = st;
+  };
   function drawAll(dt, camera, px, pz, plevel) {
     var i;
     // matrices: limbs only near the camera
@@ -1074,6 +1093,7 @@
       q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
       // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
       if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
+      if (q === player) { pIdx = i; pSl[0] = faceSlot; pSl[1] = tuftSlot; pSl[2] = glassSlot; pSl[3] = stripeSlot; }     // (where the player's face parts start, for P.movePlayer)
       renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
     }
     faceEnd();

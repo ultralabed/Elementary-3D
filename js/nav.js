@@ -146,6 +146,7 @@
     });
     spot('stroll:counter', 1.9, 14.6, { h: Math.PI / 2, hubs: ['cfe0'] }); spot('stroll:counter', 1.3, 28.4, { h: Math.PI / 2, hubs: ['cfe3', 'cfe4'] });
     spot('stroll:counter', 1.9, 35.2, { h: Math.PI / 2, hubs: ['cfe5'] });
+    spot('stroll:counter', 3.3, 13.8, { h: Math.PI / 2, hubs: ['cfe0'] }); spot('stroll:counter', 3.3, 30.4, { h: Math.PI / 2, hubs: ['cfe4'] });      // by the head of the counter and the far end of the line, clear of the line and its lanes
     // serving line: 26 slots along the counter wall (hubs, so people can walk from slot to slot); slot 0 is the head
     nav.queue = [];
     for (i = 0; i < 26; i++) { var qh = hub('q' + i, 2.45, 15.9 + 0.7 * i); qh.strip = true; qh.qi = i; nav.queue.push(qh); }
