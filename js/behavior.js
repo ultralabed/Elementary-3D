@@ -26,6 +26,7 @@
 
   // ===================================================================== setup
   var QMAX = 26, SERVE = 0.7;             // serving line slots, seconds per tray
+  var rush = 1, rushT = 0;                 // kitchen speed-up factor (1 = normal), and the timer for re-working it out
   var qs = [], ov = [], serveT = 0;        // line (slot 0 = head), students waiting at their seats for room in the line
   var BALL = { hoop: 0, kick: 2, pe: 6 };  // first ball index of each game
   var LOOSE0 = 24;                          // slots 24..27 hold the four loose balls the player can kick
@@ -45,7 +46,7 @@
     B.reset();
   };
   B.reset = function () {
-    qs.length = 0; ov.length = 0; serveT = 0; pePhase = -1;
+    qs.length = 0; ov.length = 0; serveT = 0; rush = 1; rushT = 0; pePhase = -1;
     A.arenas.forEach(function (a) { a.members.length = 0; a.it = null; });
     A.hoops.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'hold'; g.ball.holder = null; P.hideBall(g.ball.k); });
     A.kicks.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'wait'; g.ball.holder = null; P.hideBall(g.ball.k); });
@@ -75,11 +76,16 @@
     n.qT = clock.now;
     if (qs.length < QMAX) { qs.push(n); n.lphase = 1; qMove(n, qs.length - 1, 0); }
     else { ov.push(n); n.lphase = 0; core.goTo(n, seatOf(n), 0); }
+    rushT = 0;                                     // work out the kitchen pace again at once
+    if (n.cls && (P.leaveAt(n) - clock.t) / clock.minPerSec < 2.5) {          // arrived with no time left: the tray is handed over at the door
+      var k = qs.indexOf(n); if (k >= 0) { qs.splice(k, 1); for (var j = k; j < qs.length; j++) qMove(qs[j], j, 0); } else ov.splice(ov.indexOf(n), 1);
+      handTray(n, 0); B.stats.late = (B.stats.late || 0) + 1;
+    }
   }
   function seatOf(n) { var l = nav.spots.lunch; return l[n.lunchIdx % l.length]; }
   function qMove(n, slot, wait) {
     var to = nav.queue[slot], from = n.node >= 0 ? nav.nodes[n.node] : null;
-    n.spdF = (from && Math.hypot(from.x - to.x, from.z - to.z) < 1.2) ? 0.6 : P.LINE_SPD;
+    n.spdF = ((from && Math.hypot(from.x - to.x, from.z - to.z) < 1.2) ? 0.6 : P.LINE_SPD) * (rush > 1 ? Math.min(rush, 2) : 1);
     if (n.path || n.dest !== to) core.goTo(n, to, wait);
   }
   function leaveLunch(n) {
@@ -90,6 +96,31 @@
   }
   var STATIONS = 5;                          // trays are handed out at the first five places of the line at once (the counter is 12 m long)
   var headStuck = 0;
+  // The kitchen works faster when the class would otherwise leave before everybody has a tray.
+  var SERVE_EACH = 0.5, SERVE_MARGIN = 20, SERVE_MIN = 0.2;   // real seconds per tray at the normal pace, spare seconds wanted, fastest interval
+  function handTray(h, s) {
+    var w = clock.now - h.qT, bw = B.stats.byWave[h.cls.wave]; B.stats.served++; if (w > B.stats.maxWait) B.stats.maxWait = w; if (w > bw.maxWait) bw.maxWait = w; bw.served++;
+    h.gotTray = true; h.prop = 1; h.lphase = 3; h.spdF = P.LINE_SPD; core.goTo(h, seatOf(h), 0.35 + s * 0.15);
+  }
+  function kitchenPace() {
+    var i, n, need = 0, left = Infinity, mps = clock.minPerSec, w = -1, reshuffle = false;
+    for (i = qs.length - 1; i >= 0; i--) {
+      n = qs[i]; var sec = (P.leaveAt(n) - clock.t) / mps;
+      if (sec < left) left = sec;
+      if (sec < 2.5 && n.cls) { qs.splice(i, 1); handTray(n, 0); reshuffle = true; B.stats.late = (B.stats.late || 0) + 1; }      // about to walk away: hand the tray over now
+    }
+    for (i = ov.length - 1; i >= 0; i--) {
+      n = ov[i]; var sc = (P.leaveAt(n) - clock.t) / mps;
+      if (sc < left) left = sc;
+      if (sc < 2.5 && n.cls) { ov.splice(i, 1); handTray(n, 0); B.stats.late = (B.stats.late || 0) + 1; }
+    }
+    if (reshuffle) for (i = 0; i < qs.length; i++) qMove(qs[i], i, 0);
+    need = qs.length + ov.length;
+    var first = qs[0] || ov[0]; w = first && first.cls ? first.cls.wave : -1;
+    if (w >= 0) for (i = 0; i < npcs.length; i++) { n = npcs[i]; if (n.lphase === -1 && n.act === 'lunch' && n.cls && n.cls.wave === w) need++; }
+    var avail = left - SERVE_MARGIN, pace = need * SERVE_EACH;
+    rush = (need > 0 && pace > avail) ? clamp(pace / Math.max(avail, 1), 1, SERVE / SERVE_MIN) : 1;
+  }
   function updateLunch(dt) {
     if (qs.length > B.stats.maxQueue) B.stats.maxQueue = qs.length;
     if (qs.length && qs[0].cls && qs.length > B.stats.byWave[qs[0].cls.wave].maxQueue) B.stats.byWave[qs[0].cls.wave].maxQueue = qs.length;
@@ -97,6 +128,7 @@
       var m = ov.shift(); if (m.act !== 'lunch') continue;
       m.lphase = 1; m.qT = clock.now; qs.push(m); qMove(m, qs.length - 1, 0);
     }
+    rushT -= dt; if (rushT <= 0) { rushT = 0.25; if (qs.length || ov.length) kitchenPace(); else rush = 1; }
     serveT -= dt; if (serveT > 0 || !qs.length) return;
     // a head that cannot get to its place (blocked) is put there after a few seconds
     var h0 = qs[0];
@@ -105,11 +137,10 @@
     for (var s = 0; s < STATIONS && s < qs.length; s++) {
       var h = qs[s - served];
       if (h.path || h.node !== nav.queue[s].i) break;       // not at the counter yet
-      qs.splice(s - served, 1); served++; B.stats.served++;
-      var w = clock.now - h.qT, bw = B.stats.byWave[h.cls.wave]; if (w > B.stats.maxWait) B.stats.maxWait = w; if (w > bw.maxWait) bw.maxWait = w; bw.served++; h.gotTray = true;
-      h.prop = 1; h.lphase = 3; h.spdF = P.LINE_SPD; core.goTo(h, seatOf(h), 0.35 + s * 0.15);
+      qs.splice(s - served, 1); served++;
+      handTray(h, s);
     }
-    if (served) { serveT = SERVE; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.05 + j * 0.012); }   // the line shuffles forward, front first
+    if (served) { serveT = SERVE / rush; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.05 + j * 0.012); }   // the line shuffles forward, front first
   }
 
   B.queueInfo = function () { return { line: qs.length, waiting: ov.length, headReady: !!(qs[0] && !qs[0].path && qs[0].node === nav.queue[0].i), headPath: !!(qs[0] && qs[0].path) }; };

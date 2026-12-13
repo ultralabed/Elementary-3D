@@ -543,6 +543,14 @@
 
   // full block list per group, incl. arrival, dismissal and the end of the day
   var BLOCKS = P.blocks = SCHED.map(function (s) { return [[T.ARRIVE, 'arrive']].concat(s, [[T.DISMISS, 'dismiss'], [T.END, 'hidden']]); });
+  // game minute at which a character will start walking to the next block (its own walk time before the block ends); used by the kitchen
+  P.leaveAt = function (n) {
+    var b = BLOCKS[n.group], nb = n.blk + 1;
+    if (nb >= b.length) return Infinity;
+    var keep = routeBudget, trip = 4; routeBudget = 1;                 // always the real route, never the straight-line stand-in
+    if (n.lookBlk === nb && n.nextDest) trip = tripMinutes(n, n.nextDest, b[nb][1]);
+    routeBudget = keep; return b[nb][0] - trip;
+  };
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
