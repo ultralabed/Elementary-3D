@@ -549,6 +549,7 @@
   function hsh(i, sd) { var x = Math.sin(i * 12.9898 + sd * 78.233) * 43758.5453; return x - Math.floor(x); }
   function carSizes(total, vs, lo, sd) {
     var sz = [], i, left, r = 0;
+    lo = Math.min(lo, Math.floor(total / Math.max(1, vs.length)));
     for (i = 0; i < vs.length; i++) sz.push(lo);
     left = total - lo * vs.length;
     while (left > 0 && r < 400) { for (i = 0; i < vs.length && left > 0; i++) if (sz[i] < (vs[i].late ? 1 : 4) && hsh(i, sd + r) < 0.5) { sz[i]++; left--; } r++; }
@@ -570,7 +571,7 @@
     // morning: the visits in order of stopping, the children in a fixed shuffled order
     var am = vs.filter(function (v) { return v.am; }).sort(function (a, b) { return a.t1 - b.t1; }), pm = vs.filter(function (v) { return !v.am; }).sort(function (a, b) { return a.t1 - b.t1; });
     var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11), pos = 0;
-    am.forEach(function (v, ix) { for (var q = 0; q < sz[ix]; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
+    am.forEach(function (v, ix) { for (var q = 0; q < sz[ix] && pos < order.length; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
     // afternoon: each car in turn takes the children who have the shortest walk to its curb, so nobody is asked to be somewhere sooner than they can get there
     var pool = riders.slice(); sz = carSizes(riders.length, pm, 1, 23);
     pm.forEach(function (v, ix) {
@@ -608,7 +609,7 @@
   function carDismissSnap(n, dest) {
     var v = carV[n.pmV], cs = clock.minPerSec, lead = carLeadSec(n);
     n.board = false; n.bdAt = 0; n.carB = false;
-    if (clock.t >= v.t2) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; return; }
+    if (clock.t >= v.t2 - 0.4 * cs) { n.hidden = true; n.node = -1; n.dest = null; n.path = null; return; }
     n.hidden = false; n.carB = true;
     if (v.t1 - clock.t <= (lead + 5) * cs) { placeAt(n, dest); return; }
     placeAt(n, nav.spots['seat:' + n.cls.id][n.seatIdx]); goTo(n, dest, 0); n.wait = Math.max(0, (v.t1 - 5 * cs - clock.t) / cs - lead);

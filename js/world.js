@@ -1010,7 +1010,7 @@
     [0, 885.5, 0, 9], [0, 892.1, 0, 9], [0, 898.7, 0, 9],
     [1, 883.4, 0, 6], [1, 890, 0, 6], [1, 896.6, 0, 6], [1, 903.2, 0, 6], [1, 909.8, 0, 6], [1, 916.4, 0, 6, 1]
   ];
-  var pcIn = [[], []], pcOut = [[], []], pcX = [[], []], pcVisits = [], pcMesh = null, pcNv = 0, pcNi = 0, pcSlots = 0, pcBase = null, pcBody = [], pcSlotVis = [], pcAct = [], pcN = 0;
+  var pcIn = [[], []], pcOut = [[], []], pcX = [[], []], pcVisits = [], pcMesh = null, pcNv = 0, pcNi = 0, pcSlots = 0, pcBase = null, pcBody = [], pcSlotVis = [], pcAct = [], pcN = 0, pcGate = [];
   function pcState(v, t, o) {
     o.on = false; o.stopped = false; o.spd = 0; o.ph = 0;
     if (t < v.t0 || t >= v.t3) return o;
@@ -1067,6 +1067,7 @@
     for (j = 0; j < pcSlots; j++) { pcSlotVis.push(-1); pcAct.push({ v: null, on: false, x: 0, z: 0, rot: 0, spd: 0, ph: 0, stopped: false }); }
     W.pcar = { P: PC, curbs: PC_CURB, plat: PC_PLAT, visits: pcVisits, state: pcState, bayX: pcX, inn: pcIn, out: pcOut, mesh: pcMesh, nv: pcNv, ni: pcNi, slots: pcSlots, active: pcAct };
     W.carVisits = pcVisits;
+    pcGate = []; pcVisits.forEach(function (v) { var g = pcGate[v.plat]; if (!g) pcGate[v.plat] = [v.c, v.t0, v.t0]; else { if (v.t0 < g[1]) g[1] = v.t0; if (v.t0 > g[2]) g[2] = v.t0; } });
   }
   // which cars are on the road at game minute t: fills pcAct[0..pcN-1]; returns the count
   function pcCollect(t) {
@@ -1154,8 +1155,8 @@
     for (ob = 0; ob < 2; ob++) if (busAct[ob]) vehPush(busX[ob], busZ[ob], busRot[ob], busSpd[ob], 5.8, 5.2, 1.3, cdt);
     for (ob = 0; ob < pcN; ob++) vehPush(pcAct[ob].x, pcAct[ob].z, pcAct[ob].rot, pcAct[ob].spd, PC.hl, PC.hl, PC.hw, cdt);
     // street cars are held back upstream while a platoon of parents' cars is entering the street (they would end up squeezed between two of them) or leaving it
-    for (ob = 0; ob < pcVisits.length; ob++) { pv = pcVisits[ob]; if (tt >= pv.t0 - 2 && tt <= pv.t0 + 3.8) gIn[pv.c] = true; }
-    for (ob = 0; ob < pcN; ob++) if (pcAct[ob].ph === 3) { if (pcAct[ob].v.c === 0 ? (pcAct[ob].x > 62 && pcAct[ob].z > 62) : (pcAct[ob].x < -35 && pcAct[ob].z > 62)) gOut[pcAct[ob].v.c] = true; }
+    for (ob = 0; ob < pcGate.length; ob++) { pv = pcGate[ob]; if (pv && tt >= pv[1] - 2.0 && tt <= pv[2] + 0.5) gIn[pv[0]] = true; }
+    for (ob = 0; ob < pcN; ob++) if (pcAct[ob].ph === 3) { if (pcAct[ob].v.c === 0 ? (pcAct[ob].x > 62 && pcAct[ob].x < 130 && pcAct[ob].z > 62 && pcAct[ob].z < 92) : (pcAct[ob].x < -35 && pcAct[ob].x > -90 && pcAct[ob].z > 62 && pcAct[ob].z < 88)) gOut[pcAct[ob].v.c] = true; }
     // everything moving that the street cars must make way for: the two buses, and the parents' cars that are on the connector or the street
     for (ob = 0; ob < 2; ob++) if (busAct[ob]) {
       oX[on] = busX[ob]; oZ[on] = busZ[ob]; oRot[on] = busRot[ob]; oSpd[on] = busSpd[ob]; oHL[on] = 5.3; oHW[on] = 1.3;
@@ -1163,7 +1164,7 @@
     }
     for (ob = 0; ob < pcN; ob++) if (pcAct[ob].z > 66) {
       oX[on] = pcAct[ob].x; oZ[on] = pcAct[ob].z; oRot[on] = pcAct[ob].rot; oSpd[on] = pcAct[ob].spd; oHL[on] = PC.hl + 1.0; oHW[on] = PC.hw + 0.7;
-      oJ[on] = pcAct[ob].z > 70 ? (pcAct[ob].v.c === 0 ? (pcAct[ob].ph === 3 && pcAct[ob].x > 80 ? 1 : -1) : (pcAct[ob].ph === 1 && pcAct[ob].x < -40 ? 0 : -1)) : -1; on++;
+      oJ[on] = pcAct[ob].z > 70 ? (pcAct[ob].v.c === 0 ? (pcAct[ob].ph === 3 && pcAct[ob].x > 80 && pcAct[ob].x < 125 && pcAct[ob].z < 92 ? 1 : -1) : (pcAct[ob].ph === 1 && pcAct[ob].x < -40 && pcAct[ob].x > -105 ? 0 : -1)) : -1; on++;
     }
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed, pbrake = false;
