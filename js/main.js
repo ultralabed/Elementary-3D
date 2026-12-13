@@ -29,11 +29,12 @@
         c.level = n; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.ignoreUntil = c.t + o.settle;
       },
       step: function (ms) {
-        c.t += ms;
         if (ms > o.maxSample) c.bigRun++; else c.bigRun = 0;
+        // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device.
+        // A stall does not advance the controller clock and restarts the holds, so no timer expires while nobody was looking.
+        if (ms > 0 && c.bigRun === 1) { c.aboveSince = -1; c.belowSince = -1; return c.level; }
+        c.t += ms;
         if (ms <= 0 || c.t < c.ignoreUntil) return c.level;
-        // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device
-        if (c.bigRun === 1) return c.level;
         if (ms > o.hardMax) ms = o.hardMax;
         var v = ms < o.valMax ? ms : o.valMax, w;
         // after a restart the average is a plain mean for the first 0.6 s (one noisy frame must not decide anything), then exponential
