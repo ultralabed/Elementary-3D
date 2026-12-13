@@ -976,6 +976,7 @@
     updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
     if (S.people && S.people.clock && S.interior && S.interior.updateClocks) S.interior.updateClocks(S.people.clock.t);
+    if (S.people && S.people.clock && S.interior && S.interior.updateBoards) S.interior.updateBoards(S.people.clock.t);
     var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed, pbrake = false;
