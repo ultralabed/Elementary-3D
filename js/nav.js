@@ -157,7 +157,7 @@
       la.qlane = 'A'; lb.qlane = 'B'; la.qi = lb.qi = i; nav.laneA.push(la); nav.laneB.push(lb);
     }
     spot('stroll:cafe', -6, 21, {}); spot('stroll:cafe', -6, 30, {});
-    [[-14.8, 14.2], [-1, 13.6], [-15, 36.2], [-1.5, 36.4], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], {}); });
+    [[-14.8, 14.2], [-1, 13.6, ['cf0_2']], [-15, 36.2], [-1.5, 36.4, ['cf5_2']], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], p[2] ? { hubs: p[2] } : {}); });
 
     // ----------------------------------------------------------- library
     hub('libIn', 31, 13.8);
@@ -349,7 +349,7 @@
   // walking the same corridors.  Spots linked straight to other spots (slide foot / exit) fall back to a plain A*.
   var cache = {}, hubCache = {}, AN = 0, gS = null, cameS = null, seenS = null, closedS = null, stampS = 0, lastCost = 0;
   function astar(a, b) {
-    var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z;
+    var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z, qOK = (N[a].qi !== undefined && !N[a].qlane) || (N[b].qi !== undefined && !N[b].qlane);   // queue places are stepping stones only for a route that starts or ends in the line
     if (AN !== n) { AN = n; gS = new Float64Array(n); cameS = new Int32Array(n); seenS = new Int32Array(n); closedS = new Int32Array(n); stampS = 0; }
     stampS++;
     function push(i, f) { heap.push([f, i]); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } }
@@ -364,6 +364,7 @@
       for (var q = 0; q < adj.length; q++) {
         var e = adj[q];
         if (N[e.j].leaf && e.j !== b) continue;                          // (a leaf is only ever the end of a route)
+        if (!qOK && N[e.j].qi !== undefined && !N[e.j].qlane) continue;  // (nobody walks through the serving line)
         var ng = gS[cur] + e.d;
         if (seenS[e.j] !== stampS || ng < gS[e.j]) {
           gS[e.j] = ng; cameS[e.j] = cur; seenS[e.j] = stampS;

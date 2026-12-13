@@ -1200,6 +1200,14 @@
         if (spB >= 0) sp = Math.max(sp, spB);
         if (spA < 1e9) sp = Math.min(sp, spA);
       }
+      // a faster car that closes up on a slower one in its lane trades cruising speeds with it (the one ahead pulls away, the one behind drops back), so cars never drive through each other
+      for (var si = 0; si < movingCars.length; si++) {
+        var sc = movingCars[si];
+        if (sc === c || sc.z !== c.z || sc.dir !== c.dir || sc.speed >= c.speed) continue;
+        var sd = (sc.mesh.position.x - m.position.x) * c.dir;
+        if (sd < 0) sd += 660;
+        if (sd > 0 && sd < 8) { var ts = c.speed; c.speed = sc.speed; sc.speed = ts; break; }
+      }
       // stop behind a car that is standing still just ahead in the same lane
       for (var oi = 0; oi < movingCars.length; oi++) {
         var oc = movingCars[oi];
