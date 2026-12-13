@@ -567,7 +567,7 @@
     if (!vs) return; carV = vs; loadV = []; slotV = []; boardV = []; waitQ = 0;
     vs.forEach(function (v) { (bayVis[v.c][v.k] = bayVis[v.c][v.k] || []).push(v); });
     npcs.forEach(function (n) {
-      n.amV = -1; n.amQ = -1; n.pmV = -1; n.pmQ = -1; n.pmWalk = 0; n.carB = false; n.stranded = false;
+      n.amV = -1; n.amQ = -1; n.pmV = -1; n.pmQ = -1; n.pmV0 = -1; n.pmQ0 = -1; n.pmWalk = 0; n.carB = false; n.stranded = false;
       if (n.kind !== 'student' || n.busRider) return;
       riders.push(n);
       var seat = nav.spots['seat:' + n.cls.id][n.seatIdx], r0 = nav.route(seat.i, hubs[0].i), r1 = nav.route(seat.i, hubs[1].i), l0 = 0, l1 = 0;
@@ -584,15 +584,15 @@
     pm.forEach(function (v, ix) {
       var key = v.c ? 'walkW' : 'walkE';
       pool.sort(function (a, b) { return a[key] - b[key]; });
-      for (var q = 0; q < sz[ix] && pool.length; q++) { var n = pool.shift(); n.pmV = v.id; n.pmQ = q; n.pmWalk = n[key]; }
+      for (var q = 0; q < sz[ix] && pool.length; q++) { var n = pool.shift(); n.pmV0 = n.pmV = v.id; n.pmQ0 = n.pmQ = q; n.pmWalk = n[key]; }
     });
     P.restoreCarLoads();
     P.carPlan = { am: am, pm: pm };
   }
-  // the live loads and slots of the afternoon cars are what the children are booked on right now (the plan, plus anyone re-targeted since); nobody has boarded yet
+  // the afternoon cars' loads and slots are the plan again (re-bookings by carRetarget / carMissed last only until the next snap: setTime, day wrap); nobody has boarded yet
   P.restoreCarLoads = function () {
     var i, n; loadV.length = 0; slotV.length = 0; boardV.length = 0;
-    for (i = 0; i < npcs.length; i++) { n = npcs[i]; if (n.kind !== 'student' || n.busRider || n.pmV < 0) continue; loadV[n.pmV] = (loadV[n.pmV] || 0) + 1; slotV[n.pmV] = (slotV[n.pmV] || 0) | (1 << n.pmQ); }
+    for (i = 0; i < npcs.length; i++) { n = npcs[i]; if (n.kind !== 'student') continue; n.pmV = n.pmV0; n.pmQ = n.pmQ0; if (n.busRider || n.pmV < 0) continue; loadV[n.pmV] = (loadV[n.pmV] || 0) + 1; slotV[n.pmV] = (slotV[n.pmV] || 0) | (1 << n.pmQ); }
   };
   // seconds a child needs to get from the classroom to the curb (a little generous: the first part of the way is a class leaving together)
   function carLeadSec(n) { return n.pmWalk / (STUDENT_SPD * n.speedMul) * 1.12 + 1.5; }
