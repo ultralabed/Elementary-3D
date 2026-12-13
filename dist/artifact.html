@@ -3900,6 +3900,8 @@ window.CAMPUS.site = {
   var CREAM = '#F7EDD9', RED = L.schoolColor;
 
   // ------------------------------------------------- instanced desks / chairs
+  // FURN_TINT: false = desks and chairs keep their own colours (white tops, grey legs); true = tinted with the room colour. A decision for the user.
+  var FURN_TINT = false;
   var desks = [[], [], []], chairs = [[], [], []];      // per layer set (ground, upper, under the slab)
   function addDesk(x, z, ry, color, sx, sz) { desks[U.setIdx].push({ y: U.yOff, x: x, z: z, ry: ry || 0, color: color, sx: sx || 1, sz: sz || 1 }); }
   function addChair(x, z, heading, color) { chairs[U.setIdx].push({ y: U.yOff, x: x, z: z, ry: heading || 0, color: color }); }
@@ -3909,8 +3911,9 @@ window.CAMPUS.site = {
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
     list.forEach(function (d, i) {
       e.set(0, d.ry, 0); q.setFromEuler(e); p.set(d.x, d.y || 0, d.z); s.set(d.sx || 1, 1, d.sz || 1);
-      m.compose(p, q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, C(d.color));
+      m.compose(p, q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, FURN_TINT ? C(d.color) : C('#FFFFFF'));
     });
+    if (!list.length) mesh.setColorAt(0, C('#FFFFFF'));      // every mesh on these materials carries instance colours, so the look does not depend on draw order
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     return mesh;
@@ -5499,6 +5502,13 @@ window.CAMPUS.site = {
     }
     L.surface(n); n.y += n.yo;                 // the nudge may have moved it along a stair flight
   }
+  function crowdedAt(n) {                    // another visible character (walking or not) within 0.3 m on the same level
+    for (var i = 0; i < npcs.length; i++) {
+      var o = npcs[i]; if (o === n || o.hidden || o.level !== n.level) continue;
+      var dx = n.x - o.x, dz = n.z - o.z; if (dx * dx + dz * dz < 0.09) return true;
+    }
+    return false;
+  }
   function placeAt(n, spot) {
     setDest(n, spot);
     n.x = spot.x + n.jx; n.z = spot.z + n.jz; n.level = spot.level || 0; n.yo = spot.y || 0;
@@ -5583,7 +5593,10 @@ window.CAMPUS.site = {
         doorNext[bi] = clock.now + DOOR_GAP; sp = nav.spots['door' + bi][0];
       } else sp = bi >= 0 ? pickSpot('drop') : pickSpot('car');
       routeBudget--;
-      n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, sp); goTo(n, pd, 0); return;
+      n.pend = null; n.hidden = false; n.node = -1; n.dest = null; placeAt(n, sp);
+      if (bi < 0) for (var tries = 0; tries < 8 && crowdedAt(n); tries++) { n.node = -1; n.dest = null; placeAt(n, pickSpot('car')); }
+      if (bi < 0 && crowdedAt(n)) unstack(n);
+      goTo(n, pd, 0); return;
     }
     if (n.bdAt > 0) {                                      // (after a time jump) standing beside the bus until it is time to board
       if (!busPk[n.busIdx]) n.bdAt = 0;
@@ -7435,11 +7448,14 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
         c.level = n; c.haveAvg = false; c.aboveSince = -1; c.belowSince = -1; c.ignoreUntil = c.t + o.settle;
       },
       step: function (ms) {
-        c.t += ms;
         if (ms > o.maxSample) c.bigRun++; else c.bigRun = 0;
+        // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device.
+        // A stall does not advance the controller clock, so no timer expires while nobody was looking; after a long one (over a second:
+        // the tab was hidden) the holds also start again from fresh samples. A short single hitch must not restart them, or a device
+        // that hitches every few seconds could never finish the hold that steps the quality back up.
+        if (ms > 0 && c.bigRun === 1) { if (ms > o.hardMax) { c.aboveSince = -1; c.belowSince = -1; } return c.level; }
+        c.t += ms;
         if (ms <= 0 || c.t < c.ignoreUntil) return c.level;
-        // one huge frame is a stall (hidden tab, loading); two in a row is a really slow device
-        if (c.bigRun === 1) return c.level;
         if (ms > o.hardMax) ms = o.hardMax;
         var v = ms < o.valMax ? ms : o.valMax, w;
         // after a restart the average is a plain mean for the first 0.6 s (one noisy frame must not decide anything), then exponential
