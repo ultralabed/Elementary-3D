@@ -3197,7 +3197,7 @@ window.CAMPUS.site = {
       if (upper) { inner = W.upperInterior = new THREE.Group(); g.add(inner); }
       q.ground.build(upper ? matPlainCut : matPlain, false, true, g);
       q.low.build(matPlain, true, true, inner).forEach(function (m) { if (upper) upSwap.push(m); });
-      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh) upSwap.push(m); });
+      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh && !m.userData.keepMat) upSwap.push(m); });
       q.solid.build(matSolid, true, true, g).forEach(function (m) { cutMeshes.push(m); });
       q.glass.build(matGlass, false, false, g).forEach(function (m) { m.renderOrder = 5; });
       extra.forEach(function (m) { inner.add(m); });
@@ -3830,6 +3830,7 @@ window.CAMPUS.site = {
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
+    if (S.people && S.people.clock && S.interior && S.interior.updateClocks) S.interior.updateClocks(S.people.clock.t);
     var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed, pbrake = false;
@@ -3949,6 +3950,83 @@ window.CAMPUS.site = {
     U.force = old;
   }
 
+
+  // ------------------------------------------------- wall clocks (static face + instanced hands) and posters
+  var clocks = [[], [], []], clockMesh = [null, null, null], clockQ = -1, clockT = 435, clockHr = 0, clockMin = 0;
+  function hsh(a, b, k) {      // tiny deterministic hash -> [0,1); never touches the shared rng
+    var h = (Math.imul(a + 1, 374761393) ^ Math.imul(b + 1, 668265263) ^ Math.imul(k + 1, 1274126177)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  // thin box on a wall. ax 'x': the wall faces +-x (u runs along z); ax 'z': it faces +-z (u runs along x).
+  // w0 = wall surface coordinate, ns = direction pointing into the room, v = height, t0..t1 = depth in front of the wall, rot = turn in the wall plane
+  function wbox(ly, ax, w0, ns, u, v, du, dv, t0, t1, col, rot) {
+    var cc = w0 + ns * (t0 + t1) / 2, th = t1 - t0;
+    if (ax === 'x') prim(ly, U.boxGeo(), cc, v, u, th, dv, du, col, null, rot || 0, 0, 0);
+    else prim(ly, U.boxGeo(), u, v, cc, du, dv, th, col, null, 0, 0, rot || 0);
+  }
+  function wdisc(ly, ax, w0, ns, u, v, r, t0, t1, col, seg) {
+    var cc = w0 + ns * (t0 + t1) / 2, th = t1 - t0;
+    if (ax === 'x') cyl(ly, cc, v, u, r, r, th, col, seg, null, 0, 0, Math.PI / 2);
+    else cyl(ly, u, v, cc, r, r, th, col, seg, null, Math.PI / 2, 0, 0);
+  }
+  var POSTER_COL = ['#E03030', '#FF8A33', '#FFD23F', '#4CB86B', '#3E8EDE', '#9A6CEA', '#FF9FD2', '#35B8C8'];
+  var PAPER_COL = ['#FFFFFF', '#FFF6DC', '#FFE9EE', '#E6F4FF', '#EAF8E4'];
+  function poster(ly, ax, w0, ns, u, v, w, h, ri, pi) {
+    var pc = function (k) { return POSTER_COL[Math.floor(hsh(ri, pi, k) * POSTER_COL.length)]; };
+    var kind = (pi + Math.floor(hsh(ri, pi, 0) * 4)) % 4, m = Math.min(w, h), i, j;
+    wbox(ly, ax, w0, ns, u, v, w + 0.06, h + 0.06, 0, 0.008, pc(1));                                   // coloured border
+    wbox(ly, ax, w0, ns, u, v, w, h, 0, 0.011, PAPER_COL[Math.floor(hsh(ri, pi, 2) * PAPER_COL.length)]);     // paper
+    if (kind === 0) {                       // rainbow stripes with a sun
+      for (i = 0; i < 6; i++) wbox(ly, ax, w0, ns, u, v + h * 0.38 - i * h * 0.1, w * 0.84, h * 0.085, 0.011, 0.014, ['#E03030', '#FF8A33', '#FFD23F', '#4CB86B', '#3E8EDE', '#9A6CEA'][i]);
+      wdisc(ly, ax, w0, ns, u, v - h * 0.3, m * 0.17, 0.011, 0.014, '#FFD23F', 12);
+    } else if (kind === 1) {                // big circle with a smaller one inside
+      wdisc(ly, ax, w0, ns, u, v, m * 0.38, 0.011, 0.014, pc(3), 16); wdisc(ly, ax, w0, ns, u, v, m * 0.2, 0.014, 0.017, pc(4), 12);
+    } else if (kind === 2) {                // alphabet-chart style grid of coloured squares
+      for (i = 0; i < 3; i++) for (j = 0; j < 4; j++)
+        wbox(ly, ax, w0, ns, u + (i - 1) * w * 0.27, v + (1.5 - j) * h * 0.2, w * 0.2, h * 0.15, 0.011, 0.014, POSTER_COL[(i * 3 + j * 5 + pi) % POSTER_COL.length]);
+    } else {                                // eight-pointed star made of two squares
+      wbox(ly, ax, w0, ns, u, v, m * 0.5, m * 0.5, 0.011, 0.014, '#FFD23F', 0); wbox(ly, ax, w0, ns, u, v, m * 0.5, m * 0.5, 0.014, 0.017, '#FF8A33', Math.PI / 4);
+      wdisc(ly, ax, w0, ns, u, v, m * 0.1, 0.017, 0.02, pc(3), 8);
+    }
+  }
+  // clock face on the far wall: static rim, face, marks and cap. The hands are instanced (see I.updateClocks).
+  var CK_R = 0.28, CK_OFF_H = 0.058, CK_OFF_M = 0.069;
+  function clockFace(ly, c, acc, setIdx, yOff) {
+    var W9 = c.W(9.85, 0), ns = -c.sgn, cv = 3.25, i, a, r, q;
+    wdisc(ly, 'x', W9.x, ns, W9.z, cv, CK_R, 0, 0.04, acc, 20);
+    wdisc(ly, 'x', W9.x, ns, W9.z, cv, CK_R - 0.03, 0.04, 0.046, '#FFFFFF', 20);
+    for (i = 0; i < 12; i++) {
+      a = i * Math.PI / 6; q = i % 3 === 0; r = q ? 0.2 : 0.212;
+      wbox(ly, 'x', W9.x, ns, W9.z + c.sgn * Math.sin(a) * r, cv + Math.cos(a) * r, 0.016, q ? 0.06 : 0.03, 0.046, 0.052, '#3A4150', c.sgn * a);
+    }
+    wdisc(ly, 'x', W9.x, ns, W9.z, cv, 0.03, 0.046, 0.082, '#3A4150', 10);
+    clocks[setIdx].push({ x: W9.x, y: cv + yOff, z: W9.z, sgn: c.sgn });
+  }
+  // the dark colour is baked into the hand geometry: this three.js version shares one shader program per material, and when the first instanced mesh drawn has no per-instance colours, per-instance colours are ignored for every mesh using that material
+  function handGeo() { return geoFrom(function (l) { box(l, 0, 0.5, 0, 1, 1, 1, '#2A2F3A'); }); }
+  function putHand(arr, idx, ck, sn, cs, len, wid, th, off) {
+    var o = idx * 16, sg = ck.sgn;
+    arr[o] = 0; arr[o + 1] = -sn * wid; arr[o + 2] = sg * cs * wid; arr[o + 3] = 0;
+    arr[o + 4] = 0; arr[o + 5] = cs * len; arr[o + 6] = sg * sn * len; arr[o + 7] = 0;
+    arr[o + 8] = -sg * th; arr[o + 9] = 0; arr[o + 10] = 0; arr[o + 11] = 0;
+    arr[o + 12] = ck.x - sg * off; arr[o + 13] = ck.y; arr[o + 14] = ck.z; arr[o + 15] = 1;
+  }
+  // tMin = game minutes since midnight; hands are rewritten only when the quarter minute changes
+  I.updateClocks = function (tMin) {
+    if (!(tMin >= 0)) return;
+    var q = Math.floor(tMin * 4); if (q === clockQ) return;
+    clockQ = q; clockT = tMin; clockHr = ((tMin / 60) % 12) / 12; clockMin = (tMin % 60) / 60;
+    var ah = clockHr * 6.283185307179586, am = clockMin * 6.283185307179586, sh = Math.sin(ah), ch = Math.cos(ah), sm = Math.sin(am), cm = Math.cos(am);
+    for (var s = 0; s < 3; s++) {
+      var mesh = clockMesh[s]; if (!mesh) continue;
+      var arr = mesh.instanceMatrix.array, list = clocks[s];
+      for (var i = 0; i < list.length; i++) { putHand(arr, i * 2, list[i], sh, ch, 0.12, 0.036, 0.01, CK_OFF_H); putHand(arr, i * 2 + 1, list[i], sm, cm, 0.19, 0.02, 0.01, CK_OFF_M); }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+  I.clockInfo = function () { return { clocks: clocks[0].length + clocks[1].length + clocks[2].length, t: clockT, hour: clockHr, minute: clockMin }; };
+
   // ---------------------------------------------------------------- the build
   I.build = function (ctx) {
     var rng = L.rng(31);
@@ -3980,6 +4058,17 @@ window.CAMPUS.site = {
     [ctx.extra, ctx.extraUp, ctx.extraUnder].forEach(function (list, lv) {
       list.push(makeInstanced(desks[lv], deskGeo, S.world.matInstanced)); list.push(makeInstanced(chairs[lv], chairGeo, S.world.matInstanced));
     });
+    var hGeo = handGeo();
+    [ctx.extra, ctx.extraUp, ctx.extraUnder].forEach(function (list, lv) {      // clock hands: two instances per clock, rewritten by I.updateClocks
+      if (!clocks[lv].length) return;
+      var hm = new THREE.InstancedMesh(hGeo, S.world.matInstancedCut, clocks[lv].length * 2), white = C('#FFFFFF');      // the cut-away material, always: when the wall and the clock face are cut away the hands must go with them
+      hm.userData.keepMat = true;
+      for (var k = 0; k < clocks[lv].length * 2; k++) hm.setColorAt(k, white);
+      hm.instanceColor.needsUpdate = true; hm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      hm.castShadow = false; hm.receiveShadow = false; hm.frustumCulled = false;
+      clockMesh[lv] = hm; list.push(hm);
+    });
+    clockQ = -1; I.updateClocks(435); clockQ = -1;
     I.counts = { desks: desks[0].length + desks[1].length + desks[2].length, chairs: chairs[0].length + chairs[1].length + chairs[2].length };
   };
 
@@ -4220,13 +4309,20 @@ window.CAMPUS.site = {
 
   // ----------------------------------------------------------- classroom-like
   function classrooms(ctx, rng) {
-    L.bandRooms.forEach(function (r) {
+    L.bandRooms.forEach(function (r, ri) {
       U.setFloor(r.level ? 1 : 2);             // ground wing rooms: the "under the slab" set
       var ly = ctx.solid, g = ctx.ground, c = r.cl, acc = r.wall;
       // whiteboard on the far wall + tray
       var bw = c.board;
       box(ly, bw.x, 1.75, bw.z, 0.06, 1.3, 5.0, '#FFFFFF'); box(ly, bw.x + c.sgn * 0.012, 1.75, bw.z, 0.05, 1.42, 5.14, '#9AA3B2');
       box(ly, bw.x - c.sgn * 0.1, 1.07, bw.z, 0.15, 0.05, 4.8, '#9AA3B2');
+      clockFace(ly, c, acc, r.level ? 1 : 2, U.yOff);                       // wall clock above the whiteboard
+      // posters: two on the door wall either side of the door, one above the shelf, one above the cubbies
+      var dw = c.W(0.15, 0), sw0 = c.W(5.0, -4.35), sw1 = c.W(4.2, 4.35);
+      poster(ly, 'x', dw.x, c.sgn, dw.z - 2.5, 1.85, 0.8, 1.0, ri, 0);
+      poster(ly, 'x', dw.x, c.sgn, dw.z + 2.5, 1.85, 0.8, 1.0, ri, 1);
+      poster(ly, 'z', sw0.z, 1, sw0.x, 2.05, 1.0, 0.7, ri, 2);
+      poster(ly, 'z', sw1.z, -1, sw1.x, 2.3, 1.2, 0.7, ri, 3);
       if (r.desks) {
         // student desks + chairs
         c.desks.forEach(function (d) {
