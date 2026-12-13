@@ -915,15 +915,20 @@
   // characters; the wall/furniture resolver only runs for the ones that were actually pushed.
   var GX0 = -150, GZ0 = -90, GW = 280, GH = 170, CELL = 1.2;
   var gHead = new Int32Array(GW * GH), gNext = new Int32Array(1024);
+  var hSin = new Float32Array(1024), hCos = new Float32Array(1024);   // heading of every moving person, filled while the grid is built
+  // side-step: a walker looks SS_LOOK m ahead (must stay <= CELL, the 3x3 cells then cover it) and eases sideways, at most SS_SPD m/s, away from somebody who
+  // comes toward it or stands in the way; with nobody to the left or right it picks its own right (so two people facing each other pass on opposite sides)
+  var SS_LOOK = 1.2, SS_LAT = 0.55, SS_SPD = 0.9;
   var sepStep = 0;
   function separate(dt) {
     var k = Math.min(1, dt * 6), i, n = npcs.length; sepStep++;
-    if (gNext.length < n) gNext = new Int32Array(n * 2);
+    if (gNext.length < n) { gNext = new Int32Array(n * 2); hSin = new Float32Array(n * 2); hCos = new Float32Array(n * 2); }
     gHead.fill(-1);
     for (i = 0; i < n; i++) {
       var o = npcs[i]; if (o.hidden || o.sit > 0.5) { continue; }
       var cx = ((o.x - GX0) / CELL) | 0, cz = ((o.z - GZ0) / CELL) | 0; if (cx < 0 || cz < 0 || cx >= GW || cz >= GH) continue;
       var ci = cx * GH + cz; gNext[i] = gHead[ci]; gHead[ci] = i;
+      if (o.moving) { hSin[i] = Math.sin(o.h); hCos[i] = Math.cos(o.h); }
     }
     for (i = 0; i < n; i++) {
       var a = npcs[i]; if (a.hidden) continue;
@@ -932,14 +937,25 @@
         continue;
       }
       var ax = ((a.x - GX0) / CELL) | 0, az = ((a.z - GZ0) / CELL) | 0; if (ax < 1 || az < 1 || ax >= GW - 1 || az >= GH - 1) continue;
-      var pushed = false;
+      var pushed = false, side = 0, asx = hSin[i], acz = hCos[i], canSide = !a.scr && a.sit < 0.5 && a.lphase !== 1;
       for (var gx = ax - 1; gx <= ax + 1; gx++) for (var gz = az - 1; gz <= az + 1; gz++) {
         for (var j = gHead[gx * GH + gz]; j >= 0; j = gNext[j]) {
           if (j === i) continue; var b = npcs[j]; if (b.level !== a.level) continue;
           var dx = a.x - b.x, dz = a.z - b.z, d2 = dx * dx + dz * dz;
-          if (d2 < 0.36 && d2 > 1e-6) { var d = Math.sqrt(d2), push = (0.6 - d) * 0.5 * k; a.x += dx / d * push; a.z += dz / d * push; pushed = true; }
+          if (d2 < 0.36 && d2 > 1e-6) { var d = Math.sqrt(d2), push = (0.6 - d) * 0.5 * k + (d < 0.4 && a.lphase !== 1 ? (0.4 - d) * 0.8 * k : 0); a.x += dx / d * push; a.z += dz / d * push; pushed = true; }
+          if (canSide && !b.scr) {                        // side-step: b ahead of a (and close sideways), coming toward a or standing in the way
+            var ahead = -dx * asx - dz * acz;
+            if (ahead > 0.05 && ahead < SS_LOOK) {
+              var lat = dx * acz - dz * asx, al = lat < 0 ? -lat : lat;   // b's offset along a's right-hand vector (-acz, asx)
+              if (al < SS_LAT && (b.moving ? (asx * hSin[j] + acz * hCos[j] < -0.5) : (ahead > 0.3 && b.lphase !== 1))) {
+                var wgt = (SS_LOOK - ahead) * 3.3; if (wgt > 1) wgt = 1; var wl = (SS_LAT - al) * 4; if (wl > 1) wl = 1;
+                side += (lat > 0.1 ? -1 : 1) * wgt * wl;
+              }
+            }
+          }
         }
       }
+      if (side !== 0) { if (side > 1) side = 1; else if (side < -1) side = -1; side *= SS_SPD * dt; a.x -= acz * side; a.z += asx * side; pushed = true; }
       if (pushed || ((i + sepStep) % 4 === 0 && !a.scr)) { var r = L.resolve(a.x, a.z, 0.26, true, a.level); a.x = r.x; a.z = r.z; L.surface(a); a.y += a.yo; }       // (everybody gets a wall check every fourth step)   // keep the height right after being pushed (stairs)
     }
   }
