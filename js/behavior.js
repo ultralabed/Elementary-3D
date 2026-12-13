@@ -28,6 +28,7 @@
   var QMAX = 26, SERVE = 0.7;             // serving line slots, seconds per tray
   var qs = [], ov = [], serveT = 0;        // line (slot 0 = head), students waiting at their seats for room in the line
   var BALL = { hoop: 0, kick: 2, pe: 6 };  // first ball index of each game
+  var LOOSE0 = 24;                          // slots 24..27 hold the four loose balls the player can kick
   var peRing = [];
   var swingN = 0;
   B.stats = { maxQueue: 0, served: 0, maxWait: 0, byWave: [0, 1, 2, 3, 4].map(function () { return { maxQueue: 0, served: 0, unserved: 0, maxWait: 0 }; }) };
@@ -56,7 +57,8 @@
       var n = npcs[i]; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
       n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
-    for (i = 0; i < P.BALLS; i++) P.hideBall(i);
+    for (i = 0; i < LOOSE0; i++) P.hideBall(i);
+    for (i = 0; i < loose.length; i++) looseHome(loose[i]);
   };
 
   // ============================================================ lunch / serving line
@@ -441,6 +443,71 @@
     } else if (peSeq) { for (var q = 0; q < 10; q++) P.hideBall(BALL.pe + q); }
     peSeq = pePhase === 2 ? 1 : 0;
   }
+
+  // ================================================================ loose balls the player can kick
+  var loose = [], LHOME = [[-70, -30], [-98, -38], [43.5, -45], [-36, -44]];
+  var lpx = 0, lpz = 0, lpl = 0;
+  var LR = 0.12, KICK_R2 = 0.42 * 0.42, FRIC = 1.6, GRAV = 9.8, LSTEP = 1 / 30;
+  for (var li = 0; li < LHOME.length; li++) loose.push({ k: LOOSE0 + li, x: LHOME[li][0], y: LR, z: LHOME[li][1], vx: 0, vy: 0, vz: 0, mov: false, cool: 0, home: { x: LHOME[li][0], z: LHOME[li][1] } });
+  function looseHome(b) { b.x = b.home.x; b.z = b.home.z; b.y = LR; b.vx = b.vy = b.vz = 0; b.mov = false; b.cool = 0; P.setBall(b.k, b.x, b.y, b.z); }
+  function looseStep(b, h) {
+    var sp, r, wb = L.worldBox, nx, nz, dn;
+    if (b.y <= LR + 1e-4 && b.vy <= 0) {
+      b.y = LR; b.vy = 0; sp = Math.hypot(b.vx, b.vz);
+      if (sp - FRIC * h < 0.05) { b.vx = b.vz = 0; b.mov = false; return; }
+      sp = (sp - FRIC * h) / sp; b.vx *= sp; b.vz *= sp;
+    } else {
+      b.vy -= GRAV * h; b.y += b.vy * h;
+      if (b.y < LR) { b.y = LR; if (b.vy < -1.2) b.vy = -b.vy * 0.7; else b.vy = 0; }
+    }
+    b.x += b.vx * h; b.z += b.vz * h;
+    r = L.resolve(b.x, b.z, LR, false, 0);
+    nx = r.x - b.x; nz = r.z - b.z;
+    if (nx * nx + nz * nz > 1e-8) {
+      dn = Math.hypot(nx, nz); nx /= dn; nz /= dn;
+      sp = b.vx * nx + b.vz * nz;
+      if (sp < 0) { b.vx -= 2 * sp * nx; b.vz -= 2 * sp * nz; }
+      b.vx *= 0.55; b.vz *= 0.55; b.x = r.x; b.z = r.z;
+    }
+    if (b.x < wb.x0 + 1) { b.x = wb.x0 + 1; b.vx = Math.abs(b.vx) * 0.55; } else if (b.x > wb.x1 - 1) { b.x = wb.x1 - 1; b.vx = -Math.abs(b.vx) * 0.55; }
+    if (b.z < wb.z0 + 1) { b.z = wb.z0 + 1; b.vz = Math.abs(b.vz) * 0.55; } else if (b.z > wb.z1 - 1) { b.z = wb.z1 - 1; b.vz = -Math.abs(b.vz) * 0.55; }
+  }
+  function looseKick(b, vx, vz, vy) { b.vx = vx; b.vz = vz; b.vy = vy; b.cool = 0.25; b.mov = true; if (vy > 0) b.y = LR + 0.01; }
+  // called once per frame with the game time that passed (fast mode: five times the frame time)
+  B.loose = function (dt, px, pz, plevel) {
+    var pl = S.player, can = !!pl && plevel === 0 && !pl.seat && pl.moving, i, b, dx, dz, d2, d, hx, hz, v, n, h, t, sp;
+    var sdx = px - lpx, sdz = pz - lpz, seg = sdx * sdx + sdz * sdz; if (lpl !== plevel) seg = 0;
+    for (i = 0; i < loose.length; i++) {
+      b = loose[i];
+      if (b.cool > 0) b.cool -= dt;
+      if (can && b.cool <= 0) {
+        dx = b.x - px; dz = b.z - pz; d2 = dx * dx + dz * dz;
+        if (d2 >= KICK_R2 && seg > 1e-6 && seg < 9) {          // the player moved this frame: test the swept path as well, so a run cannot skip over a ball
+          t = ((b.x - lpx) * sdx + (b.z - lpz) * sdz) / seg; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          dx = b.x - (lpx + sdx * t); dz = b.z - (lpz + sdz * t); d2 = dx * dx + dz * dz;
+        }
+        if (d2 < KICK_R2 && b.y < 0.6) {
+          hx = Math.sin(pl.heading); hz = Math.cos(pl.heading); d = Math.sqrt(d2);
+          if (d > 0.02 && dx * hx + dz * hz > 0) { dx = dx / d + hx; dz = dz / d + hz; d = Math.hypot(dx, dz); }
+          else { dx = hx; dz = hz; d = 1; }
+          v = 1.6 + 0.29 * pl.speed;
+          looseKick(b, dx / d * v, dz / d * v, pl.running && pl.speed > 7 ? 2.2 : 0);
+        }
+      }
+      if (b.mov) {
+        sp = Math.hypot(b.vx, b.vz);
+        n = Math.max(Math.ceil(dt / LSTEP), Math.ceil(sp * dt / 0.2)); if (n > 80) n = 80; h = dt / n;
+        for (t = 0; t < n && b.mov; t++) looseStep(b, h);
+        P.setBall(b.k, b.x, b.y, b.z);
+      } else if (b.cool <= 0 && (b.x - b.home.x) * (b.x - b.home.x) + (b.z - b.home.z) * (b.z - b.home.z) > 3600) {
+        dx = b.x - px; dz = b.z - pz;
+        if (dx * dx + dz * dz > 1600) looseHome(b);
+      }
+    }
+    lpx = px; lpz = pz; lpl = plevel;
+  };
+  B.looseBalls = function () { return loose; };
+  B.kickLoose = function (i, vx, vz, vy) { var b = loose[i]; if (b) looseKick(b, vx, vz, vy || 0); };
 
   // ================================================================ per sim step
   var armT = 0;

@@ -352,6 +352,8 @@
       dt = dt || 0.1; var fakeCam = { position: new THREE.Vector3(0, 0, 0) };
       for (var t = 0; t < seconds; t += dt) { S.world.update(dt, fakeCam, null); P.update(dt, fakeCam, Pl.x, Pl.z, Pl.level); if (cb) cb(t); }
     },
+    balls: function () { return S.behavior.looseBalls().map(function (b) { return { x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, home: { x: b.home.x, z: b.home.z } }; }); },
+    kickBall: function (i, vx, vz, vy) { S.behavior.kickLoose(i, vx, vz, vy); },
     npcs: function () { return P.list.filter(function (n) { return n !== P.player(); }); },
     renderInfo: function () { return { calls: info.calls, triangles: info.triangles }; },
     setQuality: setQuality,

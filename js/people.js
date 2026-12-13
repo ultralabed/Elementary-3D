@@ -955,6 +955,7 @@
       }
       var q3 = performance.now(); prof.step += q1 - q0; prof.beh += q2 - q1; prof.sep += q3 - q2;
     }
+    if (B && B.loose) B.loose(dt * steps, px, pz, plevel || 0);
     camT += dt;
     lastArgs = [camera, px, pz, plevel];
     drawAll(dt, camera, px, pz, plevel);
