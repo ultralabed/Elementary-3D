@@ -2502,8 +2502,8 @@ window.CAMPUS.site = {
   };
   L.placeAt = function (x, z, level) {
     var r = L.roomAt(x, z, level || 0);
-    // only places that exist on two storeys say which floor they are on
-    if (r) return (r.wing || r.id === 'hall' || r.id === 'uphall' || r.level === 2) ? r.name + (level ? ' \u00b7 2nd floor' : ' \u00b7 1st floor') : r.name;
+    // only places that exist on two storeys say which floor they are on (stair towers keep one name for the whole climb)
+    if (r) return (r.wing || r.id === 'hall' || r.id === 'uphall') ? r.name + (level ? ' \u00b7 2nd floor' : ' \u00b7 1st floor') : r.name;
     if (level === 1) return 'Second Floor';
     for (var k in Z) if (inRect0(Z[k], x, z)) return Z[k].name;
     if (pip(L.parkingPoly, x, z)) return 'Parking Lot';
@@ -3094,6 +3094,31 @@ window.CAMPUS.site = {
   function cutKey() { return 'campus-cut'; }
   U.cutPatch = function (m) { m.onBeforeCompile = cutCompile; m.customProgramCacheKey = cutKey; return m; };
   U.cutPatch(matSolid); U.cutPatch(matGlass);
+  // The low roofs dissolve (dithered, same screen-door pattern) when they switch on or off instead of popping.
+  // uRoofFade: 1 = solid .. 0 = gone; only the roof materials below carry it.
+  var roofFade = W.roofFade = { uRoofFade: { value: 1 } };
+  function fadeCompile(shader) {
+    shader.uniforms.uRoofFade = roofFade.uRoofFade;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uRoofFade;')
+      .replace('#include <clipping_planes_fragment>', [
+        '#include <clipping_planes_fragment>',
+        'if ( uRoofFade < 0.999 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uRoofFade ) discard;'].join('\n'));
+  }
+  function roofPatch(m, cutOn) {
+    m.onBeforeCompile = function (shader) { if (cutOn) cutCompile(shader); fadeCompile(shader); };
+    m.customProgramCacheKey = function () { return cutOn ? 'campus-roof-cut' : 'campus-roof'; };
+    return m;
+  }
+  U.roofPatch = function (m) { return roofPatch(m, true); };
+  // twins of matSolid / matPlain for the roof meshes: [near the line of sight, far]
+  var roofMats = [U.roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient })), roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), false)];
+  // shown / hidden target for the low roofs; snap = jump straight there (teleport, first frame)
+  W.fadeRoof = function (shown, dt, snap) {
+    var f = roofFade.uRoofFade.value, t = shown ? 1 : 0, k = dt / 0.4;
+    f = snap ? t : f + Math.max(-k, Math.min(k, t - f));
+    roofFade.uRoofFade.value = f; W.roofGroup.visible = f > 0.001;
+  };
   // The second floor's own floor and low furniture must be cut-able while the player is NOT
   // upstairs (the camera may sit inside an upper room looking down at a player outside), and
   // never cut while the player is upstairs: floors use the patched twin + the uCutMinY guard,
@@ -3211,7 +3236,7 @@ window.CAMPUS.site = {
     // stair flights: always cut-able; the floor guard (uCutMinY) keeps the step under the player's feet
     ctx.stair.build(matPlainCut, true, true, W.groundGroup);
     W.roofGroup = new THREE.Group();          // single-storey roofs (front row, gym, hallway ends)
-    ctx.roof.build(matSolid, true, true, W.roofGroup).forEach(function (m) { cutMeshes.push(m); });
+    ctx.roof.build(roofMats[0], true, true, W.roofGroup).forEach(function (m) { m.userData.mats = roofMats; cutMeshes.push(m); });
     S.interior.finishRoof(ctx, W.roofGroup);
     W.roofUpGroup = new THREE.Group();        // roof of the two-storey block
     ctx.roofUp.build(matSolid, true, true, W.roofUpGroup).forEach(function (m) { cutMeshes.push(m); });
@@ -3246,7 +3271,7 @@ window.CAMPUS.site = {
         var t = _c.dot(_b) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         near = _c.addScaledVector(_b, -t).length() < 3.1 + bs.radius;
       }
-      var want = near ? matSolid : matPlain;
+      var want = m.userData.mats ? m.userData.mats[near ? 0 : 1] : near ? matSolid : matPlain;
       if (m.material !== want) m.material = want;
     }
   };
@@ -4755,7 +4780,7 @@ window.CAMPUS.site = {
       c.fillStyle = RED; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
       var s = U.fitText(c, 'MAPLE STAR ELEMENTARY', w - 120, 170, '900'); c.fillText('MAPLE STAR ELEMENTARY', w / 2, h / 2 + 6);
     });
-    var m = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 1.7), U.cutPatch(new THREE.MeshBasicMaterial({ map: tex })));
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 1.7), U.roofPatch(new THREE.MeshBasicMaterial({ map: tex })));
     m.position.set(8, 5.5, 40.27); roofGroup.add(m);
   };
 })();
@@ -8036,7 +8061,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     var cut = S.world.cut;
     cut.uCutCam.value.copy(camera.position); cut.uCutTarget.value.set(Pl.x, Pl.y + 1.3, Pl.z); cut.uCutOn.value = (started && !Pl.fp) ? 1 : 0;
     if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
-    applyVisibility(started);
+    applyVisibility(started, dt);
     P.update(dt, camera, Pl.x, Pl.z, Pl.level);
     S.world.update(dt, camera, { x: Pl.x, z: Pl.z });
     updateSun(started ? Pl.x : 8, started ? Pl.z : 10);
@@ -8068,14 +8093,16 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   //   outside            -> everything, both roofs
   //   inside, level 0    -> second floor (slab, walls, furniture, signs, people) and both roofs hidden
   //   inside, level 1    -> only the upper roof hidden (also on the upper half of a stair flight)
-  // Hidden groups stop casting shadows too.
-  function applyVisibility(playing) {
+  // The low roofs dissolve over 0.4 s instead of popping (world.js fadeRoof).  Hidden groups stop casting shadows too.
+  var roofX = 0, roofZ = 0;
+  function applyVisibility(playing, dt) {
     var W = S.world, inside = playing && Pl.inside, tower = inside && !!L.stairAt(Pl.x, Pl.z), fp = Pl.fp;
     // first person keeps everything (you look up at ceilings); in a stair tower the upper floor
     // stays so nothing pops at mid-flight
     var down = inside && !fp && Pl.level === 0 && !tower;
     W.upperGroup.visible = !down;
-    W.roofGroup.visible = !(inside && !fp && (Pl.level === 0 || tower));
+    var roofJump = Math.abs(Pl.x - roofX) + Math.abs(Pl.z - roofZ) > 2; roofX = Pl.x; roofZ = Pl.z;       // teleports skip the fade
+    W.fadeRoof(!(inside && !fp && (Pl.level === 0 || tower)), dt, !(dt > 0) || roofJump || !playing);
     W.roofUpGroup.visible = !(inside && !fp);
     P.view.hideUpper = down; P.view.thirdPerson = playing && !fp;
     // draw-call savers: room contents nobody can see
