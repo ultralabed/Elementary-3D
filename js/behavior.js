@@ -447,7 +447,7 @@
   // ================================================================ loose balls the player can kick
   var loose = [], LHOME = [[-70, -30], [-98, -38], [43.5, -45], [-36, -44]];
   var lpx = 0, lpz = 0, lpl = 0;
-  var LR = 0.12, KICK_R2 = 0.42 * 0.42, FRIC = 1.6, GRAV = 9.8, LSTEP = 1 / 30;
+  var LR = 0.12, KICK_R2 = 0.42 * 0.42, FRIC = 4, GRAV = 9.8, LSTEP = 1 / 30;
   for (var li = 0; li < LHOME.length; li++) loose.push({ k: LOOSE0 + li, x: LHOME[li][0], y: LR, z: LHOME[li][1], vx: 0, vy: 0, vz: 0, mov: false, cool: 0, home: { x: LHOME[li][0], z: LHOME[li][1] } });
   function looseHome(b) { b.x = b.home.x; b.z = b.home.z; b.y = LR; b.vx = b.vy = b.vz = 0; b.mov = false; b.cool = 0; P.setBall(b.k, b.x, b.y, b.z); }
   function looseStep(b, h) {
@@ -490,7 +490,7 @@
           hx = Math.sin(pl.heading); hz = Math.cos(pl.heading); d = Math.sqrt(d2);
           if (d > 0.02 && dx * hx + dz * hz > 0) { dx = dx / d + hx; dz = dz / d + hz; d = Math.hypot(dx, dz); }
           else { dx = hx; dz = hz; d = 1; }
-          v = 1.6 + 0.29 * pl.speed;
+          v = Math.min(14, 1 + 1.3 * pl.speed);                  // a little faster than the player, so the ball rolls ahead instead of staying under the feet
           looseKick(b, dx / d * v, dz / d * v, pl.running && pl.speed > 7 ? 2.2 : 0);
         }
       }
