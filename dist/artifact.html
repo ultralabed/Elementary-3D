@@ -4064,6 +4064,14 @@ window.CAMPUS.site = {
         if (spB >= 0) sp = Math.max(sp, spB);
         if (spA < 1e9) sp = Math.min(sp, spA);
       }
+      // a faster car that closes up on a slower one in its lane trades cruising speeds with it (the one ahead pulls away, the one behind drops back), so cars never drive through each other
+      for (var si = 0; si < movingCars.length; si++) {
+        var sc = movingCars[si];
+        if (sc === c || sc.z !== c.z || sc.dir !== c.dir || sc.speed >= c.speed) continue;
+        var sd = (sc.mesh.position.x - m.position.x) * c.dir;
+        if (sd < 0) sd += 660;
+        if (sd > 0 && sd < 8) { var ts = c.speed; c.speed = sc.speed; sc.speed = ts; break; }
+      }
       // stop behind a car that is standing still just ahead in the same lane
       for (var oi = 0; oi < movingCars.length; oi++) {
         var oc = movingCars[oi];
@@ -5124,7 +5132,7 @@ window.CAMPUS.site = {
       la.qlane = 'A'; lb.qlane = 'B'; la.qi = lb.qi = i; nav.laneA.push(la); nav.laneB.push(lb);
     }
     spot('stroll:cafe', -6, 21, {}); spot('stroll:cafe', -6, 30, {});
-    [[-14.8, 14.2], [-1, 13.6], [-15, 36.2], [-1.5, 36.4], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], {}); });
+    [[-14.8, 14.2], [-1, 13.6, ['cf0_2']], [-15, 36.2], [-1.5, 36.4, ['cf5_2']], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], p[2] ? { hubs: p[2] } : {}); });
 
     // ----------------------------------------------------------- library
     hub('libIn', 31, 13.8);
@@ -5316,7 +5324,7 @@ window.CAMPUS.site = {
   // walking the same corridors.  Spots linked straight to other spots (slide foot / exit) fall back to a plain A*.
   var cache = {}, hubCache = {}, AN = 0, gS = null, cameS = null, seenS = null, closedS = null, stampS = 0, lastCost = 0;
   function astar(a, b) {
-    var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z;
+    var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z, qOK = (N[a].qi !== undefined && !N[a].qlane) || (N[b].qi !== undefined && !N[b].qlane);   // queue places are stepping stones only for a route that starts or ends in the line
     if (AN !== n) { AN = n; gS = new Float64Array(n); cameS = new Int32Array(n); seenS = new Int32Array(n); closedS = new Int32Array(n); stampS = 0; }
     stampS++;
     function push(i, f) { heap.push([f, i]); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } }
@@ -5331,6 +5339,7 @@ window.CAMPUS.site = {
       for (var q = 0; q < adj.length; q++) {
         var e = adj[q];
         if (N[e.j].leaf && e.j !== b) continue;                          // (a leaf is only ever the end of a route)
+        if (!qOK && N[e.j].qi !== undefined && !N[e.j].qlane) continue;  // (nobody walks through the serving line)
         var ng = gS[cur] + e.d;
         if (seenS[e.j] !== stampS || ng < gS[e.j]) {
           gS[e.j] = ng; cameS[e.j] = cur; seenS[e.j] = stampS;
