@@ -312,11 +312,11 @@
     // first person keeps everything (you look up at ceilings); in a stair tower the upper floor
     // stays so nothing pops at mid-flight
     var down = inside && !fp && Pl.level === 0 && !tower;
-    W.upperGroup.visible = !down;
     var roofJump = Math.abs(Pl.x - roofX) + Math.abs(Pl.z - roofZ) > 2; roofX = Pl.x; roofZ = Pl.z;       // teleports skip the fade
-    W.fadeRoof(!(inside && !fp && (Pl.level === 0 || tower)), dt, !(dt > 0) || roofJump || !playing);
-    W.roofUpGroup.visible = !(inside && !fp);
-    P.view.hideUpper = down; P.view.thirdPerson = playing && !fp;
+    var snap = !(dt > 0) || roofJump || !playing;
+    W.fadeRoof(!(inside && !fp && (Pl.level === 0 || tower)), dt, snap);
+    W.fadeRoofUp(!(inside && !fp), dt, snap);
+    P.view.hideUpper = W.fadeUpper(!down, dt, snap) < 0.5; P.view.thirdPerson = playing && !fp;
     // draw-call savers: room contents nobody can see
     var c = camera.position, far = !playing || (!Pl.inside && (c.x < -56 || c.x > 24 || c.z < -32 || c.z > 16));
     W.upperInterior.visible = !far;                                       // upstairs furniture / desks / signs

@@ -240,28 +240,47 @@
   // The low roofs dissolve (dithered, same screen-door pattern) when they switch on or off instead of popping.
   // uRoofFade: 1 = solid .. 0 = gone; only the roof materials below carry it.
   var roofFade = W.roofFade = { uRoofFade: { value: 1 } };
-  function fadeCompile(shader) {
-    shader.uniforms.uRoofFade = roofFade.uRoofFade;
+  function fadeCompile(shader, fade) {
+    shader.uniforms.uRoofFade = fade.uRoofFade;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uRoofFade;')
       .replace('#include <clipping_planes_fragment>', [
         '#include <clipping_planes_fragment>',
         'if ( uRoofFade < 0.999 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uRoofFade ) discard;'].join('\n'));
   }
-  function roofPatch(m, cutOn) {
-    m.onBeforeCompile = function (shader) { if (cutOn) cutCompile(shader); fadeCompile(shader); };
+  // fade = the uniform object this material reads (roofs, second floor and the upper roof each have their own; the program is shared through the cache key)
+  function roofPatch(m, cutOn, fade) {
+    fade = fade || roofFade;
+    m.onBeforeCompile = function (shader) { if (cutOn) cutCompile(shader); fadeCompile(shader, fade); };
     m.customProgramCacheKey = function () { return cutOn ? 'campus-roof-cut' : 'campus-roof'; };
     return m;
   }
   U.roofPatch = function (m) { return roofPatch(m, true); };
   // twins of matSolid / matPlain for the roof meshes: [near the line of sight, far]
   var roofMats = [U.roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient })), roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), false)];
-  // shown / hidden target for the low roofs; snap = jump straight there (teleport, first frame)
-  W.fadeRoof = function (shown, dt, snap) {
-    var f = roofFade.uRoofFade.value, t = shown ? 1 : 0, k = dt / 0.4;
+  // one step of a 0.4 s fade towards shown (1) / hidden (0); snap = jump straight there
+  function stepFade(fade, shown, dt, snap) {
+    var f = fade.uRoofFade.value, t = shown ? 1 : 0, k = dt / 0.4;
     f = snap ? t : f + Math.max(-k, Math.min(k, t - f));
-    roofFade.uRoofFade.value = f; W.roofGroup.visible = f > 0.001;
+    fade.uRoofFade.value = f; return f;
+  }
+  // shown / hidden target for the low roofs; snap = jump straight there (teleport, first frame)
+  W.fadeRoof = function (shown, dt, snap) { W.roofGroup.visible = stepFade(roofFade, shown, dt, snap) > 0.001; };
+  // The second floor and the roof of the two-storey block dissolve the same way, each with its own uniform and twin materials
+  // (twins of matSolid / matPlainCut / matInstancedCut / matGlass that also carry the fade; same program cache keys as the roofs).
+  var upFade = W.upFade = { uRoofFade: { value: 1 } }, upRoofFade = W.upRoofFade = { uRoofFade: { value: 1 } };
+  function twinMats(fade) { return [roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), true, fade), roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), false, fade)]; }
+  var upMats = twinMats(upFade), upRoofMats = twinMats(upRoofFade);
+  var upInstCut = roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), true, upFade);
+  var upGlass = roofPatch(new THREE.MeshToonMaterial({ color: C('#BFE6FF'), gradientMap: gradient, transparent: true, opacity: 0.42, depthWrite: false }), true, upFade);
+  var upHard = W.upHard = [];              // upper extras with their own material (door signs, clock hands): cannot dissolve, shown while the fade is above 0.5
+  W.fadeUpper = function (shown, dt, snap) {
+    var f = stepFade(upFade, shown, dt, snap), on = f > 0.5, i;
+    W.upperGroup.visible = f > 0.001;
+    for (i = 0; i < upHard.length; i++) if (upHard[i].visible !== on) upHard[i].visible = on;
+    return f;
   };
+  W.fadeRoofUp = function (shown, dt, snap) { W.roofUpGroup.visible = stepFade(upRoofFade, shown, dt, snap) > 0.001; };
   // The second floor's own floor and low furniture must be cut-able while the player is NOT
   // upstairs (the camera may sit inside an upper room looking down at a player outside), and
   // never cut while the player is upstairs: floors use the patched twin + the uCutMinY guard,
@@ -365,11 +384,11 @@
       // upper floor: its furniture, desks and door signs live in a sub-group that is hidden
       // when nobody could see it (player outside, camera away from the building)
       if (upper) { inner = W.upperInterior = new THREE.Group(); g.add(inner); }
-      q.ground.build(upper ? matPlainCut : matPlain, false, true, g);
-      q.low.build(matPlain, true, true, inner).forEach(function (m) { if (upper) upSwap.push(m); });
-      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh && !m.userData.keepMat) upSwap.push(m); });
-      q.solid.build(matSolid, true, true, g).forEach(function (m) { cutMeshes.push(m); });
-      q.glass.build(matGlass, false, false, g).forEach(function (m) { m.renderOrder = 5; });
+      q.ground.build(upper ? upMats[0] : matPlain, false, true, g);
+      q.low.build(upper ? upMats[0] : matPlain, true, true, inner).forEach(function (m) { if (upper) upSwap.push(m); });
+      if (upper) extra.forEach(function (m) { if (m.isInstancedMesh && !m.userData.keepMat) { m.material = upInstCut; upSwap.push(m); } else upHard.push(m); });
+      q.solid.build(upper ? upMats[0] : matSolid, true, true, g).forEach(function (m) { if (upper) m.userData.mats = upMats; cutMeshes.push(m); });
+      q.glass.build(upper ? upGlass : matGlass, false, false, g).forEach(function (m) { m.renderOrder = 5; });
       extra.forEach(function (m) { inner.add(m); });
       scene.add(g); return g;
     }
@@ -382,7 +401,7 @@
     ctx.roof.build(roofMats[0], true, true, W.roofGroup).forEach(function (m) { m.userData.mats = roofMats; cutMeshes.push(m); });
     S.interior.finishRoof(ctx, W.roofGroup);
     W.roofUpGroup = new THREE.Group();        // roof of the two-storey block
-    ctx.roofUp.build(matSolid, true, true, W.roofUpGroup).forEach(function (m) { cutMeshes.push(m); });
+    ctx.roofUp.build(upRoofMats[0], true, true, W.roofUpGroup).forEach(function (m) { m.userData.mats = upRoofMats; cutMeshes.push(m); });
     scene.add(W.roofGroup); scene.add(W.roofUpGroup);
 
     buildFlag(scene);
@@ -404,7 +423,7 @@
     // (on a flight the guard clears one riser, so the step underfoot stays and higher steps are cut)
     cut.uCutMinY.value = playerY + (onStairs ? 0.32 : 0.12);
     for (i = 0; i < W.upSwap.length; i++) {
-      var u = W.upSwap[i], wm = u.isInstancedMesh ? (playerUp ? W.matInstanced : W.matInstancedCut) : (playerUp ? matPlain : matPlainCut);
+      var u = W.upSwap[i], wm = u.isInstancedMesh ? (playerUp ? W.matInstanced : upInstCut) : (playerUp ? matPlain : upMats[0]);
       if (u.material !== wm) u.material = wm;
     }
     _a.copy(cut.uCutCam.value); _b.copy(cut.uCutTarget.value).sub(_a); var l2 = _b.lengthSq() || 1;
