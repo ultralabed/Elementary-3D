@@ -3831,6 +3831,7 @@ window.CAMPUS.site = {
     updateBuses(player);
     if (W.sky) W.sky.position.copy(camera.position);
     if (S.people && S.people.clock && S.interior && S.interior.updateClocks) S.interior.updateClocks(S.people.clock.t);
+    if (S.people && S.people.clock && S.interior && S.interior.updateBoards) S.interior.updateBoards(S.people.clock.t);
     var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1);
     movingCars.forEach(function (c) {
       var m = c.mesh, sp = c.speed, pbrake = false;
@@ -4030,6 +4031,147 @@ window.CAMPUS.site = {
   };
   I.clockInfo = function () { return { clocks: clocks[0].length + clocks[1].length + clocks[2].length, t: clockT, hour: clockHr, minute: clockMin }; };
 
+
+  // ------------------------------------------------- whiteboard writing (strokes are extra instances in the clock-hand meshes)
+  var NS = 48, BW = 0.02, BTH = 0.006, BOFF = 0.033, boards = [[], [], []], boardQ = -1, wcnt = 0, wrk = 0, wa = 0, wb = 0, wS = null;
+  var SEG = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];      // seven-segment masks: bit 1 top, 2 upper right, 4 lower right, 8 bottom, 16 lower left, 32 upper left, 64 middle
+  function wr() { return hsh(wa, wb, wrk++); }
+  function stk(u0, v0, u1, v1) { if (wcnt >= NS) return; var o = wcnt++ * 4; wS[o] = u0; wS[o + 1] = v0; wS[o + 2] = u1; wS[o + 3] = v1; }
+  // one seven-segment character: digit 0-9, 10 plus, 11 minus, 12 equals; (x, y) = bottom left
+  function wglyph(ch, x, y, w, h) {
+    var m, hh = h / 2;
+    if (ch === 10) { stk(x, y + hh, x + w, y + hh); stk(x + w / 2, y + hh - w / 2, x + w / 2, y + hh + w / 2); return; }
+    if (ch === 11) { stk(x, y + hh, x + w, y + hh); return; }
+    if (ch === 12) { stk(x, y + hh - h * 0.1, x + w, y + hh - h * 0.1); stk(x, y + hh + h * 0.1, x + w, y + hh + h * 0.1); return; }
+    m = SEG[ch];
+    if (m & 1) stk(x, y + h, x + w, y + h);
+    if (m & 2) stk(x + w, y + hh, x + w, y + h);
+    if (m & 4) stk(x + w, y, x + w, y + hh);
+    if (m & 8) stk(x, y, x + w, y);
+    if (m & 16) stk(x, y, x, y + hh);
+    if (m & 32) stk(x, y + hh, x, y + h);
+    if (m & 64) stk(x, y + hh, x + w, y + hh);
+  }
+  // a sum such as 2 + 3 = 5 or 7 - 4 = 3, starting at u0
+  function wsum(u0, y, w, h, pitch) {
+    var a, b, c, add = wr() < 0.55, x = u0;
+    if (add) { a = 1 + Math.floor(wr() * 8); b = 1 + Math.floor(wr() * (9 - a)); c = a + b; }
+    else { a = 2 + Math.floor(wr() * 8); b = 1 + Math.floor(wr() * (a - 1)); c = a - b; }
+    wglyph(a, x, y, w, h); x += pitch; wglyph(add ? 10 : 11, x, y, w, h); x += pitch; wglyph(b, x, y, w, h); x += pitch; wglyph(12, x, y, w, h); x += pitch; wglyph(c, x, y, w, h);
+  }
+  // a row of short dashes that looks like handwriting; returns the end of the row
+  function wdash(u0, v, maxLen, maxN, big) {
+    var tgt = maxLen * (0.62 + 0.38 * wr()), x = u0, n = 0, len;
+    while (n < maxN) {
+      len = (big ? 0.22 : 0.12) + (big ? 0.3 : 0.38) * wr();
+      if (x - u0 + len > tgt && n > 1) break;
+      stk(x, v + (wr() - 0.5) * 0.016, x + len, v + (wr() - 0.5) * 0.016); x += len + 0.08; n++;
+    }
+    return x - 0.08;
+  }
+  function wtitle(u0, v, maxN) { var e = wdash(u0, v, 1.6, maxN, true); stk(u0, v - 0.07, e, v - 0.07); }
+  // one drawing inside the box centred at (cu, cv) with half sizes (hw, hh); returns its name
+  function wdraw(kind, cu, cv, hw, hh) {
+    var i, a, r = Math.min(hw, hh), x0 = cu - hw, x1 = cu + hw, y0 = cv - hh, y1 = cv + hh;
+    if (kind === 0) { stk(x0, y0, x1, y0); stk(x1, y0, cu, y1); stk(cu, y1, x0, y0); return 'triangle'; }
+    if (kind === 1) { r = r * 0.9; stk(cu - r, cv - r, cu + r, cv - r); stk(cu + r, cv - r, cu + r, cv + r); stk(cu + r, cv + r, cu - r, cv + r); stk(cu - r, cv + r, cu - r, cv - r); return 'square'; }
+    if (kind === 2) {
+      var m = hh * 0.1;
+      stk(x0 + 0.1, y0, x1 - 0.1, y0); stk(x1 - 0.1, y0, x1 - 0.1, cv + m); stk(x0 + 0.1, cv + m, x0 + 0.1, y0);
+      stk(x0, cv + m, cu, y1); stk(cu, y1, x1, cv + m); stk(cu - 0.1, y0, cu - 0.1, cv - hh * 0.4); stk(cu + 0.1, y0, cu + 0.1, cv - hh * 0.4); stk(cu - 0.1, cv - hh * 0.4, cu + 0.1, cv - hh * 0.4);
+      return 'house';
+    }
+    if (kind === 3) {
+      var px = [], py = [];
+      for (i = 0; i < 5; i++) { a = 1.5707963 + i * 1.2566371; px[i] = cu + Math.cos(a) * r; py[i] = cv + Math.sin(a) * r; }
+      for (i = 0; i < 5; i++) stk(px[i], py[i], px[(i + 2) % 5], py[(i + 2) % 5]);
+      return 'star';
+    }
+    if (kind === 4) {
+      r = r * 0.55;
+      for (i = 0; i < 10; i++) stk(cu + Math.cos(i * 0.62832) * r, cv + Math.sin(i * 0.62832) * r, cu + Math.cos((i + 1) * 0.62832) * r, cv + Math.sin((i + 1) * 0.62832) * r);
+      for (i = 0; i < 8; i++) { a = i * 0.7853982; stk(cu + Math.cos(a) * r * 1.35, cv + Math.sin(a) * r * 1.35, cu + Math.cos(a) * r * 1.85, cv + Math.sin(a) * r * 1.85); }
+      return 'sun';
+    }
+    if (kind === 5) {
+      stk(x0, cv, x1, cv); stk(x1 - 0.08, cv + 0.06, x1, cv); stk(x1 - 0.08, cv - 0.06, x1, cv);
+      for (i = 0; i < 9; i++) { var tx = x0 + 0.08 + i * (hw * 2 - 0.2) / 8; stk(tx, cv - 0.07, tx, cv + 0.07); }
+      return 'numberline';
+    }
+    stk(x0, y0, x0, y1); stk(x0, y0, x1, y0);
+    var gx = [0, 0.2, 0.4, 0.6, 0.8, 1], gy = [0.1, 0.6, 0.3, 0.85, 0.5, 0.95];
+    for (i = 0; i < 5; i++) stk(x0 + gx[i] * hw * 2, y0 + gy[i] * hh * 2, x0 + gx[i + 1] * hw * 2, y0 + gy[i + 1] * hh * 2);
+    for (i = 1; i < 4; i++) stk(x0 - 0.05, y0 + i * hh * 0.5, x0 + 0.05, y0 + i * hh * 0.5);
+    return 'graph';
+  }
+  var DRAW_NAMES = 7;
+  // fill b.S4 with the writing for lesson number key; sets b.n and b.layout
+  function wgen(b, key) {
+    var lay, i, dn = '';
+    wa = b.ri * 131 + 7; wb = key; wrk = 0; wS = b.S4; wcnt = 0;
+    lay = Math.floor(wr() * 4);
+    if (lay === 0) {
+      b.layout = 'sums'; wsum(-1.15, 0.08, 0.24, 0.42, 0.48); wsum(-1.15, -0.5, 0.24, 0.42, 0.48);
+    } else if (lay === 1) {
+      b.layout = 'notes'; wtitle(-2.3, 0.46, 3);
+      for (i = 0; i < 6; i++) wdash(-2.3, 0.26 - i * 0.16, 4.5, 7, false);
+    } else if (lay === 2) {
+      wsum(0.35, 0.2, 0.17, 0.3, 0.34);
+      for (i = 0; i < 3; i++) wdash(0.35, -0.12 - i * 0.17, 1.9, 4, false);
+      dn = wdraw(Math.floor(wr() * DRAW_NAMES), -1.3, 0, 0.85, 0.48); b.layout = 'sum+' + dn;
+    } else {
+      wtitle(-2.3, 0.46, 3);
+      for (i = 0; i < 5; i++) wdash(-2.3, 0.22 - i * 0.17, 2.2, 4, false);
+      dn = wdraw(Math.floor(wr() * DRAW_NAMES), 1.2, -0.02, 0.85, 0.46); b.layout = 'notes+' + dn;
+    }
+    b.n = wcnt;
+  }
+  // write stroke i of board b into the instance matrix array
+  function wput(arr, b, i) {
+    var o = (b.base + i) * 16, k = i * 4, S4 = b.S4, sg = b.sgn, du, dv, l0, dy, dz, len;
+    du = S4[k + 2] - S4[k]; dv = S4[k + 3] - S4[k + 1]; l0 = Math.sqrt(du * du + dv * dv);
+    if (!(l0 > 0)) { for (k = 0; k < 16; k++) arr[o + k] = 0; return; }
+    dy = dv / l0; dz = sg * du / l0; len = l0 + BW;
+    arr[o] = 0; arr[o + 1] = -sg * BW * dz; arr[o + 2] = sg * BW * dy; arr[o + 3] = 0;
+    arr[o + 4] = 0; arr[o + 5] = dy * len; arr[o + 6] = dz * len; arr[o + 7] = 0;
+    arr[o + 8] = -sg * BTH; arr[o + 9] = 0; arr[o + 10] = 0; arr[o + 11] = 0;
+    arr[o + 12] = b.x - sg * BOFF; arr[o + 13] = b.y + (S4[k + 1] + S4[k + 3]) / 2 - 0.5 * arr[o + 5]; arr[o + 14] = b.z + sg * (S4[k] + S4[k + 2]) / 2 - 0.5 * arr[o + 6]; arr[o + 15] = 1;      // the hand box has its base at y = 0, so shift back by half its length
+  }
+  function wzero(arr, b, i) { var o = (b.base + i) * 16; for (var k = 0; k < 16; k++) arr[o + k] = 0; }
+  // tMin = game minutes since midnight. The board of class ci shows the lesson it is in (strokes appear until 80 % of the lesson), or the last finished one; empty before school and after dismissal.
+  I.updateBoards = function (tMin) {
+    if (!(tMin >= 0)) return;
+    var q = Math.floor(tMin * 10); if (q === boardQ) return;
+    var P = S.people; if (!P || !P.blocks) return;
+    boardQ = q;
+    for (var s = 0; s < 3; s++) {
+      var mesh = clockMesh[s], list = boards[s]; if (!mesh || !list.length) continue;
+      var arr = mesh.instanceMatrix.array, dirty = false;
+      for (var k = 0; k < list.length; k++) {
+        var b = list[k], bl = P.blocks[b.ci], bi = -1, j, key = -1, vis = 0, prog = 1, i, force = false;
+        if (!bl) continue;
+        for (i = 0; i < bl.length; i++) if (tMin >= bl[i][0]) bi = i;
+        j = bi;
+        if (bi >= 0 && (bl[bi][1] === 'dismiss' || bl[bi][1] === 'hidden')) j = -1;
+        while (j >= 0 && bl[j][1] !== 'class') j--;
+        if (j >= 0) { key = j; if (j === bi) prog = (tMin - bl[j][0]) / (0.8 * (bl[j + 1][0] - bl[j][0])); }
+        if (key !== b.key) { b.key = key; force = true; if (key >= 0) wgen(b, key); else { b.n = 0; b.layout = ''; } }
+        if (key >= 0) vis = prog >= 1 ? b.n : Math.floor(prog * b.n);
+        if (!force && vis === b.vis) continue;
+        if (force) { for (i = 0; i < NS; i++) { if (i < vis) wput(arr, b, i); else wzero(arr, b, i); } }
+        else if (vis > b.vis) { for (i = b.vis; i < vis; i++) wput(arr, b, i); }
+        else { for (i = vis; i < b.vis; i++) wzero(arr, b, i); }
+        b.vis = vis; dirty = true;
+      }
+      if (dirty) mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+  I.boardInfo = function () {
+    var out = [];
+    for (var s = 0; s < 3; s++) boards[s].forEach(function (b) { out.push({ room: b.id, cls: b.ci, layout: b.layout, total: b.n, visible: b.vis, lesson: b.key }); });
+    return out;
+  };
+
   // ---------------------------------------------------------------- the build
   I.build = function (ctx) {
     var rng = L.rng(31);
@@ -4064,9 +4206,10 @@ window.CAMPUS.site = {
     var hGeo = handGeo();
     [ctx.extra, ctx.extraUp, ctx.extraUnder].forEach(function (list, lv) {      // clock hands: two instances per clock, rewritten by I.updateClocks
       if (!clocks[lv].length) return;
-      var hm = new THREE.InstancedMesh(hGeo, S.world.matInstancedCut, clocks[lv].length * 2), white = C('#FFFFFF');      // the cut-away material, always: when the wall and the clock face are cut away the hands must go with them
+      boards[lv].forEach(function (b, k) { b.base = clocks[lv].length * 2 + k * NS; });
+      var hm = new THREE.InstancedMesh(hGeo, S.world.matInstancedCut, clocks[lv].length * 2 + boards[lv].length * NS), white = C('#FFFFFF');      // the cut-away material, always: when the wall and the clock face are cut away the hands must go with them
       hm.userData.keepMat = true;
-      for (var k = 0; k < clocks[lv].length * 2; k++) hm.setColorAt(k, white);
+      for (var k = 0; k < clocks[lv].length * 2 + boards[lv].length * NS; k++) hm.setColorAt(k, white);
       hm.instanceColor.needsUpdate = true; hm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       hm.castShadow = false; hm.receiveShadow = false; hm.frustumCulled = false;
       clockMesh[lv] = hm; list.push(hm);
@@ -4320,6 +4463,8 @@ window.CAMPUS.site = {
       box(ly, bw.x, 1.75, bw.z, 0.06, 1.3, 5.0, '#FFFFFF'); box(ly, bw.x + c.sgn * 0.012, 1.75, bw.z, 0.05, 1.42, 5.14, '#9AA3B2');
       box(ly, bw.x - c.sgn * 0.1, 1.07, bw.z, 0.15, 0.05, 4.8, '#9AA3B2');
       clockFace(ly, c, acc, r.level ? 1 : 2, U.yOff);                       // wall clock above the whiteboard
+      var bci = -1; L.classes.forEach(function (cc, q) { if (cc.room === r) bci = q; });
+      if (bci >= 0) boards[r.level ? 1 : 2].push({ ri: ri, id: r.id, ci: bci, x: bw.x, y: 1.75 + U.yOff, z: bw.z, sgn: c.sgn, S4: new Float32Array(NS * 4), n: 0, vis: 0, key: -2, layout: '', base: 0 });
       // posters: two on the door wall either side of the door, one above the shelf, one above the cubbies
       var dw = c.W(0.15, 0), sw0 = c.W(5.0, -4.35), sw1 = c.W(4.2, 4.35);
       poster(ly, 'x', dw.x, c.sgn, dw.z - 2.5, 1.85, 0.8, 1.0, ri, 0);
