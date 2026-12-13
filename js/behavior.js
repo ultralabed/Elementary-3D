@@ -451,10 +451,14 @@
   for (var li = 0; li < LHOME.length; li++) loose.push({ k: LOOSE0 + li, x: LHOME[li][0], y: LR, z: LHOME[li][1], vx: 0, vy: 0, vz: 0, mov: false, cool: 0, home: { x: LHOME[li][0], z: LHOME[li][1] } });
   function looseHome(b) { b.x = b.home.x; b.z = b.home.z; b.y = LR; b.vx = b.vy = b.vz = 0; b.mov = false; b.cool = 0; P.setBall(b.k, b.x, b.y, b.z); }
   function looseStep(b, h) {
-    var sp, r, wb = L.worldBox, nx, nz, dn;
+    var sp, r, wb = L.worldBox, nx, nz, dn, ox = b.x, oz = b.z, st;
     if (b.y <= LR + 1e-4 && b.vy <= 0) {
       b.y = LR; b.vy = 0; sp = Math.hypot(b.vx, b.vz);
-      if (sp - FRIC * h < 0.05) { b.vx = b.vz = 0; b.mov = false; return; }
+      if (sp - FRIC * h < 0.05) {
+        b.vx = b.vz = 0; b.mov = false;
+        if (L.stairAt(b.x, b.z)) looseHome(b);          // safety net: never rest where the player cannot kick it
+        return;
+      }
       sp = (sp - FRIC * h) / sp; b.vx *= sp; b.vz *= sp;
     } else {
       b.vy -= GRAV * h; b.y += b.vy * h;
@@ -468,6 +472,12 @@
       sp = b.vx * nx + b.vz * nz;
       if (sp < 0) { b.vx -= 2 * sp * nx; b.vz -= 2 * sp * nz; }
       b.vx *= 0.55; b.vz *= 0.55; b.x = r.x; b.z = r.z;
+    }
+    if (L.stairAt(b.x, b.z)) {          // stair footprints are solid for balls: back to where it was, bounce off the side it hit
+      nx = !!L.stairAt(b.x, oz); nz = !!L.stairAt(ox, b.z);
+      if (nx || !nz) b.vx = -b.vx * 0.55; else b.vx *= 0.55;
+      if (nz || !nx) b.vz = -b.vz * 0.55; else b.vz *= 0.55;
+      b.x = ox; b.z = oz;
     }
     if (b.x < wb.x0 + 1) { b.x = wb.x0 + 1; b.vx = Math.abs(b.vx) * 0.55; } else if (b.x > wb.x1 - 1) { b.x = wb.x1 - 1; b.vx = -Math.abs(b.vx) * 0.55; }
     if (b.z < wb.z0 + 1) { b.z = wb.z0 + 1; b.vz = Math.abs(b.vz) * 0.55; } else if (b.z > wb.z1 - 1) { b.z = wb.z1 - 1; b.vz = -Math.abs(b.vz) * 0.55; }

@@ -6,7 +6,7 @@
   'use strict';
   var S = window.CAMPUS, L = S.layout, THREE = window.THREE;
   var started = false, renderer, scene, camera, sun, hemi, clockFps = 0, fpsAvg = 60, last = 0, info = { calls: 0, triangles: 0 };
-  var marker = null, P, Pl, H, nearNpc = null, orbitT = 0, tmpV = null, touchTalk = null;
+  var marker = null, P, Pl, H, nearNpc = null, orbitT = 0, tmpV = null, touchTalk = null, touchSit = null, sitLabel = 'Sit';
   var SKY = 0xCFE8FA, hudInfo = {};
   var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
 
@@ -192,9 +192,11 @@
     var mute = document.getElementById('btnMute');
     if (mute) mute.addEventListener('click', function (e) { if (S.audio) S.audio.init(); toggleMute(); if (e.detail > 0) mute.blur(); });   // keyboard activation keeps its focus ring
     var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    var help = document.getElementById('btnHelp'); touchTalk = document.getElementById('btnTalk');
-    if (!isTouch || !help || !touchTalk) { touchTalk = null; return; }
-    touchTalk.hidden = false; help.hidden = false;
+    var help = document.getElementById('btnHelp'); touchTalk = document.getElementById('btnTalk'); touchSit = document.getElementById('btnSit');
+    if (!isTouch || !help || !touchTalk || !touchSit) { touchTalk = touchSit = null; return; }
+    Pl.touch = true;          // the player's seat prompts then say "Tap Sit" instead of "Press C"
+    touchTalk.hidden = false; touchSit.hidden = false; help.hidden = false;
+    touchSit.addEventListener('click', function () { if (started && Pl.on.sit) Pl.on.sit(); touchSit.blur(); });
     touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
   }
@@ -271,6 +273,11 @@
     nearNpc = started ? P.nearestTo(Pl.x, Pl.z, 3.2, Pl.level) : null;
     var place = L.placeAt(Pl.x, Pl.z, Pl.level);
     if (touchTalk) touchTalk.disabled = !nearNpc;
+    if (touchSit) {
+      touchSit.disabled = !Pl.seatHint;
+      var sl = Pl.seat ? 'Stand' : 'Sit';
+      if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
+    }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;
     H.update(hudInfo);
     if (S.audio) S.audio.update(dt, Pl, started);

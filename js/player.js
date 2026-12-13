@@ -97,7 +97,7 @@
   // looked for about five times a second (never per frame); C slides the player onto it in
   // SEAT_TIME seconds using the same seated pose the pupils use, C or a walk key slides back.
   var SEAT_R = 1.3, SEAT_TIME = 0.35, TAKEN_R = 0.45, ARRIVE_R = 1.0, EXIT_R = 0.6;
-  var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, takenT = 0, sitE = 0;
+  var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, sitE = 0;
   var from = { x: 0, z: 0, y: 0, h: 0 }, to = { y: 0, dh: 0 }, lastX = 0, lastZ = 0;
   function seatFree(sp) {
     var list = S.people.list, me = S.people.player(), i;
@@ -117,6 +117,11 @@
       var dx = n.x - Pl.x, dz = n.z - Pl.z, d = dx * dx + dz * dz;
       if (d >= bd || !seatFree(n)) continue;
       if (L.rayWall(Pl.x, 0.6, Pl.z, n.x, 0.6, n.z, 0, Pl.level) < 1) continue;
+      if (n.key === 'act:bench' || n.key === 'lunch') {
+        // the side a bench or lunch seat may be used from: the bench is entered from the front, the lunch seat from the aisle behind it
+        var fa = n.key === 'lunch' ? n.h : L.play.benches[n.bench].rot, f = dx * Math.sin(fa) + dz * Math.cos(fa);     // dx, dz point from the player to the seat
+        if (n.key === 'lunch' ? f < 0.2 : f > 0.2) continue;
+      }
       bd = d; best = n;
     }
     return best;
@@ -125,7 +130,7 @@
     from.x = Pl.x; from.z = Pl.z; from.y = Pl.y; from.h = Pl.heading;
     to.y = L.surfaceY(sp.x, sp.z, sp.level) + (sp.y || 0);
     to.dh = sp.h == null ? 0 : Math.atan2(Math.sin(sp.h - Pl.heading), Math.cos(sp.h - Pl.heading));
-    Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; takenT = 0; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = 'Press C to stand up';
+    Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = Pl.touch ? 'Tap Stand to stand up' : 'Press C to stand up';
   }
   function standUp() {
     if (!Pl.seat || !sitGoal) return;
@@ -148,13 +153,12 @@
     var sp = Pl.seat;
     if (sitGoal && (Pl.x - lastX) * (Pl.x - lastX) + (Pl.z - lastZ) * (Pl.z - lastZ) > 0.01) { Pl.seat = null; sitU = 0; return false; }      // moved from outside
     if (sitGoal && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || Math.hypot(joy.x, joy.z) > 0.3)) standUp();
-    if (sitGoal && (takenT -= dt) <= 0) {
-      takenT = 0.25;
-      var list = S.people.list, me = S.people.player();
+    if (sitGoal) {          // checked every frame: in fast mode the owner covers several metres between two 0.25 s checks
+      var list = S.people.list, me = S.people.player(), ar = S.people.clock.fast ? ARRIVE_R * 2.5 : ARRIVE_R;
       for (var i = 0; i < list.length; i++) {
         var o = list[i]; if (o === me || o.hidden || o.level !== sp.level) continue;
         var dx = o.x - sp.x, dz = o.z - sp.z, d2 = dx * dx + dz * dz;
-        if ((o.dest === sp && d2 < ARRIVE_R * ARRIVE_R) || (o.sit > 0.5 && d2 < TAKEN_R * TAKEN_R)) { standUp(); if (S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4); break; }
+        if ((o.dest === sp && d2 < ar * ar) || (o.sit > 0.5 && d2 < TAKEN_R * TAKEN_R)) { standUp(); if (S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4); break; }
       }
     }
     sitU = clamp(sitU + (sitGoal ? dt : -dt) / SEAT_TIME, 0, 1);
@@ -201,7 +205,7 @@
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
-    if ((hintT -= dt) <= 0) { hintT = 0.2; Pl.seatHint = findSeat() ? 'Press C to sit' : ''; }
+    if ((hintT -= dt) <= 0) { hintT = 0.2; Pl.seatHint = findSeat() ? (Pl.touch ? 'Tap Sit to sit' : 'Press C to sit') : ''; }
     S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
 
