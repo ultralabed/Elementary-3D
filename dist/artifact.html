@@ -3943,27 +3943,43 @@ window.CAMPUS.site = {
     }
     pcN = n; return n;
   }
-  function pcDraw() {
+  var pcFr = new THREE.Frustum(), pcPM = new THREE.Matrix4(), pcWr = [], pcStale = true, pcDF = 0, pcDT = 0, pcSp = new THREE.Sphere(new THREE.Vector3(), 4);
+  function pcDraw(cam) {
     var n = pcN, j, i, a, g = pcMesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, bp = pcBase.p, bn = pcBase.n, nv = pcNv, dirty = false;
-    if (!n) { if (pcMesh.visible) pcMesh.visible = false; return; }
+    if (!n) { if (pcMesh.visible) pcMesh.visible = false; pcStale = true; return; }
+    var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, bs = g.boundingSphere, hx, hz;
+    for (j = 0; j < n; j++) { a = pcAct[j]; if (a.x < x0) x0 = a.x; if (a.x > x1) x1 = a.x; if (a.z < z0) z0 = a.z; if (a.z > z1) z1 = a.z; }
+    hx = (x1 - x0) * 0.5; hz = (z1 - z0) * 0.5; bs.center.set((x0 + x1) * 0.5, 1, (z0 + z1) * 0.5); bs.radius = Math.sqrt(hx * hx + hz * hz + 1) + 4;
+    if (cam.projectionMatrix && cam.matrixWorldInverse) { cam.updateMatrixWorld(); pcPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); pcFr.setFromProjectionMatrix(pcPM); if (pcFr.intersectsSphere(bs)) { for (j = 0, i = 0; j < n && !i; j++) { pcSp.center.set(pcAct[j].x, 1, pcAct[j].z); i = pcFr.intersectsSphere(pcSp) ? 1 : 0; } } else i = 0; if (!i) { pcMesh.visible = false; pcStale = true; return; } }
     pcMesh.visible = true;
+    if (pos.updateRange.count === -1) { pcDF = 0; pcDT = 0; }
+    var f0 = 1e9, f1 = -1, pa = pos.array, na = nor.array, c, s, o, k3, o3, cc, cb;
     for (j = 0; j < n; j++) {
       a = pcAct[j];
       if (pcSlotVis[j] !== a.v.id) {
-        var cc = C(CAR_COLS[a.v.col]), cb = col.array, o3 = j * nv * 3;
+        cc = C(CAR_COLS[a.v.col]); cb = col.array; o3 = j * nv * 3;
         cb.set(pcBase.c, o3);
         for (i = 0; i < pcBody.length; i++) { cb[o3 + pcBody[i] * 3] = cc.r; cb[o3 + pcBody[i] * 3 + 1] = cc.g; cb[o3 + pcBody[i] * 3 + 2] = cc.b; }
         pcSlotVis[j] = a.v.id; dirty = true;
       }
-      var c = Math.cos(a.rot), s = Math.sin(a.rot), pa = pos.array, na = nor.array, o = j * nv * 3, k3;
+      if (a.ph === 2 && !pcStale && pcWr[j] === a.v.id) continue;
+      pcWr[j] = a.ph === 2 ? a.v.id : -1;
+      if (j < f0) f0 = j; f1 = j;
+      c = Math.cos(a.rot); s = Math.sin(a.rot); o = j * nv * 3;
       for (i = 0; i < nv; i++) {
         k3 = i * 3;
         pa[o + k3] = a.x + bp[k3] * c + bp[k3 + 2] * s; pa[o + k3 + 1] = bp[k3 + 1]; pa[o + k3 + 2] = a.z - bp[k3] * s + bp[k3 + 2] * c;
         na[o + k3] = bn[k3] * c + bn[k3 + 2] * s; na[o + k3 + 1] = bn[k3 + 1]; na[o + k3 + 2] = -bn[k3] * s + bn[k3 + 2] * c;
       }
     }
-    pos.updateRange.offset = 0; pos.updateRange.count = n * nv * 3; nor.updateRange.offset = 0; nor.updateRange.count = n * nv * 3;
-    pos.needsUpdate = true; nor.needsUpdate = true;
+    pcStale = false;
+    if (f1 >= 0) {
+      f0 *= nv * 3; f1 = (f1 + 1) * nv * 3;
+      if (pcDT > pcDF) { if (pcDF < f0) f0 = pcDF; if (pcDT > f1) f1 = pcDT; }
+      pcDF = f0; pcDT = f1;
+      pos.updateRange.offset = f0; pos.updateRange.count = f1 - f0; nor.updateRange.offset = f0; nor.updateRange.count = f1 - f0;
+      pos.needsUpdate = true; nor.needsUpdate = true;
+    }
     if (dirty) { col.updateRange.offset = 0; col.updateRange.count = n * nv * 3; col.needsUpdate = true; }
     g.setDrawRange(0, n * pcNi);
   }
@@ -4015,7 +4031,7 @@ window.CAMPUS.site = {
     if (S.people && S.people.clock && S.interior && S.interior.updateBoards) S.interior.updateBoards(S.people.clock.t);
     var cdt = dt * (S.people && S.people.clock && S.people.clock.fast ? 5 : 1), tNow = S.people && S.people.clock ? S.people.clock.t : 0, ob, on = 0;
     var tt = tNow + (player ? 0 : cdt * BUS_MIN_PER_SEC), gIn = [false, false], gOut = [false, false], pv;
-    pcCollect(tt); pcDraw();
+    pcCollect(tt); pcDraw(camera);
     for (ob = 0; ob < 2; ob++) if (busAct[ob]) vehPush(busX[ob], busZ[ob], busRot[ob], busSpd[ob], 5.8, 5.2, 1.3, cdt);
     for (ob = 0; ob < pcN; ob++) vehPush(pcAct[ob].x, pcAct[ob].z, pcAct[ob].rot, pcAct[ob].spd, PC.hl, PC.hl, PC.hw, cdt);
     // street cars are held back upstream while a platoon of parents' cars is entering the street (they would end up squeezed between two of them) or leaving it
