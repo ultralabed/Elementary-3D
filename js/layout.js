@@ -388,8 +388,8 @@
   };
   L.placeAt = function (x, z, level) {
     var r = L.roomAt(x, z, level || 0);
-    // only places that exist on two storeys say which floor they are on
-    if (r) return (r.wing || r.id === 'hall' || r.id === 'uphall' || r.level === 2) ? r.name + (level ? ' \u00b7 2nd floor' : ' \u00b7 1st floor') : r.name;
+    // only places that exist on two storeys say which floor they are on (stair towers keep one name for the whole climb)
+    if (r) return (r.wing || r.id === 'hall' || r.id === 'uphall') ? r.name + (level ? ' \u00b7 2nd floor' : ' \u00b7 1st floor') : r.name;
     if (level === 1) return 'Second Floor';
     for (var k in Z) if (inRect0(Z[k], x, z)) return Z[k].name;
     if (pip(L.parkingPoly, x, z)) return 'Parking Lot';

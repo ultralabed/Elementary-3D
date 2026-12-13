@@ -871,7 +871,7 @@
       c.fillStyle = RED; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
       var s = U.fitText(c, 'MAPLE STAR ELEMENTARY', w - 120, 170, '900'); c.fillText('MAPLE STAR ELEMENTARY', w / 2, h / 2 + 6);
     });
-    var m = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 1.7), U.cutPatch(new THREE.MeshBasicMaterial({ map: tex })));
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 1.7), U.roofPatch(new THREE.MeshBasicMaterial({ map: tex })));
     m.position.set(8, 5.5, 40.27); roofGroup.add(m);
   };
 })();

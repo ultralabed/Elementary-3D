@@ -265,7 +265,7 @@
     var cut = S.world.cut;
     cut.uCutCam.value.copy(camera.position); cut.uCutTarget.value.set(Pl.x, Pl.y + 1.3, Pl.z); cut.uCutOn.value = (started && !Pl.fp) ? 1 : 0;
     if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
-    applyVisibility(started);
+    applyVisibility(started, dt);
     P.update(dt, camera, Pl.x, Pl.z, Pl.level);
     S.world.update(dt, camera, { x: Pl.x, z: Pl.z });
     updateSun(started ? Pl.x : 8, started ? Pl.z : 10);
@@ -297,14 +297,16 @@
   //   outside            -> everything, both roofs
   //   inside, level 0    -> second floor (slab, walls, furniture, signs, people) and both roofs hidden
   //   inside, level 1    -> only the upper roof hidden (also on the upper half of a stair flight)
-  // Hidden groups stop casting shadows too.
-  function applyVisibility(playing) {
+  // The low roofs dissolve over 0.4 s instead of popping (world.js fadeRoof).  Hidden groups stop casting shadows too.
+  var roofX = 0, roofZ = 0;
+  function applyVisibility(playing, dt) {
     var W = S.world, inside = playing && Pl.inside, tower = inside && !!L.stairAt(Pl.x, Pl.z), fp = Pl.fp;
     // first person keeps everything (you look up at ceilings); in a stair tower the upper floor
     // stays so nothing pops at mid-flight
     var down = inside && !fp && Pl.level === 0 && !tower;
     W.upperGroup.visible = !down;
-    W.roofGroup.visible = !(inside && !fp && (Pl.level === 0 || tower));
+    var roofJump = Math.abs(Pl.x - roofX) + Math.abs(Pl.z - roofZ) > 2; roofX = Pl.x; roofZ = Pl.z;       // teleports skip the fade
+    W.fadeRoof(!(inside && !fp && (Pl.level === 0 || tower)), dt, !(dt > 0) || roofJump || !playing);
     W.roofUpGroup.visible = !(inside && !fp);
     P.view.hideUpper = down; P.view.thirdPerson = playing && !fp;
     // draw-call savers: room contents nobody can see

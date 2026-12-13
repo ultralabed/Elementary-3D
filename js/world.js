@@ -237,6 +237,31 @@
   function cutKey() { return 'campus-cut'; }
   U.cutPatch = function (m) { m.onBeforeCompile = cutCompile; m.customProgramCacheKey = cutKey; return m; };
   U.cutPatch(matSolid); U.cutPatch(matGlass);
+  // The low roofs dissolve (dithered, same screen-door pattern) when they switch on or off instead of popping.
+  // uRoofFade: 1 = solid .. 0 = gone; only the roof materials below carry it.
+  var roofFade = W.roofFade = { uRoofFade: { value: 1 } };
+  function fadeCompile(shader) {
+    shader.uniforms.uRoofFade = roofFade.uRoofFade;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uRoofFade;')
+      .replace('#include <clipping_planes_fragment>', [
+        '#include <clipping_planes_fragment>',
+        'if ( uRoofFade < 0.999 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uRoofFade ) discard;'].join('\n'));
+  }
+  function roofPatch(m, cutOn) {
+    m.onBeforeCompile = function (shader) { if (cutOn) cutCompile(shader); fadeCompile(shader); };
+    m.customProgramCacheKey = function () { return cutOn ? 'campus-roof-cut' : 'campus-roof'; };
+    return m;
+  }
+  U.roofPatch = function (m) { return roofPatch(m, true); };
+  // twins of matSolid / matPlain for the roof meshes: [near the line of sight, far]
+  var roofMats = [U.roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient })), roofPatch(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }), false)];
+  // shown / hidden target for the low roofs; snap = jump straight there (teleport, first frame)
+  W.fadeRoof = function (shown, dt, snap) {
+    var f = roofFade.uRoofFade.value, t = shown ? 1 : 0, k = dt / 0.4;
+    f = snap ? t : f + Math.max(-k, Math.min(k, t - f));
+    roofFade.uRoofFade.value = f; W.roofGroup.visible = f > 0.001;
+  };
   // The second floor's own floor and low furniture must be cut-able while the player is NOT
   // upstairs (the camera may sit inside an upper room looking down at a player outside), and
   // never cut while the player is upstairs: floors use the patched twin + the uCutMinY guard,
@@ -354,7 +379,7 @@
     // stair flights: always cut-able; the floor guard (uCutMinY) keeps the step under the player's feet
     ctx.stair.build(matPlainCut, true, true, W.groundGroup);
     W.roofGroup = new THREE.Group();          // single-storey roofs (front row, gym, hallway ends)
-    ctx.roof.build(matSolid, true, true, W.roofGroup).forEach(function (m) { cutMeshes.push(m); });
+    ctx.roof.build(roofMats[0], true, true, W.roofGroup).forEach(function (m) { m.userData.mats = roofMats; cutMeshes.push(m); });
     S.interior.finishRoof(ctx, W.roofGroup);
     W.roofUpGroup = new THREE.Group();        // roof of the two-storey block
     ctx.roofUp.build(matSolid, true, true, W.roofUpGroup).forEach(function (m) { cutMeshes.push(m); });
@@ -389,7 +414,7 @@
         var t = _c.dot(_b) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         near = _c.addScaledVector(_b, -t).length() < 3.1 + bs.radius;
       }
-      var want = near ? matSolid : matPlain;
+      var want = m.userData.mats ? m.userData.mats[near ? 0 : 1] : near ? matSolid : matPlain;
       if (m.material !== want) m.material = want;
     }
   };
