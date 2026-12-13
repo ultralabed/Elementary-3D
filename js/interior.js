@@ -19,6 +19,8 @@
   var CREAM = '#F7EDD9', RED = L.schoolColor;
 
   // ------------------------------------------------- instanced desks / chairs
+  // FURN_TINT: false = desks and chairs keep their own colours (white tops, grey legs); true = tinted with the room colour. A decision for the user.
+  var FURN_TINT = false;
   var desks = [[], [], []], chairs = [[], [], []];      // per layer set (ground, upper, under the slab)
   function addDesk(x, z, ry, color, sx, sz) { desks[U.setIdx].push({ y: U.yOff, x: x, z: z, ry: ry || 0, color: color, sx: sx || 1, sz: sz || 1 }); }
   function addChair(x, z, heading, color) { chairs[U.setIdx].push({ y: U.yOff, x: x, z: z, ry: heading || 0, color: color }); }
@@ -28,8 +30,9 @@
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
     list.forEach(function (d, i) {
       e.set(0, d.ry, 0); q.setFromEuler(e); p.set(d.x, d.y || 0, d.z); s.set(d.sx || 1, 1, d.sz || 1);
-      m.compose(p, q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, C(d.color));
+      m.compose(p, q, s); mesh.setMatrixAt(i, m); mesh.setColorAt(i, FURN_TINT ? C(d.color) : C('#FFFFFF'));
     });
+    if (!list.length) mesh.setColorAt(0, C('#FFFFFF'));      // every mesh on these materials carries instance colours, so the look does not depend on draw order
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     return mesh;
