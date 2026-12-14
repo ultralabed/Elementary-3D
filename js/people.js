@@ -905,13 +905,21 @@
     } else if (!last && n.pi > 0 && (WALK_LANE > 0 || CROWD_ARRIVE > 0) && node.qi === undefined && !node.qlane && n.lphase !== 1 && !n.scr) {
       if (WALK_LANE > 0) {                                              // personal lane: a fixed amount to the right of the direction of travel into this node, only where one can stand
         if (n.lnP !== n.path || n.lnI !== n.pi) {
+          var hp = n.lnP === n.path && n.lnI === n.pi - 1, hx = hp ? n.lnX : 0, hz = hp ? n.lnZ : 0;
           n.lnP = n.path; n.lnI = n.pi; n.lnX = 0; n.lnZ = 0;
           var pn = nav.nodes[n.path[n.pi - 1]], wx = node.x - pn.x, wz = node.z - pn.z, wl = Math.hypot(wx, wz);
           if (wl > 0.3) {
-            var am = WALK_LANE * (0.1 + 0.5 * (((n.id * 2654435761) >>> 0) / 4294967296)), q;
+            var am0 = WALK_LANE * (0.1 + LANE_SPAN * (((n.id * 2654435761) >>> 0) / 4294967296)), am = am0, j, jn, nx, k, q, mx, mz, px = pn.x, pz = pn.z, ok;
+            px += hx; pz += hz;
             wx = -wz / wl; wz = (node.x - pn.x) / wl;
-            q = L.resolve(node.x + wx * am, node.z + wz * am, 0.3, true, node.level);
-            if (Math.abs(q.x - node.x - wx * am) + Math.abs(q.z - node.z - wz * am) > 0.03) { am *= 0.5; q = L.resolve(node.x + wx * am, node.z + wz * am, 0.3, true, node.level); if (Math.abs(q.x - node.x - wx * am) + Math.abs(q.z - node.z - wz * am) > 0.03) am = 0; }
+            for (k = 0; k < 4; k++) {                                   // wished offset, then 2/3, 1/3, 0: the end point, the whole way there and the way on to the next node must be left in place
+              am = am0 * (3 - k) / 3; if (k === 3) { am = 0; break; }
+              q = L.resolve(node.x + wx * am, node.z + wz * am, 0.3, true, node.level);
+              ok = Math.abs(q.x - node.x - wx * am) + Math.abs(q.z - node.z - wz * am) <= 0.03;
+              for (j = 1, jn = Math.min(400, Math.ceil(Math.hypot(node.x + wx * am - px, node.z + wz * am - pz) / 0.2)); ok && j < jn; j++) { mx = px + (node.x + wx * am - px) * j / jn; mz = pz + (node.z + wz * am - pz) * j / jn; q = L.resolve(mx, mz, 0.3, true, node.level); ok = Math.abs(q.x - mx) + Math.abs(q.z - mz) <= 0.03; }
+              if (ok && n.pi + 1 < n.path.length) { nx = nav.nodes[n.path[n.pi + 1]]; if (nx.level === node.level) for (j = 1, jn = Math.min(400, Math.ceil(Math.hypot(nx.x - node.x - wx * am, nx.z - node.z - wz * am) / 0.2)); ok && j <= jn; j++) { mx = node.x + wx * am + (nx.x - node.x - wx * am) * j / jn; mz = node.z + wz * am + (nx.z - node.z - wz * am) * j / jn; q = L.resolve(mx, mz, 0.3, true, node.level); ok = Math.abs(q.x - mx) + Math.abs(q.z - mz) <= 0.03; } }
+              if (ok) break;
+            }
             n.lnX = wx * am; n.lnZ = wz * am;
           }
         }
@@ -962,9 +970,9 @@
   // comes toward it or stands in the way; with nobody to the left or right it picks its own right (so two people facing each other pass on opposite sides)
   var SS_LOOK = 1.2, SS_LAT = 0.55, SS_SPD = 0.9;
   var sepStep = 0;
-  // WALK_LANE: scale (0 = off) of the personal lane offset (0.1..0.6 m to the right of the direction of travel) at intermediate route nodes
+  // WALK_LANE: scale (0 = off) of the personal lane offset (0.1..1.2 m to the right of the direction of travel, LANE_SPAN = the hashed part) at intermediate route nodes, cut back until the point and the way to it (and on to the next node) are free
   // CROWD_ARRIVE: radius (m, 0 = off) within which a walker pushed by a neighbour counts an intermediate node as reached; CROWD_LAST (0 = off): the same for the last node of a lunch walk (the serving-line entrance, where they all converge on one point)
-  var WALK_LANE = 1, CROWD_ARRIVE = 0.45, CROWD_LAST = 1;
+  var WALK_LANE = 1, LANE_SPAN = 1.1, CROWD_ARRIVE = 0.45, CROWD_LAST = 1;
   function separate(dt) {
     var k = Math.min(1, dt * 6), i, n = npcs.length; sepStep++;
     if (gNext.length < n) { gNext = new Int32Array(n * 2); hSin = new Float32Array(n * 2); hCos = new Float32Array(n * 2); }
