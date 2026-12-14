@@ -592,6 +592,8 @@
       if (al <= 0.05 || al > gap + 1.5) continue;
       lat = dx * fz - dz * fx; if (lat > 0.55 || lat < -0.55) continue;
       if (Math.sin(m.h) * fx + Math.cos(m.h) * fz < 0.6) continue;               // only people walking the same way
+      var mfx = Math.sin(m.h), mfz = Math.cos(m.h), bal = -(dx * mfx + dz * mfz), blat = -(dx * mfz - dz * mfx);     // side by side, both are 'ahead' of each other: only one waits (the lower id goes on)
+      if (bal > 0.05 && bal <= gap + 1.5 && blat <= 0.55 && blat >= -0.55 && n.id < m.id) continue;
       var l2 = m.curSpd + (al - gap) * 2.2; if (l2 < 0) l2 = 0; if (l2 < lim) lim = l2;
     }
     n.curSpd = lim; n.gated = lim < spd * 0.9; return lim;     // (gated waiting is not 'stuck': see the watchdog in people.js)
