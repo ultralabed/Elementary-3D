@@ -6466,8 +6466,8 @@ window.CAMPUS.site = {
       var da = Math.atan2(dx, dz) - n.h; da = Math.atan2(Math.sin(da), Math.cos(da));
       n.h += da * Math.min(1, dt * 10);
       n.runK += (((n.rushing && n.act === 'recess') || n.peOn ? 1 : 0) - n.runK) * Math.min(1, dt * 8);   // runK: 0 walking arms .. 1 pumping elbows; set by what the child does (recess rush, PE jogging), never by speed
-      // stuck watchdog: no progress for 2.5 s -> jump to the node
-      if (Math.abs(dist - n.lastD) < 0.01 && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
+      // stuck watchdog: no progress (under 0.2 m/s) for 2.5 s -> jump to the node; threshold is per second, independent of the frame rate
+      if (Math.abs(dist - n.lastD) < 0.2 * dt && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
       n.lastD = dist;
     }
     // height: the walking surface (floor or stair flight; switches level on the stairs) plus
