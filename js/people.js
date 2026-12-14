@@ -1009,7 +1009,7 @@
         }
       }
       if (side !== 0) { if (side > 1) side = 1; else if (side < -1) side = -1; side *= SS_SPD * dt; a.x -= acz * side; a.z += asx * side; pushed = true; }
-      if (pushed || ((i + sepStep) % 4 === 0 && !a.scr)) { var r = L.resolve(a.x, a.z, 0.26, true, a.level); a.x = r.x; a.z = r.z; L.surface(a); a.y += a.yo; }       // (everybody gets a wall check every fourth step)   // keep the height right after being pushed (stairs)
+      if (pushed || !a.scr) { var r = L.resolve(a.x, a.z, 0.26, true, a.level); a.x = r.x; a.z = r.z; L.surface(a); a.y += a.yo; }       // every moving walker gets the wall check every step (keeps the height right after a push too: stairs)
     }
   }
 
