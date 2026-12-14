@@ -363,6 +363,14 @@
   F.officeDesks = [{ x: 18.8, z: 30 }, { x: 18.8, z: 37.5 }];
   F.cots = [{ x: 20.4, z: 15, len: 1.9 }, { x: 20.4, z: 19.5, len: 1.9 }];
   F.nurseDesk = { x: 14.2, z: 17.8 };
+  // drinking fountains: wall mounted in the wing halls on the wall between two doorways, two per hall (west wall at z -1, east wall at z -19).
+  // x = the hall-side face of the wall, dir = the way the basin sticks out (+1 east, -1 west); spot = where a child stands (facing the basin)
+  L.fountains = [];
+  WINGS.forEach(function (w) {
+    [{ x: w.hx0 + T / 2, z: -1, dir: 1 }, { x: w.hx1 - T / 2, z: -19, dir: -1 }].forEach(function (f) {
+      L.fountains.push({ wing: w.id, level: w.level, x: f.x, z: f.z, dir: f.dir, spotX: f.x + f.dir * 0.82, h: f.dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
+    });
+  });
 
   // ---------------------------------------------------------------- outdoors
   var Z = L.zones = {

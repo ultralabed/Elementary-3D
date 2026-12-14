@@ -43,6 +43,7 @@
     ['gym-34_16', 'gym-34_24', 'gym-34_32', 'gym-34_38', 'gym-28_38', 'gym-22_38', 'gym-22_32', 'gym-22_24', 'gym-22_16', 'gym-28_16'].forEach(function (nm) {
       var h = nav.hubByName(nm); if (h) peRing.push(h);
     });
+    drinkInit();
     B.reset();
   };
   B.reset = function () {
@@ -55,11 +56,12 @@
     A.bench.forEach(function (s) { s.taken = null; });
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
-      var n = npcs[i]; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
+      var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
       n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
+    drinkReset();
   };
 
   // ============================================================ lunch / serving line
@@ -572,7 +574,7 @@
         }
       }
     }
-    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); armT += dt;
+    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); armT += dt;
   };
   var piT = 0;
   B.beginRender = function (px, pz, pl, camT) { B.px = px; B.pz = pz; B.pl = pl; B.camT = camT; updatePEBalls(); };
@@ -598,6 +600,87 @@
     }
     n.curSpd = lim; n.gated = lim < spd * 0.9; return lim;     // (gated waiting is not 'stuck': see the watchdog in people.js)
   };
+
+  // ============================================================ drinks of water
+  // During a lesson each class now and then sends one child to the drinking fountain in the wing hall (walk, bend over the basin for 3-5 s, walk back, sit down).
+  // Own small random generator per class (an LCG seeded once, never the shared people generator), so nothing else in the day changes.
+  // The trip is only a goTo to the fountain spot and a goTo back to the seat: a change of the block (people.js) simply sends the child on to the next place.
+  var DRINK_MIN = 10, DRINK_SPAN = 15;                 // game minutes between two trips of one class: 10 .. 25
+  var DRINK_SEC = 3, DRINK_SPAN_SEC = 2;               // time at the basin (s): 3 .. 5
+  var DRINK_MARGIN = 3.0, DRINK_SETTLE = 3.0;          // game minutes that must be left before the child would leave for the next block (besides the trip itself); settle time after a block starts
+  var drinkTrips = 0;
+  function dkRnd(cl) { var d = cl.dk; d.s = (Math.imul(d.s, 1664525) + 1013904223) >>> 0; return d.s / 4294967296; }
+  function drinkInit() { L.classes.forEach(function (cl, ci) { cl.dk = { s: (12345 + ci * 7919) >>> 0, at: 0, rearm: true, kid: null, last: null }; }); }
+  function drinkReset() {
+    L.classes.forEach(function (cl) { cl.dk.kid = null; cl.dk.rearm = true; });
+    var l = nav.spots.fountain || []; for (var i = 0; i < l.length; i++) l[i].busy = null;
+  }
+  B.drinkTrips = function () { return drinkTrips; };
+  function drinkEnd(cl, n) {                           // trip over (finished or given up): free the basin
+    var d = n.dr, sp = d && d.sp; if (sp && sp.busy === n) sp.busy = null;
+    n.dr = null; cl.dk.kid = null;
+  }
+  function routeLength(a, b) {
+    var r = nav.route(a, b), len = 0; if (!r) return 0;
+    for (var i = 1; i < r.length; i++) len += Math.hypot(nav.nodes[r[i]].x - nav.nodes[r[i - 1]].x, nav.nodes[r[i]].z - nav.nodes[r[i - 1]].z);
+    return len;
+  }
+  function seatedNow(n, seat) { return !n.hidden && n.act === 'class' && !n.pend && !n.path && !n.scr && n.dest === seat && n.node === seat.i && n.sit > 0.95 && n.talkUntil <= clock.now; }
+  function drinkUpdate(dt) {
+    var list = nav.spots.fountain; if (!list || !list.length) return;
+    for (var ci = 0; ci < L.classes.length; ci++) {
+      var cl = L.classes[ci], dk = cl.dk, st = cl.students, i, n, d;
+      n = dk.kid;
+      if (n) {                                          // a trip is on
+        d = n.dr;
+        if (!d || n.hidden || n.act !== 'class' || n.blk !== d.blk || n.scr) { drinkEnd(cl, n); continue; }       // the block changed (people.js has already sent the child on) or they vanished
+        var el = clock.now - d.t0;
+        if (d.ph === 0) {
+          if (!n.path && n.node === d.sp.i) { d.ph = 1; d.t0 = clock.now; }
+          else if (el > 45) { d.ph = 2; d.t0 = clock.now; core.placeAt(n, d.seat); }       // (never stuck: after 45 s the child is simply back at their seat)
+        } else if (d.ph === 1) {
+          if (n.talkUntil > clock.now) d.t0 += dt;     // being talked to: the drink waits
+          else if (el >= d.dur) { d.ph = 2; d.t0 = clock.now; if (d.sp.busy === n) d.sp.busy = null; core.goTo(n, d.seat, 0, true); }
+        } else {
+          if (!n.path && n.node === d.seat.i) { n.lineUp = true; drinkEnd(cl, n); }
+          else if (el > 45) { core.placeAt(n, d.seat); n.lineUp = true; drinkEnd(cl, n); }
+        }
+        continue;
+      }
+      // no trip: is it time, and is the class settled in its own room?
+      if (st[0].act !== 'class') { dk.rearm = true; continue; }
+      if (dk.rearm) { dk.rearm = false; dk.at = clock.t + DRINK_MIN + DRINK_SPAN * dkRnd(cl); }
+      if (clock.t < dk.at) continue;
+      dk.at = clock.t + 0.5;                            // (try again soon unless a trip starts)
+      var t0 = P.blocks[cl.group][st[0].blk]; if (!t0 || clock.t < t0[0] + DRINK_SETTLE) continue;
+      var tc = cl.teacher; if (tc.hidden || tc.ctx !== 'home' || !inOwnRoom(tc)) continue;
+      var ok = true;
+      for (i = 0; i < st.length && ok; i++) ok = seatedNow(st[i], nav.spots['seat:' + cl.id][st[i].seatIdx]) && inOwnRoom(st[i]);
+      if (!ok) continue;
+      var sp = null, bd = 1e9;                          // the nearest free fountain of this wing / floor
+      for (i = 0; i < list.length; i++) {
+        var f = list[i]; if (f.busy || f.wing !== cl.room.wing || f.level !== cl.room.level) continue;
+        var dd = Math.hypot(f.x - cl.room.cx, f.z - cl.room.cz); if (dd < bd) { bd = dd; sp = f; }
+      }
+      if (!sp) continue;
+      var k = Math.floor(dkRnd(cl) * st.length); if (st[k] === dk.last) k = (k + 1) % st.length;
+      n = st[k]; var seat = nav.spots['seat:' + cl.id][n.seatIdx];
+      var len = routeLength(seat.i, sp.i), spd = core.STUDENT_SPD * n.speedMul;
+      var need = ((2 * len / spd) * 1.4 + 2 * 1.0 + DRINK_SEC + DRINK_SPAN_SEC) * clock.minPerSec + DRINK_MARGIN;
+      if (P.leaveAt(n) - clock.t < need) continue;      // not enough time before the next block
+      var dur = DRINK_SEC + DRINK_SPAN_SEC * dkRnd(cl);
+      n.dr = { ph: 0, blk: n.blk, sp: sp, seat: seat, t0: clock.now, dur: dur };
+      sp.busy = n; dk.kid = n; dk.last = n; n.lineUp = false; drinkTrips++;
+      dk.at = clock.t + DRINK_MIN + DRINK_SPAN * dkRnd(cl);
+      core.goTo(n, sp, 0.4, true);
+    }
+  }
+  // bent over the basin: the body tips forward from the hips, head down towards the spout, both hands on the rim
+  function drinkPose(n, t) {
+    var u = clock.now - n.dr.t0, ramp = clamp(u / 0.6, 0, 1) * clamp((n.dr.dur - u) / 0.5, 0, 1);
+    T.ln = 0.8 * ramp; T.hp = 0.3 * ramp + 0.03 * Math.sin(t * 5 + n.id) * ramp;
+    T.aL = T.aR = -0.55 * ramp; T.wL = T.wR = ramp; T.zL = 0.12 * ramp; T.zR = -0.12 * ramp; T.lL = T.lR = 0.0;
+  }
 
   // ====================================================================== pose
   // Targets for the current character; the helpers below fill them in and B.pose eases the character towards them.
@@ -651,7 +734,8 @@
     } else if (scr && scr.type === 'tag') {
       T.ln = 0.2; T.hp = -0.05;
       if (st && n.stO.it === n && moving) armsOut(-1.6 + Math.sin(t * 9) * 0.3, -1.6 - Math.sin(t * 9) * 0.3);
-    } else if (act === 'class' && sit && !moving) classPose(n, t);
+    } else if (n.dr && n.dr.ph === 1 && !moving && n.talkUntil <= t) drinkPose(n, t);
+    else if (act === 'class' && sit && !moving) classPose(n, t);
     else if (act === 'lunch' && sit && n.prop !== 1) {              // waiting for a place in the line: just chatting, no tray, no eating
       T.hy = 0.7 * Math.sin(t * 0.4 + id * 2.1) * Math.sin(t * 0.17 + id); T.hp = 0.04; T.sx = 0.015 * Math.sin(t * 0.6 + id);
     } else if (act === 'lunch' && sit) {

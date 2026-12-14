@@ -87,6 +87,13 @@
       L.bands.forEach(function (b, bi) { hub(wg.id + 'b' + bi, wg.cx, (b[0] + b[1]) / 2); });
       if (!wg.level) { hub(wg.id + 'bk', wg.cx, -26.4); hub(wg.id + 'out', wg.cx, -30.6); }
     });
+    // drinking fountains (layout.js L.fountains): one standing spot in front of each, facing it, linked to the two wing hall hubs beside it
+    L.fountains.forEach(function (f) {
+      LV = f.level;
+      var bi = f.z > -10 ? 0 : 2, sp;
+      sp = spot('fountain', f.spotX, f.z, { h: f.h, hubs: [f.wing + 'b' + bi, f.wing + 'b' + (bi + 1)] });
+      sp.fountain = f; sp.wing = f.wing; f.node = sp;
+    });
     LV = 0;
 
     // ------------------------------------------------- band rooms (desks)

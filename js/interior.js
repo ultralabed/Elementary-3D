@@ -300,6 +300,7 @@
     windows(ctx);
     signs(ctx);
     hallways(ctx, rng);
+    fountains(ctx);
     stairs(ctx);
     U.lowSplit = true;      // furniture pieces whose top is below 0.95 m are never cut away by the camera cutaway
     classrooms(ctx, rng);
@@ -533,6 +534,26 @@
     [[-50.6, 10], [54.6, 10]].forEach(function (p) { flat(ctx.ground, p[0] - 0.8, p[1] - 1.2, p[0] + 0.8, p[1] + 1.2, 0.09, '#8C3A3A'); });
     L.wings.forEach(function (wg) { if (!wg.level) flat(ctx.ground, wg.cx - 1, -27.4, wg.cx + 1, -25.4, 0.09, '#8C3A3A'); });
     flat(ctx.ground, 37, 8.4, 39, 9.4, 0.09, '#8C3A3A');
+  }
+  // ---------------------------------------------- drinking fountains
+  // A small wall-mounted steel basin on a short pedestal, flush against the wing hall wall (solid for the player and for walkers; layout.js L.fountains).
+  function fountains(ctx) {
+    L.fountains.forEach(function (f) {
+      U.setFloor(f.level);
+      var ly = ctx.solid, d = f.dir, x0 = f.x, z = f.z;
+      function bx(off, y, w, h, dp, col) { box(ly, x0 + d * off, y, z, dp, h, w, col); }    // box centred `off` out from the wall: width along the wall, height, depth
+      U.piece('solid', function () {
+        bx(0.03, 0.8, 0.5, 0.42, 0.06, '#8E9AA8');            // back plate on the wall
+        bx(0.12, 0.34, 0.2, 0.68, 0.2, '#B7C0CB');            // pedestal
+        bx(0.2, 0.7, 0.5, 0.1, 0.4, '#D5DBE3');               // basin body
+        bx(0.2, 0.755, 0.42, 0.02, 0.32, '#7F8D9E');          // dark water bowl
+        bx(0.1, 0.8, 0.06, 0.08, 0.06, '#C2CAD4');            // spout stem
+        bx(0.17, 0.835, 0.04, 0.03, 0.14, '#C2CAD4');         // spout
+        bx(0.1, 0.9, 0.1, 0.05, 0.05, '#3E8EDE');             // push button
+      });
+      L.addBox(Math.min(x0, x0 + d * 0.4), z - 0.25, Math.max(x0, x0 + d * 0.4), z + 0.25, true, { navBlock: true });
+    });
+    U.setFloor(0);
   }
   function boardRow(ctx, rng, s, e, c, dir, axis) { // cork bulletin board with pinned papers
     var ly = ctx.solid, papers = ['#FFD23F', '#FF6B6B', '#4FB0F0', '#7BD88F', '#FFFFFF', '#FF9FD2'];
