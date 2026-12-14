@@ -784,7 +784,8 @@
         if (n.nextDest && b[nb][1] === 'recess') { occ[n.nextDest.i] = (occ[n.nextDest.i] || 0) + 1; n.resv = n.nextDest; }
       }
       // re-estimated every step: a student who wandered far away at recess must leave earlier
-      if (n.blk === nb || t >= b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1])) ti = nb;      // once left, stay committed
+      if (n.blk !== nb) { n.lvT = b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1]); n.lvB = nb; }       // when this child will set off (the escorting teacher goes first)
+      if (n.blk === nb || t >= n.lvT) ti = nb;      // once left, stay committed
     }
     if (ti === n.blk) return;
     if (routeBudget <= 0) return;                          // try again next step
@@ -811,7 +812,7 @@
   function computeTick() { busTick(); var t = clock.t; tickRecess = false; for (var g = 0; g < SCHED.length && !tickRecess; g++) tickRecess = staffAct(g, t) === 'recess'; }
 
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
-  var ESCORT_SPD = 1.3, LINE_SPD = 0.8;
+  var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.6;      // the teacher sets off this many game minutes before the first child
   function escortSpot(n, act) { var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
@@ -821,7 +822,9 @@
     if (nb < b.length && (b[nb][1] === 'lunch' || b[nb][1] === 'specials') && n.dest) {
       var d = escortSpot(n, b[nb][1]);
       var lead = routeLen(n.dest.i, d.i) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4 + 2.0;
-      if (t >= b[nb][0] - lead) return 'escort:' + b[nb][1];
+      var go = b[nb][0] - lead, st = n.cls.students, i, s;
+      for (i = 0; i < st.length; i++) { s = st[i]; if (s.lvB === nb && s.lvT - ESCORT_HEAD < go) go = s.lvT - ESCORT_HEAD; }       // never later than the first child of the class
+      if (t >= go) return 'escort:' + b[nb][1];
     }
     return null;
   }
