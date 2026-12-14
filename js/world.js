@@ -28,7 +28,8 @@
   U.C = C;
 
   // ------------------------------------------------------------------- batch
-  function Batch() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; }
+  function Batch() { this.p = []; this.n = []; this.c = []; this.i = []; this.w = []; this.hasW = false; this.v = 0; }
+  U.sway = 0;   // wind-sway weight stored per vertex by Batch.geo / Batch.tri (0 = rigid, 1 = canopy)
   var _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
   // add an indexed geometry transformed by matrix m, one flat colour
   Batch.prototype.geo = function (g, m, col) {
@@ -37,8 +38,9 @@
     for (i = 0; i < pos.count; i++) {
       _v.fromBufferAttribute(pos, i).applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z);
       _n.fromBufferAttribute(nor, i).applyMatrix3(_nm).normalize(); this.n.push(_n.x, _n.y, _n.z);
-      this.c.push(col.r, col.g, col.b);
+      this.c.push(col.r, col.g, col.b); this.w.push(U.sway);
     }
+    if (U.sway) this.hasW = true;
     for (i = 0; i < idx.count; i++) this.i.push(base + idx.getX(i));
     this.v += pos.count;
   };
@@ -50,7 +52,8 @@
     if (hint && nx * hint[0] + ny * hint[1] + nz * hint[2] < 0) { var t = b; b = c; c = t; nx = -nx; ny = -ny; nz = -nz; }
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    for (var k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b);
+    for (var k = 0; k < 3; k++) { this.c.push(col.r, col.g, col.b); this.w.push(U.sway); }
+    if (U.sway) this.hasW = true;
     this.i.push(this.v, this.v + 1, this.v + 2); this.v += 3;
   };
 
@@ -68,6 +71,7 @@
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.p), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.n), 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.c), 3));
+      if (b.hasW) g.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(b.w), 1));   // only chunks that hold swaying canopy
       g.setIndex(new THREE.BufferAttribute(b.v > 65000 ? new Uint32Array(b.i) : new Uint16Array(b.i), 1));
       g.computeBoundingSphere();
       var m = new THREE.Mesh(g, material);
@@ -205,12 +209,23 @@
   // shared patch + shared uniforms; main.js updates the uniforms every frame.
   // Not applied to ground / floors / low furniture / sky / characters, and depth
   // (shadow) materials are untouched so cut walls still cast shadows.
-  var cut = W.cut = { uCutCam: { value: new THREE.Vector3() }, uCutTarget: { value: new THREE.Vector3(0, 1.3, 0) }, uCutOn: { value: 0 }, uCutMinY: { value: 0.12 } };
+  var cut = W.cut = { uCutCam: { value: new THREE.Vector3() }, uCutTarget: { value: new THREE.Vector3(0, 1.3, 0) }, uCutOn: { value: 0 }, uCutMinY: { value: 0.12 }, uWind: { value: 0 } };
+  // tree-canopy sway (vertex part), shared by the cut patch and the far-away twin below; `transformed` is already in world space for merged chunks
+  var swayDecl = '\nattribute float sway;\nuniform float uWind;';
+  var swayCode = [
+    'if ( sway > 0.0 ) {',     // slow sideways sway, more at the top, phase from world x/z so trees are out of step
+    '  float swH = clamp( ( transformed.y - 2.2 ) / 2.8, 0.0, 1.0 );',
+    '  float swA = sway * ( 0.05 + 0.10 * swH );',
+    '  float swP = transformed.x * 0.071 + transformed.z * 0.093;',
+    '  transformed.x += swA * sin( uWind * 1.3 + swP );',
+    '  transformed.z += swA * sin( uWind * 1.1 + swP * 1.3 + 1.7 );',
+    '}'].join('\n');
   function cutCompile(shader) {
-    shader.uniforms.uCutCam = cut.uCutCam; shader.uniforms.uCutTarget = cut.uCutTarget; shader.uniforms.uCutOn = cut.uCutOn; shader.uniforms.uCutMinY = cut.uCutMinY;
+    shader.uniforms.uCutCam = cut.uCutCam; shader.uniforms.uCutTarget = cut.uCutTarget; shader.uniforms.uCutOn = cut.uCutOn; shader.uniforms.uCutMinY = cut.uCutMinY; shader.uniforms.uWind = cut.uWind;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCutWorld;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCutWorld;' + swayDecl)
       .replace('#include <project_vertex>', [
+        swayCode,
         '#include <project_vertex>',
         'vec4 cutW = vec4( transformed, 1.0 );',
         '#ifdef USE_INSTANCING',
@@ -235,6 +250,13 @@
         '}'].join('\n'));
   }
   function cutKey() { return 'campus-cut'; }
+  // far-away twin of matSolid for tree chunks (the cut patch is only on while a chunk is near the line of sight): sway only, no cutaway
+  var matSway = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient });
+  matSway.onBeforeCompile = function (shader) {
+    shader.uniforms.uWind = cut.uWind;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>' + swayDecl).replace('#include <project_vertex>', swayCode + '\n#include <project_vertex>');
+  };
+  matSway.customProgramCacheKey = function () { return 'campus-sway'; };
   U.cutPatch = function (m) { m.onBeforeCompile = cutCompile; m.customProgramCacheKey = cutKey; return m; };
   U.cutPatch(matSolid); U.cutPatch(matGlass);
   // The low roofs dissolve (dithered, same screen-door pattern) when they switch on or off instead of popping.
@@ -387,7 +409,7 @@
       q.ground.build(upper ? upMats[0] : matPlain, false, true, g);
       q.low.build(upper ? upMats[0] : matPlain, true, true, inner).forEach(function (m) { if (upper) upSwap.push(m); });
       if (upper) extra.forEach(function (m) { if (m.isInstancedMesh && !m.userData.keepMat) { m.material = upInstCut; upSwap.push(m); } else upHard.push(m); });
-      q.solid.build(upper ? upMats[0] : matSolid, true, true, g).forEach(function (m) { if (upper) m.userData.mats = upMats; cutMeshes.push(m); });
+      q.solid.build(upper ? upMats[0] : matSolid, true, true, g).forEach(function (m) { if (upper) m.userData.mats = upMats; else if (m.geometry.attributes.sway) m.userData.mats = [matSolid, matSway]; cutMeshes.push(m); });
       q.glass.build(upper ? upGlass : matGlass, false, false, g).forEach(function (m) { m.renderOrder = 5; });
       extra.forEach(function (m) { inner.add(m); });
       scene.add(g); return g;
@@ -406,6 +428,7 @@
 
     buildFlag(scene);
     buildSky(scene);
+    buildBirds(scene);
     buildMovingCars(scene);
     buildBuses(scene);
     buildParentCars(scene);
@@ -739,7 +762,8 @@
     var greens = ['#5DBB4A', '#4FAE49', '#6CC95A', '#47A857'], pines = ['#2F8F5B', '#37A06A'];
     L.trees.forEach(function (t) {
       var s = t.s;
-      cyl(ly, t.x, 1.1 * s, t.z, 0.22 * s, 0.34 * s, 2.2 * s, '#8A5A3B', 7);
+      U.sway = 0; cyl(ly, t.x, 1.1 * s, t.z, 0.22 * s, 0.34 * s, 2.2 * s, '#8A5A3B', 7);
+      U.sway = 1;   // canopy sways
       if (t.kind === 0) {
         var c = greens[Math.floor(t.hue * 4)];
         sph(ly, t.x, 3.4 * s, t.z, 1.9 * s, 1.6 * s, 1.9 * s, c, null, 8);
@@ -750,6 +774,7 @@
           t.x, (2.6 + i * 1.3) * s, t.z, (2.0 - i * 0.55) * s, 1.9 * s, (2.0 - i * 0.55) * s, pines[i % 2]);
       }
     });
+    U.sway = 0;
   }
 
   // -------------------------------------------------------------------- fence
@@ -793,6 +818,53 @@
       box(ly, mx, 1.0, mz, 0.1, 2.0, 1.0, '#8A5A3B', Math.atan2(e1[0] - e0[0], e1[1] - e0[1]));
     });
   }
+
+
+  // ------------------------------------------------------------------- birds
+  // One small InstancedMesh (one draw call, only while a flock is in the sky). Own LCG so the people simulation's random sequence is never touched.
+  var birdMesh = null, birdN = 7, birdRng = 20240611, birdT = 0, birdWait = 30, birdDur = 30, birdH = 0, birdCx = 0, birdCz = 0, birdSp = 10, birdY = 45, birdOff = [];
+  var _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion(), _bp = new THREE.Vector3(), _bs = new THREE.Vector3(), _bu = new THREE.Vector3(0, 1, 0);
+  function birdRand() { birdRng = (Math.imul(birdRng, 1664525) + 1013904223) >>> 0; return birdRng / 4294967296; }
+  function buildBirds(scene) {
+    var g = new THREE.BufferGeometry();
+    // two thin swept wing triangles; the tips are raised so that scaling y flaps the V (negative = wings down)
+    var v = new Float32Array([0, 0, 0.45, 0, 0, -0.25, -1.4, 0.55, -0.6,   0, 0, 0.45, 1.4, 0.55, -0.6, 0, 0, -0.25]);
+    g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+    var m = new THREE.MeshBasicMaterial({ color: 0x23232d, fog: false, side: THREE.DoubleSide });
+    birdMesh = new THREE.InstancedMesh(g, m, 9);   // room for the largest flock
+    birdMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    birdMesh.frustumCulled = false; birdMesh.visible = false; birdMesh.castShadow = false; birdMesh.receiveShadow = false;
+    scene.add(birdMesh); W.birds = birdMesh;
+    birdWait = 30 + birdRand() * 30;
+  }
+  function birdStart(h) {
+    birdN = 5 + Math.floor(birdRand() * 5);   // 5..9
+    birdH = h !== undefined ? h : birdRand() * Math.PI * 2;
+    birdSp = 8 + birdRand() * 4; birdDur = 20 + birdRand() * 20; birdY = 30 + birdRand() * 30;
+    var side = (birdRand() - 0.5) * 120, fx = Math.sin(birdH), fz = Math.cos(birdH), half = birdSp * birdDur / 2;
+    birdCx = -fx * half + fz * side; birdCz = -fz * half - fx * side;   // start half a crossing upwind of the campus, offset sideways
+    birdOff = [];
+    for (var i = 0; i < 9; i++) { var r = Math.ceil(i / 2), sd = i % 2 ? 1 : -1; birdOff.push([sd * r * 3.2 + (birdRand() - 0.5) * 2, (birdRand() - 0.5) * 2.5, -r * 3.0 + (birdRand() - 0.5) * 2, birdRand() * 6.28, birdRand() * 6.28]); }
+    birdMesh.count = birdN; birdT = 0; birdMesh.visible = true;
+  }
+  function birdUpdate(dt) {
+    if (!birdMesh) return;
+    if (!birdMesh.visible) { birdWait -= dt; if (birdWait <= 0) birdStart(); else return; }
+    birdT += dt;
+    if (birdT >= birdDur) { birdMesh.visible = false; birdWait = 60 + birdRand() * 60; return; }
+    var fx = Math.sin(birdH), fz = Math.cos(birdH), d = birdSp * birdT, c = Math.cos(birdH), s = Math.sin(birdH);
+    _bq.setFromAxisAngle(_bu, birdH);
+    for (var i = 0; i < birdN; i++) {
+      var o = birdOff[i], gl = Math.sin(birdT * 0.35 + o[4]), a = Math.min(1, Math.max(0, (0.45 - gl) * 3));   // a = 1 flapping, 0 gliding
+      var fy = 0.2 + a * 0.8 * Math.sin(birdT * 7 + o[3]);
+      _bp.set(birdCx + fx * d + o[0] * c + o[2] * s, birdY + o[1] + Math.sin(birdT * 0.8 + o[3]) * 0.6, birdCz + fz * d - o[0] * s + o[2] * c);
+      _bs.set(1.4, fy * 1.4, 1.4);   // about 4 m wing span
+      _bm.compose(_bp, _bq, _bs);
+      birdMesh.setMatrixAt(i, _bm);
+    }
+    birdMesh.instanceMatrix.needsUpdate = true;
+  }
+  W.birdsStart = function (h) { if (birdMesh) birdStart(h); };   // test hook: send a flock now
 
   // --------------------------------------------------------------------- sky
   function buildSky(scene) {
@@ -1213,6 +1285,7 @@
   var swingT = 0, oX = [], oZ = [], oRot = [], oSpd = [], oHL = [], oHW = [], oJ = [];
   W.update = function (dt, camera, player) {
     swingT += dt;
+    cut.uWind.value = swingT; birdUpdate(dt);
     var ctx = W.ctx;
     ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swingT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
     if (ctx_clouds) ctx_clouds.position.x = (swingT * 1.5) % 400;
