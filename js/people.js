@@ -895,7 +895,7 @@
     }
     if (n.wait > 0) { n.wait -= dt; n.moving = false; return; }
     n.sitTarget = false; n.sit = Math.max(0, n.sit - dt * 6);
-    var node = nav.nodes[n.path[n.pi]], last = n.pi === n.path.length - 1;
+    var node = nav.nodes[n.path[n.pi]], last = n.pi === n.path.length - 1, sw = false;
     var tx = last ? node.x + n.jx : node.x, tz = last ? node.z + n.jz : node.z;
     if (node.lane) {                                                    // two lanes on the stair flights: keep to the right of the direction of travel
       var ldx = 0, ldz = 0;                                              // direction of travel along this stretch (stable: from node to node)
@@ -923,10 +923,22 @@
             n.lnX = wx * am; n.lnZ = wz * am;
           }
         }
-        tx += n.lnX; tz += n.lnZ;
+        var rj = n.rjP === n.path && n.rjI === n.pi, rpn = nav.nodes[n.path[n.pi - 1]], rwx, rwz, rwl, rt, rcx, rcz;
+        if (!rj && n.stuck > 0.3 && rpn.level === node.level) { n.rjP = n.path; n.rjI = n.pi; n.rjA = true; rj = true; sw = true; }   // pushed off the line and wedged: rejoin the segment once per leg
+        if (rj && n.rjA) {
+          rwx = node.x - rpn.x; rwz = node.z - rpn.z; rwl = Math.hypot(rwx, rwz);
+          if (rwl > 0.3) {
+            rt = Math.max(0, Math.min(1, ((n.x - rpn.x) * rwx + (n.z - rpn.z) * rwz) / (rwl * rwl)));
+            rcx = rpn.x + rwx * rt; rcz = rpn.z + rwz * rt;
+            if (Math.hypot(n.x - rcx, n.z - rcz) < 0.15) { n.rjA = false; n.lnX = 0; n.lnZ = 0; sw = true; }
+            else { rt = Math.min(1, rt + 0.5 / rwl); tx = rpn.x + rwx * rt; tz = rpn.z + rwz * rt; }
+          } else n.rjA = false;
+        }
+        if (!(rj && n.rjA)) { tx += n.lnX; tz += n.lnZ; }
       }
     }
     var dx = tx - n.x, dz = tz - n.z, dist = Math.hypot(dx, dz);
+    if (sw) n.lastD = dist;                                              // target switch (rejoin on/off) is not progress: keep the stuck time
     var spd = (n.kind === 'student' ? STUDENT_SPD : STAFF_SPD) * n.speedMul * (n.rushing && n.act === 'recess' ? RECESS_RUSH : 1) * n.spdF;
     if (B) spd = B.gate(n, spd);
     var step = spd * dt;
