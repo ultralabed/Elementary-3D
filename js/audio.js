@@ -185,9 +185,9 @@
       if (!ss || typeof window.SpeechSynthesisUtterance === 'undefined' || !text) return false;
       if (A.muted) return true;                       // muted: nothing to hear and no blip either
       ss.cancel();                                    // a new talk replaces the previous utterance
-      var u = new window.SpeechSynthesisUtterance(text), id = npc ? npc.id : 0, staff = npc && npc.kind === 'staff', v = englishVoice();
+      var u = new window.SpeechSynthesisUtterance(text), id = npc ? npc.id : 0, staff = npc && npc.kind !== 'student', v = englishVoice();
       u.lang = 'en-US'; if (v) u.voice = v;
-      u.pitch = staff ? 0.9 + (id * 37 % 21) / 100 : 1.5 + ((id * 53 % 11) - 5) / 50;   // staff 0.9-1.1, kids about 1.4-1.6
+      u.pitch = staff ? 0.9 + (id * 37 % 21) / 100 : 1.5 + ((id * 53 % 11) - 5) / 50;   // adults (staff, parents) 0.9-1.1, kids about 1.4-1.6
       u.rate = staff ? 0.95 + (id * 29 % 11) / 100 : 1.05; u.volume = 0.9;
       u.onerror = function () { /* ignore */ };
       ss.speak(u); A.spoken++;
@@ -199,7 +199,7 @@
     if (!A.ok) return;
     if (speak(text, npc)) return;
     if (ctx.state !== 'running' || A.muted) return;
-    var t = ctx.currentTime + 0.02, n = 2 + ((Math.random() * 2) | 0), staff = npc && npc.kind === 'staff', f = staff ? rnd(190, 230) : rnd(330, 420);
+    var t = ctx.currentTime + 0.02, n = 2 + ((Math.random() * 2) | 0), staff = npc && npc.kind !== 'student', f = staff ? rnd(190, 230) : rnd(330, 420);
     for (var i = 0; i < n; i++) { ping(f * rnd(0.92, 1.1), f * rnd(0.85, 1.05), t, 0.14, 0.12, 'triangle'); t += 0.17; }
   };
 

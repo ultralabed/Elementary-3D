@@ -1286,11 +1286,16 @@
 
   // ------------------------------------------------------------------ per-frame
   var swingT = 0, oX = [], oZ = [], oRot = [], oSpd = [], oHL = [], oHW = [], oJ = [];
+  // the swings belong to the simulation (the children on them sit where the seat is): advanced once per simulation step by people.js (P.stepHook), never once per drawn frame
+  var swT = 0;
+  W.swingStep = function (dt) {
+    swT += dt;
+    W.ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
+  };
   W.update = function (dt, camera, player) {
     swingT += dt;
     cut.uWind.value = swingT; birdUpdate(dt);
     var ctx = W.ctx;
-    ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swingT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
     if (ctx_clouds) ctx_clouds.position.x = (swingT * 1.5) % 400;
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     updateBuses(player);

@@ -161,7 +161,7 @@
     setTimeout(function () {
       S.world.build(scene);
       S.nav.build();
-      P = S.people; Pl = S.player; H = S.hud;
+      P = S.people; Pl = S.player; H = S.hud; P.stepHook = function (d) { S.world.swingStep(d); };
       P.init(scene);
       Pl.init(renderer.domElement);
       H.init();

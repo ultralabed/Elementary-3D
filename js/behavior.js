@@ -438,6 +438,25 @@
     }
   }
 
+  // who faces what in the ball games.  This is simulation (the ball is placed relative to the holder's heading), so it is decided here and never while drawing:
+  // the holder looks at the rim while dribbling (the shot turns him in updateHoops), everybody else watches the ball
+  function faceBalls() {
+    var gi, i, g, b, m, h;
+    for (gi = 0; gi < A.hoops.length; gi++) {
+      g = A.hoops[gi]; b = g.ball; h = b.holder; if (!h) continue;
+      for (i = 0; i < 4; i++) {
+        m = g.m[i]; if (!m || m.stO !== g || !m.arrived || m.path) continue;
+        if (m !== h) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
+        else if (b.st === 'hold') m.faceTo = Math.atan2(g.rim.x - m.x, g.rim.z - m.z);
+        else if (b.st !== 'shot') m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
+      }
+    }
+    for (gi = 0; gi < A.kicks.length; gi++) {
+      g = A.kicks[gi]; b = g.ball; h = b.holder; if (!h) continue;
+      for (i = 0; i < 5; i++) { m = g.m[i]; if (m && m !== h && m.stO === g && m.arrived && !m.path) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z); }
+    }
+  }
+
   // ----- PE in the gym: 40 s of laps, 40 s of jumping jacks, 40 s of ball passing, repeated
   var pePhase = -1, peBalls = [];
   function updatePE(dt) {
@@ -576,7 +595,7 @@
         }
       }
     }
-    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
+    updateArenas(dt); updateHoops(dt); updateKicks(dt); faceBalls(); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
   };
 
   // ================================================================ lining up at the classroom door after recess
@@ -745,10 +764,11 @@
     return best;
   }
   function yap(t, id) { var a = Math.sin(t * 13 + id * 2.1) * Math.sin(t * 3.1 + id); return a > 0 ? Math.min(1, a * 1.6) : 0; }     // mouth flaps with little pauses, different per character
-  function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - n.h); }
+  function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - (n.rhOn ? n.rh : n.h)); }      // (relative to the heading as drawn)
 
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
+      n.rhOn = false;
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
         n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
@@ -758,8 +778,11 @@
     }
     n.posed = true;
     var t = clock.now, id = n.id, sit = n.sit > 0.5;
-    clearT();
+    clearT(); n.rfT = null;
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
+    // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
+    if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } n.rh += wrap(n.rfT - n.rh) * Math.min(1, dt * 8); }
+    else if (n.rhOn) { n.rh += wrap(n.h - n.rh) * Math.min(1, dt * 8); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
     if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
@@ -798,7 +821,7 @@
     } else if (st === 'hop' && n.arrived && !n.path) {
       g = n.stO;
       if (n.stI === 0) { var hp1 = (t * 1.5 + id * 0.2) % 1, hop = Math.abs(Math.sin(hp1 * PI)); T.jy = 0.2 * hop; armsOut(0, 0); T.zL = 0.5; T.zR = -0.5; T.lL = T.lR = hop * 0.3; T.hp = 0.15; }
-      else { cc = t * 6.0 + (n.stI === 1 ? 0 : PI); var sw = -0.5 + Math.sin(cc) * 0.9; armsOut(sw, sw); T.zL = 0.15; T.zR = -0.15; T.hp = 0.1; n.faceTo = Math.atan2(g.x - n.x, g.z - n.z); }
+      else { cc = t * 6.0 + (n.stI === 1 ? 0 : PI); var sw = -0.5 + Math.sin(cc) * 0.9; armsOut(sw, sw); T.zL = 0.15; T.zR = -0.15; T.hp = 0.1; n.rfT = Math.atan2(g.x - n.x, g.z - n.z); }
     } else if (st === 'hoop' && n.arrived && !n.path) hoopPose(n, t);
     else if (st === 'kick' && n.arrived && !n.path) kickPose(n, t);
     else if (!moving && !scr) idlePose(n, t, dt);
@@ -842,7 +865,7 @@
         cc = (t * 2.2 + (id % 3) * 0.02) % 1; var up = 0.5 - 0.5 * Math.cos(cc * 2 * PI);
         T.zL = 0.2 + 2.55 * up; T.zR = -T.zL; T.wL = T.wR = 1; T.aL = T.aR = 0; T.jy = 0.18 * Math.sin(cc * PI * 2 > 0 ? Math.abs(Math.sin(cc * PI)) : 0); T.lL = T.lR = up * 0.15;
       } else if (ph === 2 && n.ballMate) {                           // pass the ball to the partner
-        T.hy = toward(n, n.ballMate.x, n.ballMate.z) * 0.9; n.faceTo = Math.atan2(n.ballMate.x - n.x, n.ballMate.z - n.z);
+        T.hy = toward(n, n.ballMate.x, n.ballMate.z) * 0.9; n.rfT = Math.atan2(n.ballMate.x - n.x, n.ballMate.z - n.z);
         var u = n.ballU || 0, catching = n.ballTo ? u : 1 - u, throwing = n.ballTo ? 1 - u : u;
         T.aL = T.aR = -1.2 - 0.6 * (catching > 0.7 ? 1 : 0) - (throwing < 0.15 ? 0.5 : 0); T.wL = T.wR = 1; T.zL = 0.15; T.zR = -0.15; T.hp = -0.1;
       } else { T.sx = 0.02 * Math.sin(t * 0.9 + id); }
@@ -866,13 +889,11 @@
     var g = n.stO, b = g.ball, holder = b.holder === n, r = g.rim;
     if (holder && b.st === 'hold') {
       var by = n.dribY || 0.5; T.aR = -0.3 - 0.9 * clamp((by - 0.14) / 0.72, 0, 1); T.wR = 1; T.ln = 0.18; T.hp = 0.25; T.aL = -0.5; T.wL = 1; T.lL = 0.1;
-      n.faceTo = toward(n, r.x, r.z) + n.h;
     } else if (holder && b.st === 'shot') {
       var u = Math.min(1, b.t / 1.25); T.aL = T.aR = -2.8 + (u > 0.2 ? 0.5 : 0); T.wL = T.wR = 1; T.hp = -0.3; T.ln = -0.1 - 0.12 * (u < 0.3 ? 1 : 0); T.jy = u < 0.35 ? 0.3 * Math.sin(u / 0.35 * PI) : 0; T.zL = 0.2; T.zR = -0.2;
     } else {
       T.hp = -0.05; T.hy = clamp(toward(n, b.x, b.z), -1, 1) * 0.9; T.ln = 0.08;
       var ready = b.st === 'pass' && b.to === n; T.aL = T.aR = ready ? -1.5 : -0.6; T.wL = T.wR = ready ? 1 : 0.7; T.zL = ready ? 0.3 : 0.1; T.zR = -T.zL;
-      n.faceTo = Math.atan2(b.x - n.x, b.z - n.z);
     }
   }
   function kickPose(n, t) {
@@ -882,7 +903,6 @@
     } else {
       T.hy = clamp(toward(n, b.x, b.z), -1.1, 1.1); T.hp = 0.15; T.ln = 0.1; T.sx = 0.02 * Math.sin(t * 1.3 + n.id);
       if (b.holder !== n && b.st === 'kick') { T.zL = 0.5; T.zR = -0.5; T.wL = T.wR = 1; T.aL = T.aR = -0.15; }
-      if (b.holder !== n) n.faceTo = Math.atan2(b.x - n.x, b.z - n.z);
     }
   }
 
@@ -897,7 +917,7 @@
     var m2 = n.mate;
     T.sx = 0.022 * Math.sin(t * 0.55 + id * 1.9); T.ln = 0.02 * Math.sin(t * 0.7 + id);
     if (m2) {
-      n.faceTo = Math.atan2(m2.x - n.x, m2.z - n.z);
+      n.rfT = Math.atan2(m2.x - n.x, m2.z - n.z);
       var turn = (id < m2.id) ? 0 : 1, sp = Math.sin(t * 0.9 + (turn ? PI : 0)) > 0;      // taking turns to talk
       T.hy = clamp(toward(n, m2.x, m2.z), -0.8, 0.8) * 0.5; T.hp = sp ? 0.04 + 0.08 * Math.sin(t * 5 + id) : 0.02; if (sp) T.mo = yap(t, id);
       if (sp) { T.aR = -0.8 + 0.45 * Math.sin(t * 3.3 + id); T.wR = 1; T.zR = -0.3; if (Math.sin(t * 0.37 + id) > 0.3) { T.aL = -0.7 + 0.4 * Math.sin(t * 2.9); T.wL = 1; T.zL = 0.3; } }
@@ -917,12 +937,12 @@
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
-        n.faceTo = cdir + PI; T.mo = yap(t, id); T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
+        n.rfT = cdir + PI; T.mo = yap(t, id); T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
         if (Math.sin(t * 0.5 + id) > 0.2) { T.aL = -0.9 + 0.3 * Math.sin(t * 2.2); T.wL = 1; T.zL = 0.35; }
       } else if (cyc < 11) {                                         // turned to the board, pointing and writing
-        n.faceTo = cdir; T.aR = -1.9 + 0.12 * Math.sin(t * 3.1); T.wR = 1; T.zR = -0.15; T.hp = -0.1;
+        n.rfT = cdir; T.aR = -1.9 + 0.12 * Math.sin(t * 3.1); T.wR = 1; T.zR = -0.15; T.hp = -0.1;
       } else {                                                       // open hands to the class
-        n.faceTo = cdir + PI; T.aL = T.aR = -0.8 + 0.2 * Math.sin(t * 2); T.wL = T.wR = 1; T.zL = 0.55; T.zR = -0.55; T.hp = -0.03;
+        n.rfT = cdir + PI; T.aL = T.aR = -0.8 + 0.2 * Math.sin(t * 2); T.wL = T.wR = 1; T.zL = 0.55; T.zR = -0.55; T.hp = -0.03;
       }
       T.sx = 0.01 * Math.sin(t * 0.5 + id);
     } else if (!moving) {
@@ -942,7 +962,7 @@
   // His own little random generator (n.cu.s) is used for all of it, never the shared one.
   var CU_SPD = 0.6, CU_MOP_TURN = 0.42, CU_MOP_W = 3.6, CU_MOP_P = 0.55;
   var CU_WINDOWS = [[516, 536], [556, 576], [596, 620], [810, 876]];      // the quiet stretches of class time (minutes of the day), each ending a few minutes before the hallways fill again
-  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6, CU_STOW = 4, CU_REACH = 1.5;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
+  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6, CU_STOW = 6, CU_REACH = 1.5;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
   function cuRnd(c) { c.s = (Math.imul(c.s, 1664525) + 1013904223) >>> 0; return c.s / 4294967296; }
   function cuWindow(t) {
     var e = P.LUNCH_END, i;
@@ -1069,7 +1089,7 @@
       c.cx = NaN; return true;
     }
     if (c.held && (ctx === 'stow' || ctx === 'wipe')) {      // the cart goes to a parking place first (before the table wiping too), then the ordinary day goes on / the wiping begins
-      sp = cuParkSpot(n, false); c.at = sp; c.then = ctx; c.st = 'park'; n.spdF = CU_SPD; core.goTo(n, sp, 0); return true;
+      sp = cuParkSpot(n, false); c.at = sp; c.then = ctx; c.st = 'park'; n.spdF = 1; core.goTo(n, sp, 0); return true;
     }
     if (ctx === 'stow') { c.st = ''; return true; }
     if (ctx === 'cart') c.st = c.held ? 'go' : 'fetch';

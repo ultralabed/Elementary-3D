@@ -379,7 +379,7 @@
   }
   function changed(i, n, near) {
     var o = i * SG, d = false, k;
-    sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = n.h || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
+    sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = (n.rhOn ? n.rh : n.h) || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
     sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.gw > 0) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
     sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = n.gw || 0; sv[28] = n.rox; sv[29] = n.roz;
     for (k = 0; k < SG; k++) { if (sig[o + k] !== sv[k]) { d = true; sig[o + k] = sv[k]; } }
@@ -395,7 +395,7 @@
       if (n.cap >= 0) { wz0(parts.tuft.instanceMatrix.array, n.cap * 32); wz0(parts.tuft.instanceMatrix.array, n.cap * 32 + 16); }
       return;
     }
-    var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
+    var s = n.s, h = n.rhOn ? n.rh : n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
       if (n.gw > 0) { legA = Math.sin(n.phase) * 0.75 * n.amp * n.gw; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp * n.gw; kA = 0.9 * n.amp * n.gw * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
       else if (face) bob = Math.sin(camT * 2.2 + n.id) * 0.006;
@@ -464,7 +464,7 @@
   P.hideBall = function (k) { wz0(parts.ball.instanceMatrix.array, k * 16); };
 
   // ---- the custodian's cart (drawing only: nobody collides with it).  Where the cart IS (held by him, or parked at the pose of its place) is worked out in behavior.js (B.cartHeld / B.cartPark);
-  // the code below only moves the DRAWN cart toward that pose (c.cx, c.cz, c.ch, c.sd are drawing state that nothing else reads), at most 0.2 m per frame
+  // the code below only moves the DRAWN cart toward that pose (c.cx, c.cz, c.ch, c.sd are drawing state that nothing else reads), at most 0.2 m per frame, and over CU_XFER seconds when it is grabbed or parked
   // Drawn with spare instances of existing parts (see makeParts), so it costs no draw call.  The cart is pushed ahead of him (his hands on the handle), stands beside him while he mops,
   // and waits at the parking pose of its place (nav.spots['cart:hall'], see behavior.js cuPoseOf) whenever he is not working with it.  Everything is written in metres; the cart frame has +z ahead and +x to its left.
   var CU_D = 0.47, CU_GL = 0.08, CU_GY = 0.50, CU_GF = 0.20;       // cart centre ahead of him = CU_GF * s + CU_D; his hands on the handle (unscaled body units): sideways, height, ahead
@@ -477,6 +477,7 @@
   }
   function angDiff(a, b) { var d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
   var cartP = { x: 0, z: 0, h: 0 };
+  var CU_XFER = 1.2;      // seconds the drawn cart takes to move to its new pose when grabbed or parked (about 1 m: a walking pace)
   function drawCart(dt) {
     var n = custodian; if (!n) return;
     var pa = parts.pack.instanceMatrix.array, ra = parts.armR.instanceMatrix.array, ha = parts.head.instanceMatrix.array, i, c = n.cu;
@@ -484,14 +485,19 @@
     if (n.hidden || !pk) { for (i = 0; i < 2; i++) wz0(pa, (N + i) * 16); for (i = 0; i < 5; i++) wz0(ra, (N + i) * 16); wz0(ha, N * 16); return; }
     var s = n.s, D = CU_GF * s + CU_D, tx, tz, th, k = Math.min(1, dt * 8), bx = n.x + n.rox, bz = n.z + n.roz, mx = 12 * dt;
     if (c.held || c.st === 'grab') {                    // pushed ahead of him, beside him while he mops, or (grabbing) pulled to his hands
-      if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 6); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
+      if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 3); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
       B.cartHeld(n, bx, bz, c.held ? c.sd : 0, s, cartP); tx = cartP.x; tz = cartP.z; th = cartP.h;
     } else { tx = pk.x; tz = pk.z; th = pk.h; }
-    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st;
-    if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; }       // (the first drawing, or a jump in time)
-    else {
-      var rigid = c.held && c.sd === 0;                 // pushed: rigid in front of him, but never faster than 12 m/s (a sharp turn swings the place by a few decimetres)
-      st = dd * (rigid ? 1 : k); if (st > mx) st = mx;
+    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st, hm = (c.held || c.st === 'grab') ? 1 : 0;
+    if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; c.xm = hm; c.xu = 1; }       // (the first drawing, or a jump in time)
+    else if (hm !== c.xm || c.xu < 1) {                 // hand-over (grabbed, or set down at its parking pose): from where it is drawn now to the new pose over CU_XFER s, no faster than a walk
+      if (hm !== c.xm) { c.xm = hm; c.xu = 0; c.xx = c.cx; c.xz = c.cz; c.xh = c.ch; }
+      c.xu = Math.min(1, c.xu + dt / CU_XFER); var xe = c.xu * c.xu * (3 - 2 * c.xu);
+      var hu = hm ? (c.xu - 0.35) / 0.65 : c.xu / 0.65; hu = hu < 0 ? 0 : (hu > 1 ? 1 : hu); hu = hu * hu * (3 - 2 * hu);      // it turns late when it leaves the wall and early when it comes back to it (its corners stay clear of the wall)
+      c.cx = c.xx + (tx - c.xx) * xe; c.cz = c.xz + (tz - c.xz) * xe; c.ch = c.xh + angDiff(th, c.xh) * hu;
+    } else {
+      var rigid = c.held && c.sd < 0.05;                // pushed: rigid in front of him (a mop just put away counts: its last 5 cm do not jump), but never faster than 12 m/s
+      st = dd * (c.held ? k + (1 - k) * Math.max(0, 1 - c.sd * 4) : k); if (st > mx) st = mx;
       if (dd > 1e-6) { c.cx += (tx - c.cx) / dd * st; c.cz += (tz - c.cz) / dd * st; }
       if (rigid && dd < 0.3) c.ch = th; else c.ch += angDiff(th, c.ch) * k;
     }
@@ -1201,7 +1207,9 @@
     } else {
       n.x += dx / dist * step; n.z += dz / dist * step; n.moving = true;
       var da = Math.atan2(dx, dz) - n.h; da = Math.atan2(Math.sin(da), Math.cos(da));
-      n.h += da * Math.min(1, dt * 10);
+      da *= Math.min(1, dt * 10);
+      if (n.cu && n.cu.held) { var tl = 1.8 * dt; da = da > tl ? tl : (da < -tl ? -tl : da); }     // with his cart he turns no faster than 1.8 rad/s: the cart in front of him swings round at a walking pace
+      n.h += da;
       n.runK += (((n.rushing && n.act === 'recess') || n.peOn ? 1 : 0) - n.runK) * Math.min(1, dt * 8);   // runK: 0 walking arms .. 1 pumping elbows; set by what the child does (recess rush, PE jogging), never by speed
       // stuck watchdog: no progress (under 0.2 m/s) for 2.5 s -> jump to the node; threshold is per second, independent of the frame rate
       if (Math.abs(dist - n.lastD) < 0.2 * dt && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
@@ -1469,6 +1477,7 @@
     var steps = clock.fast ? 5 : 1, i, k;
     for (var s = 0; s < steps; s++) {
       clock.now += dt; clock.t += dt * clock.minPerSec;
+      if (P.stepHook) P.stepHook(dt);                 // (the swings: see world.js swingStep)
       if (clock.t >= T.RESET) { clock.t = T.MORNING_RESTART; lateRoll(); P.snapAll(); }
       computeTick();
       routeBudget = ROUTE_BUDGET;
@@ -1525,7 +1534,8 @@
   P.visibleCount = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (!npcs[i].hidden && npcs[i] !== player) c++; return c; };
   // characters actually drawn on a given level (for tests)
   P.drawnOnLevel = function (lv) { var c = 0; for (var i = 0; i < npcs.length; i++) { var n = npcs[i]; if (!n.hidden && !n.cull && n !== player && n.level === lv) c++; } return c; };
-  P.count = function () { return npcs.length - 1; };
+  // people on campus: everybody but the player and the parents who are not here right now (they are hidden except during a late visit)
+  P.count = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (npcs[i] !== player && !(npcs[i].kind === 'parent' && npcs[i].hidden)) c++; return c; };
   P.LINE_SPD = LINE_SPD;
   P.parts = function () { return parts; };
   P.lookStats = function () {
