@@ -5509,18 +5509,31 @@ window.CAMPUS.site = {
     // one wave on one wall never share a stretch of wall.  Step hubs and line places are only used by routes that start or end on a line place (.lh).
     nav.dline = {};
     (function () {
-      var wf = S.people && S.people.waveOf, spc = (S.config && S.config.studentsPerClass) || 18, has3 = {}, SLOT_X = 0.62, SLOT_Z0 = 1.2, SPAN = 7.5;
+      var wf = S.people && S.people.waveOf, spc = (S.config && S.config.studentsPerClass) || 18, has3 = {}, SLOT_X = 0.62, SLOT_Z0 = 1.2, SPAN = 7.5, STEP_X = 1.1, FZONE = 0.5;   // STEP_X: the step hub stays beside the row (not along it) so that a child walks past the standing line; FZONE: no slot within this far (z) of a fountain on the wall
       function key(cl, ci) { return cl.room.wing + cl.room.doorSide + (wf ? wf(ci) : 0); }
       L.classes.forEach(function (cl, ci) { if (cl.room.band === 3) has3[key(cl, ci)] = true; });
       L.classes.forEach(function (cl, ci) {
         var r = cl.room, wg = L.wings.filter(function (q) { return q.id === r.wing; })[0], west = r.doorSide === 'E', id = r.id;
         var wx = west ? wg.hx0 : wg.hx1, into = west ? 1 : -1, dir = has3[key(cl, ci)] ? 1 : -1, cz = r.cz, sp = Math.min(0.45, (SPAN - SLOT_Z0) / Math.max(1, spc - 1));
         LV = r.level;
-        var step = hub('ldst:' + id, wx + into * 1.0, cz + dir * 0.3); step.lh = true;
+        var step = hub('ldst:' + id, wx + into * STEP_X, cz + dir * 0.3); step.lh = true;
         var d = { dir: dir, wx: wx, into: into, cz: cz, sp: sp, step: step, gather: byName[wg.id + 'b' + r.band], slots: [], tspot: null };
+        var fz = L.fountains.filter(function (f) { return f.wing === r.wing && f.level === r.level && Math.abs(f.x - wx) < 0.8; }).map(function (f) { return f.z; }), zEnd = SLOT_Z0 + (spc - 1) * sp, ss, zs;
+        function dRow(spx) {                              // the row at spacing spx: even steps along the wall, jumping past a fountain's zone (a gap there, no slot pushed out of line)
+          var zz = [], t = SLOT_Z0, kk, m, zc;
+          for (kk = 0; kk < spc; kk++) {
+            zc = cz + dir * t;
+            for (m = 0; m < fz.length; m++) if (Math.abs(zc - fz[m]) < FZONE - 1e-6) { t = dir * (fz[m] - cz) + FZONE; zc = cz + dir * t; }
+            zz.push(zc); t += spx;
+          }
+          return zz;
+        }
+        for (ss = sp, zs = dRow(ss); fz.length && Math.abs(zs[spc - 1] - cz) > zEnd + 1e-6 && ss > 0.25; ss -= 0.005) zs = dRow(ss - 0.005);   // shrink the spacing until the line ends where it did, short of the next door
+        d.sp = ss;
         for (var k = 0; k < spc; k++) {
-          var q = L.resolve(wx + into * SLOT_X, cz + dir * (SLOT_Z0 + k * sp), 0.26, true, r.level);
-          var s = spot('dline:' + id, q.x, q.z, { h: dir > 0 ? Math.PI : 0, hubs: [step] }); s.lh = true; d.slots.push(s);
+          var q = L.resolve(wx + into * SLOT_X, zs[k], 0.26, true, r.level);
+          var ap = hub('ldap:' + id + ':' + k, wx + into * STEP_X, q.z); ap.lh = ap.apx = true; ap.adj.push({ j: step.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) }); step.adj.push({ j: ap.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) });   // the lane beside the row: one hub abreast of each place, linked straight to the step hub (not in the all-pairs links)
+          var s = spot('dline:' + id, q.x, q.z, { h: dir > 0 ? Math.PI : 0, hubs: [ap] }); s.lh = true; d.slots.push(s);
         }
         d.tspot = spot('dteach:' + id, wx - into * 0.15, cz - dir * 0.55, { h: dir > 0 ? 0 : Math.PI, hubs: [id + ':door', step] }); d.tspot.lh = true;
         nav.dline[id] = d;
@@ -5529,7 +5542,7 @@ window.CAMPUS.site = {
     LV = 0;
 
     // -------------------------------------------------------------- edges
-    var hubs = nodes.filter(function (q) { return !q.leaf; });
+    var hubs = nodes.filter(function (q) { return !q.leaf && !q.apx; });      // (the door-line lane hubs link only to their step hub, made where they are built)
     function link(a, b, d) { a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); }
     for (i = 0; i < hubs.length; i++) for (j = i + 1; j < hubs.length; j++) {
       var a = hubs[i], b = hubs[j], d = Math.hypot(a.x - b.x, a.z - b.z);
