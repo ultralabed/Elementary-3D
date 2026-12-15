@@ -214,6 +214,10 @@
     spot('stroll:office', 18.2, 28.9, { hubs: ['off2'], h: Math.PI / 2 }); spot('stroll:office', 18.2, 38.9, { hubs: ['off3'], h: Math.PI / 2 });
     spot('stroll:office', 16.6, 31.6, { hubs: ['off2', 'off1'] }); spot('stroll:office', 13, 30, { hubs: ['offIn'], maxd: 8 });
     spot('stroll:lobby', 6, 36, { hubs: ['lobIn'] }); spot('stroll:lobby', 10.2, 28, { hubs: ['lob26'] }); spot('stroll:lobby', 6.3, 20, { hubs: ['lob18'] });
+    // late arrivals (item 45): where a parent and a late child come in from the drop-off sidewalk and go out again (pair i = two neighbours: parent, child), and where they stand
+    // in front of the office counter (pair i = parent, child; the second pair stands a little farther back from the counter)
+    [[13, 57.4], [19, 57.4], [25, 57.4]].forEach(function (p) { spot('late:in', p[0], p[1], { maxd: 14, hubs: ['d8', 'd20'] }); spot('late:in', p[0] + 1, p[1], { maxd: 14, hubs: ['d8', 'd20'] }); });
+    [[13.2, 30.9, 29.7], [13.2, 37.9, 36.8], [12.65, 28.9, 30.2]].forEach(function (p) { spot('late:desk', p[0], p[1], { h: Math.PI / 2, maxd: 8, hubs: ['offIn'] }); spot('late:desk', p[0], p[2], { h: Math.PI / 2, maxd: 8, hubs: ['offIn'] }); });
     // waiting places for children who missed their ride (one each; clear of the bench, trophy case, plants, doors and the walking line x=8)
     [[6, 15.5, 'lob13'], [10, 15.5, 'lob13'], [6, 18, 'lob18'], [10, 19, 'lob18'], [6, 22.5, 'lob18'], [10, 22.5, 'lob26'], [6, 25.5, 'lob26'], [10, 25.5, 'lob26'], [6, 31, 'lob26'], [10, 30.5, 'lob26'], [6, 34.5, 'lob34'], [10, 37, 'lobIn']].forEach(function (p) { spot('wait:lobby', p[0], p[1], { hubs: [p[2]] }); });
     spot('stroll:hall', -20, 10, {}); spot('stroll:hall', 12, 10, {}); spot('stroll:hall', 36, 10, {}); spot('stroll:hall', -4, 9.5, {});

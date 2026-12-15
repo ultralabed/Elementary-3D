@@ -91,7 +91,7 @@
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1,
       rox: 0, roz: 0, rtx: 0, rtz: 0      // render offset (eased) and its target: only added where the body is drawn (ROFF below); the simulation never reads them
     };
-    var adult = kind === 'staff';
+    var adult = kind === 'staff' || kind === 'parent';
     n.s = adult ? 1.62 + rnd() * 0.18 : 1.12 + rnd() * 0.16;
     n.width = 0.92 + rnd() * 0.2;
     n.skin = rr(rnd, SKINS); n.hairColor = rr(rnd, HAIRS); if (adult && rnd() < 0.2) n.hairColor = '#B8B8B8';
@@ -148,6 +148,25 @@
     });
   }
 
+  // ============================================ late arrivals (item 45)
+  // Each school day 1 to 3 driven children (not bus riders) come in a few minutes after the first class has started, each with a parent (one of three hidden adults,
+  // kind 'parent').  They walk in from the drop-off sidewalk to the front office counter, stand there for a while (the secretary gives a small wave), then the child
+  // walks to their own seat alone and the parent walks back out and is hidden.  Who is late and when is drawn from this small generator (lvRnd), never from the shared rnd();
+  // the whole thing is decided once per day (at start and at the day rollover), never by how the clock got to this minute.  A child held for a visit is hidden until then and
+  // takes no part in the ordinary arrival; the parents are hidden at every other time.  A time jump (snapAll) restarts a visit that is in its first LATE_SPAN minutes and skips one that is over.
+  var LATE_MAX = 3, LATE_T0 = 483, LATE_SPREAD = 7, LATE_SPAN = 6, LATE_STAND = 10, LATE_STAND_VAR = 10, LATE_TIMEOUT = 90;
+  var lv = P.late = { s: 90210, day: 0, list: [], parents: [], cand: [], sec: [] };
+  function lvRnd() { lv.s = (Math.imul(lv.s, 1664525) + 1013904223) >>> 0; return lv.s / 4294967296; }
+  function buildParents() {
+    var keep = rnd, names = ['Mr. Hollis', 'Ms. Calloway', 'Mr. Ferris'], i, n;
+    rnd = L.rng(5150);                                 // their looks come from their own stream: the shared one is left untouched
+    for (i = 0; i < LATE_MAX; i++) {
+      n = makeNPC('parent', names[i], 'Parent'); n.jit = 0; n.jx = 0; n.jz = 0; n.blk = -2; n.lookBlk = -1; n.group = -1; n.stroll = []; n.wanderAt = Infinity;
+      lv.parents.push(n);
+    }
+    rnd = keep;
+    npcs.forEach(function (o) { if (o.role === 'Secretary') lv.sec.push(o); });
+  }
   // ======================================================= rendering parts
   var parts = {}, N = 0, custodian = null;
   var matPeople;
@@ -655,6 +674,9 @@
     });
     P.restoreCarLoads();
     P.carPlan = { am: am, pm: pm };
+    var cnt = {}; lv.cand.length = 0;                                  // late children: driven ones whose car brings at least one other child, so no car comes without a child
+    riders.forEach(function (n) { if (n.amV >= 0) cnt[n.amV] = (cnt[n.amV] || 0) + 1; });
+    riders.forEach(function (n) { if (n.amV >= 0 && cnt[n.amV] >= 2) lv.cand.push(n); });
   }
   // the afternoon cars' loads and slots are the plan again (re-bookings by carRetarget / carMissed last only until the next snap: setTime, day wrap); nobody has boarded yet
   P.restoreCarLoads = function () {
@@ -808,6 +830,7 @@
   }
   var ARRIVE_SPREAD = 45, DISMISS_SPREAD = 55;      // real seconds over which arrivals / departures are spread
   function planStudent(n, snap) {
+    if (n.lv && lateHold(n, snap)) return;                 // a late child: the visit (lateTick) moves them
     if (n.pend) {                                          // waiting to get off the bus
       if (n.pend.car) { carArrive(n); return; }
       if (clock.now < n.pend.at || routeBudget <= 0) return;
@@ -869,6 +892,84 @@
     goTo(n, dest, act === 'dismiss' ? rnd() * DISMISS_SPREAD : 0);
     n.board = (act === 'dismiss' && n.busRider && dest.key.charAt(0) === 'd');
     n.leaving = (act === 'dismiss' && (!n.busRider || n.board));
+  }
+
+  function hideNow(n) {
+    if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
+    n.hidden = true; n.path = null; n.node = -1; n.pend = null; n.moving = false; n.sit = 0; n.sitTarget = false; n.leaving = false; n.board = false; n.spdF = 1; n.wait = 0; n.act = 'hidden'; n.blk = -2;
+  }
+  // A child held for a visit.  At the start of the arrival period everyone else's plan draws one number from the shared generator and uses one route of the budget; the held child
+  // does the same here (and nothing else), so the shared random stream and the order of the others' plans stay exactly as they were.
+  function lateHold(n, snap) {
+    var v = n.lv, ci;
+    if (v.st === 0) {
+      if (!n.hidden) hideNow(n);
+      if (!snap && n.blk !== (ci = blockIndex(n.group, clock.t)) && ci >= 0 && BLOCKS[n.group][ci][1] === 'arrive' && routeBudget > 0) { routeBudget--; n.blk = ci; n.act = 'arrive'; rnd(); }
+    }
+    return true;
+  }
+  function lateRoll() {
+    var i, k, cnt, used = [], c = lv.cand;
+    for (i = 0; i < lv.list.length; i++) { lv.list[i].k.lv = null; lv.list[i].k.tardy = false; }
+    lv.list.length = 0; lv.day++;
+    if (!c.length) return;
+    cnt = 1 + Math.floor(lvRnd() * LATE_MAX);
+    for (i = 0; i < cnt; i++) {
+      do { k = c[Math.floor(lvRnd() * c.length)]; } while (used.indexOf(k) >= 0);
+      used.push(k); k.tardy = true;
+      lv.list.push({ k: k, p: lv.parents[i], i: i, tv: LATE_T0 + lvRnd() * LATE_SPREAD, dur: LATE_STAND + lvRnd() * LATE_STAND_VAR, st: 4, t0: 0, until: 0, waveAt: 0, waved: false });
+    }
+  }
+  // before the plans of a snap: who is held for a visit that has not run its first LATE_SPAN minutes, and who is simply in school (or gone home)
+  function lateSnapPre() {
+    for (var i = 0; i < lv.list.length; i++) {
+      var v = lv.list[i], held = clock.t < v.tv + LATE_SPAN;
+      v.st = held ? 0 : 4; v.waved = false; v.k.lv = held ? v : null;
+    }
+  }
+  // after them: a visit whose time has come starts at the sidewalk
+  function lateSnapPost() { for (var i = 0; i < lv.list.length; i++) if (lv.list[i].st === 0 && clock.t >= lv.list[i].tv) lateStart(lv.list[i]); }
+  function lateStart(v) {
+    var k = v.k, p = v.p, inn = nav.spots['late:in'], dk = nav.spots['late:desk'], f;
+    v.st = 1; v.t0 = clock.now; v.waved = false;
+    hideNow(k); hideNow(p);
+    k.hidden = false; k.act = 'class'; k.rushing = false; p.hidden = false; p.act = 'late'; p.rushing = false;
+    k.spdF = (STAFF_SPD * p.speedMul) / (STUDENT_SPD * k.speedMul); p.spdF = 1;      // they walk in together at the grown-up's pace
+    placeAt(p, inn[v.i * 2]); placeAt(k, inn[v.i * 2 + 1]);
+    p.h = k.h = Math.atan2(8 - p.x, 50 - p.z);
+    goTo(p, dk[v.i * 2], 0); goTo(k, dk[v.i * 2 + 1], 0);
+  }
+  function lateTick() {
+    var i, v, now = clock.now, t = clock.t;
+    for (i = 0; i < lv.list.length; i++) {
+      v = lv.list[i];
+      if (v.st === 0) { if (t >= v.tv) lateStart(v); }
+      else if (v.st === 1) {
+        if ((!v.k.path && !v.p.path) || now > v.t0 + LATE_TIMEOUT) {
+          var dk = nav.spots['late:desk'];
+          if (v.k.path || v.p.path) { placeAt(v.p, dk[v.i * 2]); placeAt(v.k, dk[v.i * 2 + 1]); }
+          v.st = 2; v.until = now + v.dur; v.waveAt = now + 1;
+        }
+      } else if (v.st === 2) {
+        if (!v.waved && now >= v.waveAt) lateWave(v);
+        if (now >= v.until) {                                   // done: the child walks to their own seat, the parent back out
+          var k = v.k, p = v.p;
+          k.lv = null; k.spdF = 1; k.act = ''; k.blk = -2; k.rushing = false;
+          p.spdF = 1; goTo(p, nav.spots['late:in'][v.i * 2], 0); p.leaving = true; v.st = 3; v.t0 = now;
+        }
+      } else if (v.st === 3) {
+        if (v.p.hidden || now > v.t0 + LATE_TIMEOUT) { hideNow(v.p); v.st = 4; }
+      }
+    }
+  }
+  // the secretary who is standing in the office near the counter turns to the visitors and waves
+  function lateWave(v) {
+    var d = nav.spots['late:desk'][v.i * 2], i, s;
+    for (i = 0; i < lv.sec.length; i++) {
+      s = lv.sec[i];
+      if (s.hidden || s.moving || s.path || s.level !== 0 || Math.abs(s.x - d.x) > 9 || Math.abs(s.z - d.z) > 9) continue;
+      s.faceTo = Math.atan2(d.x - s.x, d.z - s.z); s.waveUntil = clock.now + 1.6; v.waved = true; return;
+    }
   }
 
   // staff supervisors / coaches go a little early too
@@ -984,7 +1085,7 @@
     var esc = c.indexOf('escort:') === 0; n.spdF = esc ? ESCORT_SPD : 1;
     goTo(n, dest, esc ? 0 : rnd() * 4); n.wanderAt = clock.now + (esc ? 30 : 8 + rnd() * 10);
   }
-  function plan(n, snap) { if (n.kind === 'student') planStudent(n, snap); else planStaff(n, snap); }
+  function plan(n, snap) { if (n.kind === 'student') planStudent(n, snap); else if (n.kind === 'staff') planStaff(n, snap); else if (snap) hideNow(n); }
 
   // ============================================================ per frame
   function stepNPC(n, dt) {
@@ -1211,6 +1312,7 @@
     'Computer Teacher': ['Let us write some code today!', 'Remember to save your work.', 'Typing practice time!'],
     Counselor: ['My door is always open.', 'How are you feeling today?', 'Kindness counts.'],
     'Resource Teacher': ['We learn at our own pace.', 'You can do it!', 'Let us try that together.'],
+    Parent: ['Sorry we are late!', 'Thank you for helping us.', 'Have a good day at school!'],
     Principal: ['Welcome to our school!', 'I am so proud of our students.', 'Have a wonderful day!'],
     'Assistant Principal': ['Please walk in the hallway.', 'Thanks for being kind.', 'Good morning, friends!'],
     Secretary: ['How can I help you?', 'Please sign in at the desk.', 'The office is happy to help.'],
@@ -1248,25 +1350,28 @@
     // stem / computer labs use their chairs + standing spots for specials
     ['stem', 'computer', 'art'].forEach(function (id) { nav.spots['special:' + id] = nav.spots['seat:' + id].concat(nav.spots['floor:' + id]); });
     npcs.forEach(function (n) { n.blk = -2; n.lookBlk = -1; n.jit = rnd() * 1.2; n.jx = 0; n.jz = 0; });
+    buildParents();
     // the player is the last instance
     player = makeNPC('player', 'You', 'Player'); player.s = 1.24; player.shirt = L.schoolColor; player.pants = '#2F4B7C'; player.skin = '#E0AC69';
     player.hairColor = '#2B1B10'; player.hairStyle = 0; player.pack = '#FFD23F'; player.hidden = false; player.id = 0;
     makeParts(scene); makeTags(scene);
     B = S.behavior; if (B) B.init(P.core);
     buildCarPlan();
+    lateRoll();
     computeTick();
     P.snapAll(true);
   };
   // Teleport everybody to where they belong right now.  With `initial`, students
   // who would be arriving instead start at the buses so the first minutes look alive.
   P.snapAll = function (initial) {
-    computeTick(); if (B) B.reset(); P.restoreCarLoads(); waitQ = 0;
+    computeTick(); if (B) B.reset(); P.restoreCarLoads(); waitQ = 0; lateSnapPre();
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; if (n === player) continue;
       n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null; n.carB = false; n.stranded = false;
       if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
       if (initial && n.kind === 'student' && P.activity(n.group, clock.t) === 'arrive') { n.hidden = true; plan(n, false); } else plan(n, true);
     }
+    lateSnapPost();
   };
   P.setTime = function (hours) { clock.t = hours * 60; P.snapAll(); };
 
@@ -1348,9 +1453,10 @@
     var steps = clock.fast ? 5 : 1, i, k;
     for (var s = 0; s < steps; s++) {
       clock.now += dt; clock.t += dt * clock.minPerSec;
-      if (clock.t >= T.RESET) { clock.t = T.MORNING_RESTART; P.snapAll(); }
+      if (clock.t >= T.RESET) { clock.t = T.MORNING_RESTART; lateRoll(); P.snapAll(); }
       computeTick();
       routeBudget = ROUTE_BUDGET;
+      lateTick();
       var q0 = performance.now();
       for (i = 0; i < npcs.length; i++) { var n = npcs[i]; if (n === player) continue; plan(n, false); stepNPC(n, dt); }
       var q1 = performance.now();

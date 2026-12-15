@@ -143,7 +143,7 @@
       var p = ps[k], r = Math.max(1.1, (p.zoom ? 1.3 : 0.72) * w / (H.big ? 420 : 110) * dotScale);   // smaller dots now that there are twice as many people
       for (var i = 0; i < npcs.length; i++) {
         var n = npcs[i]; if (n.hidden || n === me || n.level !== p.level) continue;
-        c.fillStyle = n.kind === 'staff' ? '#2D5BD6' : '#F2A60C';
+        c.fillStyle = n.kind !== 'student' ? '#2D5BD6' : '#F2A60C';
         c.fillRect(p.X(n.x) - r / 2, p.Z(n.z) - r / 2, r, r);
       }
     }

@@ -232,7 +232,7 @@
     for (i = 0; i < list.length; i++) {
       var n = list[i]; if (n === me || n.hidden) continue;
       if (n.level === 0 && n.kind === 'student' && n.act === 'specials') { if (inRect(gym, n)) gymN++; else if (inRect(mus, n)) musN++; }
-      if (n.level !== plv || n.kind === 'staff') continue;            // the other floor is (almost) inaudible; teachers alone make no crowd
+      if (n.level !== plv || n.kind !== 'student') continue;            // the other floor is (almost) inaudible; teachers alone make no crowd
       var dx = n.x - px, dz = n.z - pz, d2 = dx * dx + dz * dz; if (d2 > 1225) continue;
             var act = (n.act === 'lunch' || n.act === 'recess') ? 1 : n.path ? 0.6 : (n.act === 'class' || n.act === 'specials') ? 0.12 : 0.4;   // how talkative a student is
       var same = pr ? inRect(pr, n) : !L.insideBuilding(n.x, n.z, n.level);
