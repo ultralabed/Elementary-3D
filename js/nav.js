@@ -307,6 +307,32 @@
     spot('post:playground', -10, -42, { maxd: 22 }); spot('post:field', -62, -30, { maxd: 30 }); spot('post:court', 34, -44, { maxd: 14 });
     spot('post:front', 4, 54, { maxd: 14 }); spot('post:front', 14, 54, { maxd: 14 }); spot('post:front', 3, 43, { maxd: 14 });
 
+    // ---------------------------------------------- door lines (item 44)
+    // After recess a class lines up in single file along the wing hall wall beside its own door, then walks in.  Per class: a step hub in front of the door,
+    // one standing place per child along the wall (slot 0 beside the door frame), and the teacher's place in the doorway.  The line runs from the door
+    // towards the back of the hall (-z), or towards the front (+z) for a wall on which a band-3 class lines up in the same wave, so that the lines of
+    // one wave on one wall never share a stretch of wall.  Step hubs and line places are only used by routes that start or end on a line place (.lh).
+    nav.dline = {};
+    (function () {
+      var wf = S.people && S.people.waveOf, spc = (S.config && S.config.studentsPerClass) || 18, has3 = {}, SLOT_X = 0.62, SLOT_Z0 = 1.2, SPAN = 7.5;
+      function key(cl, ci) { return cl.room.wing + cl.room.doorSide + (wf ? wf(ci) : 0); }
+      L.classes.forEach(function (cl, ci) { if (cl.room.band === 3) has3[key(cl, ci)] = true; });
+      L.classes.forEach(function (cl, ci) {
+        var r = cl.room, wg = L.wings.filter(function (q) { return q.id === r.wing; })[0], west = r.doorSide === 'E', id = r.id;
+        var wx = west ? wg.hx0 : wg.hx1, into = west ? 1 : -1, dir = has3[key(cl, ci)] ? 1 : -1, cz = r.cz, sp = Math.min(0.45, (SPAN - SLOT_Z0) / Math.max(1, spc - 1));
+        LV = r.level;
+        var step = hub('ldst:' + id, wx + into * 1.0, cz + dir * 0.3); step.lh = true;
+        var d = { dir: dir, wx: wx, into: into, cz: cz, sp: sp, step: step, gather: byName[wg.id + 'b' + r.band], slots: [], tspot: null };
+        for (var k = 0; k < spc; k++) {
+          var q = L.resolve(wx + into * SLOT_X, cz + dir * (SLOT_Z0 + k * sp), 0.26, true, r.level);
+          var s = spot('dline:' + id, q.x, q.z, { h: dir > 0 ? Math.PI : 0, hubs: [step] }); s.lh = true; d.slots.push(s);
+        }
+        d.tspot = spot('dteach:' + id, wx - into * 0.15, cz - dir * 0.55, { h: dir > 0 ? 0 : Math.PI, hubs: [id + ':door', step] }); d.tspot.lh = true;
+        nav.dline[id] = d;
+      });
+    })();
+    LV = 0;
+
     // -------------------------------------------------------------- edges
     var hubs = nodes.filter(function (q) { return !q.leaf; });
     function link(a, b, d) { a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); }
@@ -356,6 +382,21 @@
     // direct links between the slide's foot and its exit (leaves are never stepping stones, but a route may start or end on one)
     (function () { var a = nav.act.slideFoot, b = nav.act.slideOut; var d = Math.hypot(a.x - b.x, a.z - b.z); a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); })();
     [byName.stWg, byName.stWu, byName.stEg, byName.stEu].forEach(function (h) { if (h) h.lane = true; });      // walkers use two lanes on the flights
+    // recess spots: the small random offset a child gets (people.js setDest, up to 0.9 m) must not put the end of the way in or behind equipment (a swing frame beside the spot):
+    // the biggest of 0.9 / 0.6 / 0.3 / 0 m for which the straight walk from each hub the spot is linked to is clear in 16 directions is kept in spot.jr
+    nodes.forEach(function (sp) {
+      if (!sp.rec) return;
+      var hs = sp.adj.map(function (e) { return nodes[e.j]; }).filter(function (h) { return !h.leaf; }), ri, k, hi, j, m, ok;
+      sp.jr = 0;
+      for (ri = 0; ri < 3; ri++) {
+        var rr = [0.9, 0.6, 0.3][ri]; ok = true;
+        for (hi = 0; hi < hs.length && ok; hi++) for (k = 0; k < 16 && ok; k++) {
+          var tx = sp.x + Math.cos(k * 0.3927) * rr, tz = sp.z + Math.sin(k * 0.3927) * rr, n = Math.ceil(Math.hypot(tx - hs[hi].x, tz - hs[hi].z) / 0.25);
+          for (j = 1; j <= n && ok; j++) { var px = hs[hi].x + (tx - hs[hi].x) * j / n, pz = hs[hi].z + (tz - hs[hi].z) * j / n, q = L.resolve(px, pz, 0.26, true, 0); if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.03) ok = false; }
+        }
+        if (ok) { sp.jr = rr; break; }
+      }
+    });
     nav.built = true;
   }
 
@@ -366,6 +407,7 @@
   var cache = {}, hubCache = {}, AN = 0, gS = null, cameS = null, seenS = null, closedS = null, stampS = 0, lastCost = 0;
   function astar(a, b) {
     var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z, qOK = (N[a].qi !== undefined && !N[a].qlane) || (N[b].qi !== undefined && !N[b].qlane);   // queue places are stepping stones only for a route that starts or ends in the line
+    var lhOK = !!(N[a].lh || N[b].lh);       // the step hubs of the door lines are stepping stones only for a route that starts or ends at a door line
     if (AN !== n) { AN = n; gS = new Float64Array(n); cameS = new Int32Array(n); seenS = new Int32Array(n); closedS = new Int32Array(n); stampS = 0; }
     stampS++;
     function push(i, f) { heap.push([f, i]); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } }
@@ -381,6 +423,7 @@
         var e = adj[q];
         if (N[e.j].leaf && e.j !== b) continue;                          // (a leaf is only ever the end of a route)
         if (!qOK && N[e.j].qi !== undefined && !N[e.j].qlane) continue;  // (nobody walks through the serving line)
+        if (!lhOK && N[e.j].lh) continue;
         var ng = gS[cur] + e.d;
         if (seenS[e.j] !== stampS || ng < gS[e.j]) {
           gS[e.j] = ng; cameS[e.j] = cur; seenS[e.j] = stampS;

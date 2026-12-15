@@ -540,7 +540,7 @@
     if (n.dest && n.dest !== spot) occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1);
     n.dest = spot;
     // outdoor recess spots get a small random offset so nobody stands exactly on someone else
-    if (spot.rec) { var a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.9; n.jx = Math.cos(a) * r; n.jz = Math.sin(a) * r; } else { n.jx = 0; n.jz = 0; }
+    if (spot.rec) { var a = rnd() * 6.283, r = Math.sqrt(rnd()) * (spot.jr === undefined ? 0.9 : spot.jr); n.jx = Math.cos(a) * r; n.jz = Math.sin(a) * r; } else { n.jx = 0; n.jz = 0; }
   }
   // nudge a freshly arrived character off anyone standing (nearly) on the same spot
   function unstack(n) {
@@ -780,7 +780,9 @@
   };
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
   // nobody has to be on time for recess: after lunch a child stays at the table at least until 10 minutes before lunch ends (far recess spots would else empty the cafeteria early)
-  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : trip; }
+  // (after recess the class first lines up at its own door, see behavior.js doorGo: the children set off DL_EARLY game minutes sooner)
+  var DL_EARLY = 0.5;
+  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : (cur === 'recess' && nxt === 'class') ? trip + DL_EARLY : trip; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
     if (!n.dest || !dest) return 0;
@@ -852,7 +854,7 @@
     if (ti === n.blk) return;
     if (routeBudget <= 0) return;                          // try again next step
     routeBudget--;
-    act = b[ti][1]; if (B) B.onAct(n, n.act, act); n.blk = ti; n.act = act;
+    act = b[ti][1]; var pAct = n.act; if (B) B.onAct(n, n.act, act); n.blk = ti; n.act = act;
     dest = (n.lookBlk === ti && n.nextDest && act !== 'lunch') ? n.nextDest : (act === 'lunch' && B ? B.lunchDest(n) : studentDest(n, act));
     if (!dest) return;
     if (act === 'arrive' || n.hidden) {                    // gets off a bus at some moment during the arrival period
@@ -860,6 +862,7 @@
     }
     n.rushing = (act === 'recess');
     if (dest === n.dest) return;
+    if (act === 'class' && pAct === 'recess' && B && B.doorGo) { var dg = B.doorGo(n, b[ti][0]); if (dg) { goTo(n, dg, 0); return; } }      // back from recess: first to the door of the classroom, where the class lines up
     if (act === 'dismiss' && !n.busRider && n.pmV >= 0) {  // a driven child leaves the classroom so as to reach the curb just before their car stops
       goTo(n, dest, 0); n.wait = Math.max(0, (carV[n.pmV].t1 - 5 * clock.minPerSec - clock.t) / clock.minPerSec - carLeadSec(n)); n.carB = true; n.leaving = false; n.board = false; return;
     }
@@ -875,7 +878,7 @@
 
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
   var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.2;      // the teacher sets off this many game minutes before the first child
-  function escortSpot(n, act) { var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
+  function escortSpot(n, act) { if (act === 'door') return nav.dline[n.cls.id].tspot; var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
   // On the way back from specials the teacher fetches the class: she is at the special room PICKUP_EARLY game minutes before the first child sets off,
   // sets off ESCORT_HEAD before that child and leads the class to the classroom ('escort:back'), where she stays until the children have settled.
   var PICKUP_EARLY = 1.0;
@@ -898,11 +901,39 @@
     }
     return null;
   }
+  // Back from recess the teacher is at the classroom door before the class gets there and stays until the line has gone in ('escort:door'): a teacher on yard duty
+  // walks so as to be at the door DOOR_SUP game minutes before the class starts (a walk of up to 12 minutes), the others a little before their first child is due.
+  var DOOR_SUP = 6.5;
+  // game minutes the teacher needs to walk to her door: worked out once from fixed places (the farthest point of her patrol and her post, or her stroll place in the room), never from where she happens to be
+  function doorWalk(n, cl) {
+    if (n.dwalk !== undefined) return n.dwalk;
+    var te = nav.dline[cl.id].tspot.i, from = [], i, len, mx = 0, pt;
+    if (n.sup) { pt = nav.act.patrol[cl.students[0].recessZone] || []; for (i = 0; i < pt.length; i++) from.push(pt[i].i); from.push(nav.spots['post:' + cl.students[0].recessZone][0].i); }
+    else from.push(nav.spots['stroll:' + cl.id][0].i);
+    for (i = 0; i < from.length; i++) { if (routeBudget <= 0 && lenCache[from[i] * 4096 + te] === undefined) return -1; len = routeLen(from[i], te); if (len > mx) mx = len; }
+    return (n.dwalk = mx / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4);
+  }
+  function doorCtx(n, t, b, ci) {
+    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go;
+    if (!B || !B.doorState || !cl) return null;
+    if (cur[1] === 'recess' && nb < b.length && b[nb][1] === 'class') {
+      D = B.doorState(cl, b[nb][0]); if (D.st >= 3) return null;
+      if (n.ctx === 'escort:door') return 'escort:door';
+      var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
+      for (i = 0; i < cl.students.length; i++) { s = cl.students[i]; if (s.lvB === nb && s.lvT < first) first = s.lvT; }
+      if (first === Infinity) first = b[nb][0] - 8;
+      go = (n.sup ? b[nb][0] - DOOR_SUP : first - ESCORT_HEAD) - walk - 0.5;
+      return t >= go ? 'escort:door' : null;
+    }
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && cl.dl && cl.dl.blk === cur[0] && cl.dl.st < 3 && t < cur[0] + 1.5) return 'escort:door';
+    return null;
+  }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
     var cur = b[ci];
     if ((cur[1] === 'lunch' || cur[1] === 'specials') && t < cur[0] + 4.5) return 'escort:' + cur[1];
     var rc = backCtx(n, t, b, ci); if (rc) return rc;
+    var dc = doorCtx(n, t, b, ci); if (dc) return dc;
     var nb = ci + 1;
     if (nb < b.length && (b[nb][1] === 'lunch' || b[nb][1] === 'specials') && n.dest) {
       var d = escortSpot(n, b[nb][1]);

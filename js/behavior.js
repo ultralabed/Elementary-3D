@@ -58,10 +58,11 @@
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
-      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
+      n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
+    L.classes.forEach(function (cl) { cl.dl = null; });
     drinkReset(); cuReset();
   };
 
@@ -575,8 +576,51 @@
         }
       }
     }
-    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); armT += dt;
+    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
   };
+
+  // ================================================================ lining up at the classroom door after recess
+  // Back from recess a class does not walk to its seats one by one: each child walks to the hall hub in front of the classroom door (doorGo), takes the next
+  // free place of the line along the wall (nav.dline) in the order they get there, and waits.  The teacher stands in the doorway facing the line (people.js
+  // 'escort:door').  When the whole class is there and the teacher is at the door, or at the latest DL_LEAD game minutes before the class starts, she nods
+  // and, DL_NOD seconds later, the line goes in one child after the other (DL_GAP seconds apart) to their own seats.  A child who is late goes straight to
+  // the seat.  D.st: 0 gathering, 1 nod given, 2 going in, 3 over.
+  var DL_LEAD = 3.4, DL_NOD = 1.4, DL_GAP = 0.12;
+  function dlOf(cl, startT) {
+    var D = cl.dl;
+    if (!D || D.blk !== startT) D = cl.dl = { blk: startT, st: 0, mem: [], set: 0, tN: 0, tR: 0, nod: false, tAll: 0, tFirst: 0 };
+    return D;
+  }
+  B.doorState = dlOf;
+  B.doorGo = function (n, startT) {
+    var cl = n.cls, d = nav.dline && nav.dline[cl.id]; if (!d) return null;
+    if (dlOf(cl, startT).st !== 0) return null;
+    n.dl = 1; return d.gather;
+  };
+  function seatSpot(n) { return nav.spots['seat:' + n.cls.id][n.seatIdx]; }
+  function doorUpdate() {
+    var cls = L.classes, now = clock.now, t = clock.t, ci, cl, D, st, i, n, d, tch, at, k, sl;
+    for (ci = 0; ci < cls.length; ci++) {
+      cl = cls[ci]; D = cl.dl; if (!D || D.st >= 3) continue;
+      st = cl.students; d = nav.dline[cl.id];
+      if (D.st === 0) {
+        for (i = 0; i < st.length; i++) {
+          n = st[i];
+          if (n.dl === 1 && !n.hidden && !n.path && n.node === d.gather.i) { sl = D.mem.length; D.mem.push(n); n.dl = 2; n.lphase = 1; core.goTo(n, d.slots[sl], 0); if (!D.tFirst) D.tFirst = t; }
+          else if (n.dl === 2 && !n.hidden && !n.path) { n.dl = 3; D.set++; if (D.set >= st.length) D.tAll = t; }
+        }
+        tch = cl.teacher; at = !!tch && !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - d.tspot.x, tch.z - d.tspot.z) < 1.0;
+        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) tch.waveUntil = now + 1.6; }
+      } else if (D.st === 1) {
+        if (now >= D.tN + DL_NOD) {
+          D.st = 2; D.tR = now; D.tRel = t;
+          for (i = 0; i < D.mem.length; i++) { n = D.mem[i]; if (n.hidden) continue; n.dl = 4; n.lphase = 0; core.goTo(n, seatSpot(n), n.path ? 0 : i * DL_GAP); }
+          for (i = 0; i < st.length; i++) { n = st[i]; if (n.dl === 1 && !n.hidden) { n.dl = 0; core.goTo(n, seatSpot(n), 0); } }
+        }
+      } else if (now >= D.tR + D.mem.length * DL_GAP + 1.0) D.st = 3;
+    }
+  }
+
   var piT = 0;
   B.beginRender = function (px, pz, pl, camT) { B.px = px; B.pz = pz; B.pl = pl; B.camT = camT; updatePEBalls(); };
 
@@ -864,6 +908,11 @@
   function staffPose(n, t, dt) {
     var id = n.id, moving = n.moving;
     if (n.cu && cuPose(n, t)) return;
+    if (t < n.waveUntil && !moving) {                                // the teacher at the door nods to the line (twice) and lifts a hand
+      var wu = 1 - (n.waveUntil - t) / 1.6;
+      T.hp = 0.38 * Math.max(0, Math.sin(wu * PI * 2.4)); T.aR = -2.3; T.wR = 1; T.zR = -0.3 + Math.sin(t * 9) * 0.3; T.sx = 0.01 * Math.sin(t * 0.5 + id);
+      return;
+    }
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
