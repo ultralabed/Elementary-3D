@@ -595,7 +595,7 @@
       lat = dx * fz - dz * fx; if (lat > 0.55 || lat < -0.55) continue;
       if (Math.sin(m.h) * fx + Math.cos(m.h) * fz < 0.6) continue;               // only people walking the same way
       var mfx = Math.sin(m.h), mfz = Math.cos(m.h), bal = -(dx * mfx + dz * mfz), blat = -(dx * mfz - dz * mfx);     // side by side, both are 'ahead' of each other: only one waits (the lower id goes on)
-      if (bal > 0.05 && bal <= gap + 1.5 && blat <= 0.55 && blat >= -0.55 && n.id < m.id) continue;
+      if (i >= 0 && m.lineUp && m.lphase !== 1 && m.lphase !== 3 && bal > 0.05 && bal <= gap + 1.5 && blat <= 0.55 && blat >= -0.55 && n.id < m.id) continue;
       var l2 = m.curSpd + (al - gap) * 2.2; if (l2 < 0) l2 = 0; if (l2 < lim) lim = l2;
     }
     n.curSpd = lim; n.gated = lim < spd * 0.9; return lim;     // (gated waiting is not 'stuck': see the watchdog in people.js)
@@ -634,6 +634,7 @@
       if (n) {                                          // a trip is on
         d = n.dr;
         if (!d || n.hidden || n.act !== 'class' || n.blk !== d.blk || n.scr) { drinkEnd(cl, n); continue; }       // the block changed (people.js has already sent the child on) or they vanished
+        if (d.ph !== 1 && n.talkUntil > clock.now) d.t0 += dt;     // talking pauses the 45 s safety timer in the walking phases (phase 1 has its own pause)
         var el = clock.now - d.t0;
         if (d.ph === 0) {
           if (!n.path && n.node === d.sp.i) { d.ph = 1; d.t0 = clock.now; }

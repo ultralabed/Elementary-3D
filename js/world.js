@@ -473,7 +473,9 @@
       U.piece('solid', function () {
         box(ly, p.x, 0.3, p.z, 3.2, 0.6, 3.2, '#B5654A'); box(ly, p.x, 0.58, p.z, 2.8, 0.1, 2.8, '#5A3A22');
         cyl(ly, p.x, 1.5, p.z, 0.16, 0.22, 1.9, '#8A5A3B', 7);
+        U.sway = 1;   // canopy sways like the other trees
         sph(ly, p.x, 3.1, p.z, 1.5, 1.3, 1.5, i % 2 ? '#5DBB4A' : '#6CC95A', null, 8); sph(ly, p.x + 0.7, 2.7, p.z + 0.3, 1.0, 0.9, 1.0, '#4FAE49', null, 7);
+        U.sway = 0;
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c, k) { sph(ly, p.x + c[0], 0.78, p.z + c[1], 0.3, 0.26, 0.3, ['#FF6B6B', '#FFD23F', '#FF9FD2', '#FFFFFF'][k], null, 6); });
       });
       L.addBox(p.x - 1.6, p.z - 1.6, p.x + 1.6, p.z + 1.6, true);
@@ -854,11 +856,12 @@
     if (birdT >= birdDur) { birdMesh.visible = false; birdWait = 60 + birdRand() * 60; return; }
     var fx = Math.sin(birdH), fz = Math.cos(birdH), d = birdSp * birdT, c = Math.cos(birdH), s = Math.sin(birdH);
     _bq.setFromAxisAngle(_bu, birdH);
+    var fe = Math.min(birdT, birdDur - birdT) / 2; fe = fe >= 1 ? 1 : fe * fe * (3 - 2 * fe);   // each flock grows from nothing over its first 2 s and shrinks away over its last 2 s
     for (var i = 0; i < birdN; i++) {
       var o = birdOff[i], gl = Math.sin(birdT * 0.35 + o[4]), a = Math.min(1, Math.max(0, (0.45 - gl) * 3));   // a = 1 flapping, 0 gliding
       var fy = 0.2 + a * 0.8 * Math.sin(birdT * 7 + o[3]);
       _bp.set(birdCx + fx * d + o[0] * c + o[2] * s, birdY + o[1] + Math.sin(birdT * 0.8 + o[3]) * 0.6, birdCz + fz * d - o[0] * s + o[2] * c);
-      _bs.set(1.4, fy * 1.4, 1.4);   // about 4 m wing span
+      _bs.set(1.4 * fe, fy * 1.4 * fe, 1.4 * fe);   // about 4 m wing span
       _bm.compose(_bp, _bq, _bs);
       birdMesh.setMatrixAt(i, _bm);
     }

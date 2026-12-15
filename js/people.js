@@ -812,7 +812,7 @@
   function computeTick() { busTick(); var t = clock.t; tickRecess = false; for (var g = 0; g < SCHED.length && !tickRecess; g++) tickRecess = staffAct(g, t) === 'recess'; }
 
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
-  var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.6;      // the teacher sets off this many game minutes before the first child
+  var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.2;      // the teacher sets off this many game minutes before the first child
   function escortSpot(n, act) { var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
