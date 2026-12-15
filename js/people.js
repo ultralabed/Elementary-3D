@@ -139,7 +139,7 @@
     staff('Secretary', 'Mr.', { stroll: ['stroll:office'] });
     staff('Nurse', 'Ms.', { stroll: ['stroll:nurse'] });
     for (var h = 0; h < 3; h++) staff('Cafeteria Helper', undefined, { stroll: ['stroll:cafe'], helper: true });
-    staff('Custodian', 'Mr.', { stroll: ['stroll:hall', 'rec:yard', 'stroll:cafe', 'rec:playground'], roam: true, cu: { s: 7919, held: false, st: '', mopOn: false, sd: 0, cx: NaN, cz: 0, ch: 0, bh: 0, pk: null } });
+    staff('Custodian', 'Mr.', { stroll: ['stroll:hall', 'rec:yard', 'stroll:cafe', 'rec:playground'], roam: true, cu: { s: 7919, held: false, st: '', then: '', mopOn: false, sd: 0, cx: NaN, cz: 0, ch: 0, bh: 0, pk: null } });
     // shirt colours for roles
     npcs.forEach(function (n) {
       if (n.role === 'PE Coach') n.shirt = '#E24B4B'; else if (n.role === 'Nurse') n.shirt = '#7FD6C4';
@@ -444,11 +444,12 @@
   P.setBall = function (k, x, y, z) { wm(parts.ball.instanceMatrix.array, k * 16, x, y, z, 0, 0, 0, 1, 1, 1, 1); };
   P.hideBall = function (k) { wz0(parts.ball.instanceMatrix.array, k * 16); };
 
-  // ---- the custodian's cart (render only: it is not part of the simulation, nobody collides with it)
+  // ---- the custodian's cart (drawing only: nobody collides with it).  Where the cart IS (held by him, or parked at the pose of its place) is worked out in behavior.js (B.cartHeld / B.cartPark);
+  // the code below only moves the DRAWN cart toward that pose (c.cx, c.cz, c.ch, c.sd are drawing state that nothing else reads), at most 0.2 m per frame
   // Drawn with spare instances of existing parts (see makeParts), so it costs no draw call.  The cart is pushed ahead of him (his hands on the handle), stands beside him while he mops,
-  // and waits at its parking place (nav.spots['cart:store']) whenever he is not working with it.  Everything is written in metres; the cart frame has +z ahead and +x to its left.
+  // and waits at the parking pose of its place (nav.spots['cart:hall'], see behavior.js cuPoseOf) whenever he is not working with it.  Everything is written in metres; the cart frame has +z ahead and +x to its left.
   var CU_D = 0.47, CU_GL = 0.08, CU_GY = 0.50, CU_GF = 0.20;       // cart centre ahead of him = CU_GF * s + CU_D; his hands on the handle (unscaled body units): sideways, height, ahead
-  P.CU = { GL: CU_GL, GY: CU_GY, GF: CU_GF };
+  P.CU = { GL: CU_GL, GY: CU_GY, GF: CU_GF, D: CU_D };
   function wy(arr, o, x, y, z, h, sx, sy, sz) { wm(arr, o, x, y, z, 0, Math.sin(h * 0.5), 0, Math.cos(h * 0.5), sx, sy, sz); }
   function wcyl(arr, o, tx, ty, tz, bx, by, bz, rad) {      // an arm-shaped cylinder from the top end (tx, ty, tz) to the bottom end (bx, by, bz)
     var dx = bx - tx, dy = by - ty, dz = bz - tz, len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; dx /= len; dy /= len; dz /= len;
@@ -456,24 +457,27 @@
     wm(arr, o, tx, ty, tz, qx / ql, 0, qz / ql, qw / ql, rad / 0.04, len / 0.155, rad / 0.04);
   }
   function angDiff(a, b) { var d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
+  var cartP = { x: 0, z: 0, h: 0 };
   function drawCart(dt) {
     var n = custodian; if (!n) return;
     var pa = parts.pack.instanceMatrix.array, ra = parts.armR.instanceMatrix.array, ha = parts.head.instanceMatrix.array, i, c = n.cu;
-    if (!c.pk && B) B.custStart(n);
-    var pk = c.pk;
+    var pk = B ? B.cartPark(n) : null;
     if (n.hidden || !pk) { for (i = 0; i < 2; i++) wz0(pa, (N + i) * 16); for (i = 0; i < 5; i++) wz0(ra, (N + i) * 16); wz0(ha, N * 16); return; }
-    var s = n.s, D = CU_GF * s + CU_D, tx, tz, th, k = Math.min(1, dt * 8), bx = n.x + n.rox, bz = n.z + n.roz;
-    if (c.held) {
-      c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 6); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
-      var ph = n.h, px = bx + Math.sin(ph) * D, pz = bz + Math.cos(ph) * D, bh = c.bh, qx = bx - Math.cos(bh) * 0.95 + Math.sin(bh) * 0.25, qz = bz + Math.sin(bh) * 0.95 + Math.cos(bh) * 0.25;
-      tx = px + (qx - px) * c.sd; tz = pz + (qz - pz) * c.sd; th = ph + angDiff(bh, ph) * c.sd;
+    var s = n.s, D = CU_GF * s + CU_D, tx, tz, th, k = Math.min(1, dt * 8), bx = n.x + n.rox, bz = n.z + n.roz, mx = 12 * dt;
+    if (c.held || c.st === 'grab') {                    // pushed ahead of him, beside him while he mops, or (grabbing) pulled to his hands
+      if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 6); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
+      B.cartHeld(n, bx, bz, c.held ? c.sd : 0, s, cartP); tx = cartP.x; tz = cartP.z; th = cartP.h;
     } else { tx = pk.x; tz = pk.z; th = pk.h; }
-    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz);
-    if (dd > 3 || isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; }
-    else if (c.held && c.sd === 0 && dd < 0.3) { c.cx = tx; c.cz = tz; c.ch = th; }       // pushed: rigid in front of him
-    else { c.cx += (tx - c.cx) * k; c.cz += (tz - c.cz) * k; c.ch += angDiff(th, c.ch) * k; }
+    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st;
+    if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; }       // (the first drawing, or a jump in time)
+    else {
+      var rigid = c.held && c.sd === 0;                 // pushed: rigid in front of him, but never faster than 12 m/s (a sharp turn swings the place by a few decimetres)
+      st = dd * (rigid ? 1 : k); if (st > mx) st = mx;
+      if (dd > 1e-6) { c.cx += (tx - c.cx) / dd * st; c.cz += (tz - c.cz) / dd * st; }
+      if (rigid && dd < 0.3) c.ch = th; else c.ch += angDiff(th, c.ch) * k;
+    }
     var cx = c.cx, cz = c.cz, ch = c.ch;
-    if (c.held) { var q = L.resolve(cx, cz, 0.36, true, 0); cx = q.x; cz = q.z; }      // never drawn through a wall at a corner
+    if (c.held) { var q = L.resolve(cx, cz, 0.36, false, 0); cx = q.x; cz = q.z; }      // never drawn through a wall or a locker at a corner
     var sh = Math.sin(ch), co = Math.cos(ch), y0 = n.y;
     function X(lx, lz) { return cx + lx * co + lz * sh; }
     function Z(lx, lz) { return cz - lx * sh + lz * co; }
@@ -878,15 +882,14 @@
   function backCtx(n, t, b, ci) {
     var cur = b[ci], nb = ci + 1, st = n.cls.students, i, s, first = Infinity;
     if (cur[1] === 'specials' && nb < b.length && b[nb][1] === 'class') {
-      if (t < cur[0] + 4.5 || t < b[nb][0] - 25) return null;
+      if (t < cur[0] + 4.5) return null;
       for (i = 0; i < st.length; i++) { s = st[i]; if (s.lvB === nb && s.lvT < first) first = s.lvT; }
       if (first === Infinity) first = b[nb][0] - 6;
       var leave = first - ESCORT_HEAD;
       if (t >= leave || (n.ctx === 'escort:back' && t >= leave - 3)) return 'escort:back';
       if (n.ctx === 'escort:pickup') return 'escort:pickup';
-      if (!n.dest) return null;
-      var d = escortSpot(n, 'specials');
-      var go = leave - (routeLen(n.dest.i, d.i) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4 + PICKUP_EARLY);
+      var d = escortSpot(n, 'specials'), from = nav.spots['stroll:' + n.cls.id][0];      // the route is measured from her classroom (n.dest is the special room itself right after the drop-off); a teacher whose time has come while she is still there simply stays
+      var go = leave - (routeLen(from.i, d.i) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4 + PICKUP_EARLY);
       return t >= go ? 'escort:pickup' : null;
     }
     if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'specials' && n.ctx === 'escort:back' && t < cur[0] + 1.5) {

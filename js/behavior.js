@@ -886,11 +886,13 @@
   //   class time, when the halls are quiet (CU_WINDOWS): he fetches the cart from where it stands, pushes it slowly (0.6 of his speed) from one place of nav.spots['cart:hall'] to the next
   //     and at some of them stops, puts the cart beside him and mops for 8..15 s (the whole body turns left and right, the mop and the arms with it);
   //   a little after the last lunch wave: he wipes the ends of the cafeteria tables one after the other (nav.spots['wipe:cafe'], about 6..10 s each, a circling arm), the cart waits where it is parked;
-  //   at every other time the cart is parked against the nearest hall wall (right where the window ended) and he does what he did before: arrival and dismissal posts, wandering.
+  //   in the last CU_STOW minutes of a window (and before the table wiping) he pushes the cart to the nearest place of that list that has a parking pose and parks it there; at every other time it stays parked, he does what he did before: arrival and dismissal posts, wandering.
+  // The cart belongs to the simulation: it is held (pushed ahead of him, or beside him while mopping) or parked at the pose worked out for its place (cuPoseOf: against a wall, clear of every collider, at most 1.5 m from the place).
+  // people.js only smooths the DRAWN cart toward B.cartPark / B.cartHeld and never writes anything back.
   // His own little random generator (n.cu.s) is used for all of it, never the shared one.
   var CU_SPD = 0.6, CU_MOP_TURN = 0.42, CU_MOP_W = 3.6, CU_MOP_P = 0.55;
   var CU_WINDOWS = [[516, 536], [556, 576], [596, 620], [810, 876]];      // the quiet stretches of class time (minutes of the day), each ending a few minutes before the hallways fill again
-  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
+  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6, CU_STOW = 4, CU_REACH = 1.5;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
   function cuRnd(c) { c.s = (Math.imul(c.s, 1664525) + 1013904223) >>> 0; return c.s / 4294967296; }
   function cuWindow(t) {
     var e = P.LUNCH_END, i;
@@ -898,49 +900,101 @@
     for (i = 0; i < CU_WINDOWS.length; i++) if (t >= CU_WINDOWS[i][0] - CU_LEAD && t < CU_WINDOWS[i][1]) return 'cart';
     return null;
   }
-  // a cart pose against the nearest wall: from (x, z) march to each side until the wall stops it, take the nearest one, stand lengthwise along the wall
+  // The cart's footprint (cart frame, +z ahead, +x to its left): the corners, the handle bar and the bucket
+  var CU_FOOT = [[0.27, 0.4], [-0.27, 0.4], [0.27, -0.4], [-0.27, -0.4], [0.2, -0.47], [-0.2, -0.47], [0, 0.27], [0.27, 0], [-0.27, 0], [0, 0.4], [0, -0.4]];
+  function cuFootOk(x, z, h) {                          // no point of the footprint inside any collider (the player-only ones such as the lockers too)
+    var sh = Math.sin(h), co = Math.cos(h), k, px, pz, q;
+    for (k = 0; k < CU_FOOT.length; k++) {
+      px = x + CU_FOOT[k][0] * co + CU_FOOT[k][1] * sh; pz = z - CU_FOOT[k][0] * sh + CU_FOOT[k][1] * co;
+      q = L.resolve(px, pz, 0.01, false, 0);
+      if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.004) return false;
+    }
+    return true;
+  }
+  // a cart pose against the nearest wall: from (x, z) march up to CU_REACH metres to each side until a wall stops it, stand lengthwise along the wall at the nearest of those places where the footprint is clear;
+  // null when there is none (that place is then no parking place; the march stops at CU_REACH so it can never pass through a door gap)
   function cuWallPose(x, z) {
-    var r0 = L.resolve(x, z, 0.36, true, 0), bx = r0.x, bz = r0.z, best = null, bd = 9, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], k, d, st, px, pz, q, lx, lz;      // (L.resolve returns one shared object: read it at once)
+    var r0 = L.resolve(x, z, 0.36, false, 0), bx = r0.x, bz = r0.z, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], cand = [], k, d, st, px, pz, q, lx, lz, steps = Math.round(CU_REACH * 10);
     for (k = 0; k < 4; k++) {
       d = dirs[k]; lx = bx; lz = bz;
-      for (st = 1; st <= 36; st++) {
-        px = bx + d[0] * st * 0.1; pz = bz + d[1] * st * 0.1; q = L.resolve(px, pz, 0.36, true, 0);
+      for (st = 1; st <= steps; st++) {
+        px = bx + d[0] * st * 0.1; pz = bz + d[1] * st * 0.1; q = L.resolve(px, pz, 0.36, false, 0);
         if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.02) break;
         lx = px; lz = pz;
       }
-      if (st <= 36 && st * 0.1 < bd) { bd = st * 0.1; best = { x: lx, z: lz, h: d[0] ? 0 : PI / 2 }; }
+      if (st <= steps) cand.push({ x: lx, z: lz, h: d[0] ? 0 : PI / 2, d: Math.hypot(lx - x, lz - z) });
     }
-    return best || { x: bx, z: bz, h: 0 };
+    cand.sort(function (a, b) { return a.d - b.d; });
+    for (k = 0; k < cand.length; k++) if (cand[k].d <= CU_REACH && cuFootOk(cand[k].x, cand[k].z, cand[k].h)) return { x: cand[k].x, z: cand[k].z, h: cand[k].h };
+    return null;
   }
+  function cuPoseOf(sp) { if (sp.cp === undefined) sp.cp = cuWallPose(sp.x, sp.z); return sp.cp; }      // worked out once per place, when first needed (the walls are all there by then); null = no parking here
   function cuOpen(t) { for (var i = 0; i < CU_WINDOWS.length; i++) if (t < CU_WINDOWS[i][1]) return CU_WINDOWS[i][0]; return 0; }      // the opening minute of the window that is on (or next)
-  function cuPark(n) {                                  // the cart starts the day against the wall of the main hall at the lobby
-    var c = n.cu, l = nav.spots['cart:hall'], k;
-    for (k = 0; k < l.length; k++) if (l[k].x === 8 && l[k].z === 10) c.at = l[k];
-    c.pk0 = null; c.pk = null;
-  }
-  B.custStart = function (n) {                          // the cart's place at the start of the day (worked out when the first frame is drawn: the walls are all there by then)
-    var c = n.cu; if (!c.pk0) c.pk0 = cuWallPose(c.at.x, c.at.z);
-    c.pk = { x: c.pk0.x, z: c.pk0.z, h: c.pk0.h };
+  function cuStart(c) { var l = nav.spots['cart:hall'], k; for (k = 0; k < l.length; k++) if (l[k].x === 8 && l[k].z === 10) c.at = l[k]; c.pk = null; }      // the cart starts the day against the wall of the main hall at the lobby
+  function cuPark(n) { cuStart(n.cu); }
+  function cuPk(c) { if (!c.pk) c.pk = cuPoseOf(c.at); return c.pk; }      // where the parked cart stands (the pose of its place)
+  B.cartPark = function (n) { return cuPk(n.cu); };
+  B.cartPoseAt = function (x, z) { return cuWallPose(x, z); };      // (test hook: the parking pose for a point, or null)
+  // the held cart, from his position (bx, bz) and heading: pushed ahead of him, or (sd = 1) beside him while he mops; sd blends the two.  out: { x, z, h }
+  B.cartHeld = function (n, bx, bz, sd, s, out) {
+    var c = n.cu, D = P.CU.GF * s + P.CU.D, ph = n.h, px = bx + Math.sin(ph) * D, pz = bz + Math.cos(ph) * D, bh = c.bh, qx = bx - Math.cos(bh) * 0.95 + Math.sin(bh) * 0.25, qz = bz + Math.sin(bh) * 0.95 + Math.cos(bh) * 0.25;
+    var d = bh - ph; d = Math.atan2(Math.sin(d), Math.cos(d));
+    out.x = px + (qx - px) * sd; out.z = pz + (qz - pz) * sd; out.h = ph + d * sd;
   };
   function cuReset() {
     npcs.forEach(function (n) {
       if (!n.cu) return;
-      var c = n.cu; c.held = false; c.st = ''; c.mopOn = false; c.wipeOn = false; c.sd = 0; c.cx = NaN; c.wi = 0; c.until = 0; c.t0 = 0; c.hb = 0; c.bh = 0;
-      var l = nav.spots['cart:hall'], k; for (k = 0; k < l.length; k++) if (l[k].x === 8 && l[k].z === 10) c.at = l[k];
-      if (c.pk0) c.pk = { x: c.pk0.x, z: c.pk0.z, h: c.pk0.h }; else c.pk = null;
+      var c = n.cu; c.held = false; c.st = ''; c.mopOn = false; c.wipeOn = false; c.sd = 0; c.cx = NaN; c.wi = 0; c.until = 0; c.t0 = 0; c.hb = 0; c.bh = 0; c.then = '';
+      cuStart(c);
     });
   }
+  // can he walk from the node `from` to the place q without leaving the building?  (every node of the route, and the middle of every leg, is inside a room or hall; cached)
+  function cuFrom(n) { return n.path ? n.path[Math.min(n.pi, n.path.length - 1)] : n.node; }      // the node a new route starts from (a walker on his way first reaches the node ahead of him: see goTo)
+  var cuIn = {};
+  function cuIndoor(from, q) {
+    var key = from * 4096 + q.i, v = cuIn[key], rt, k, a, b;
+    if (from < 0) return true;
+    if (v !== undefined) return v;
+    rt = nav.route(from, q.i); v = !!rt;
+    for (k = 0; v && k < rt.length; k++) {
+      a = nav.nodes[rt[k]]; if (!L.roomAt(a.x, a.z, 0)) v = false;
+      if (v && k > 0) { b = nav.nodes[rt[k - 1]]; if (!L.roomAt((a.x + b.x) / 2, (a.z + b.z) / 2, 0)) v = false; }
+    }
+    return (cuIn[key] = v);
+  }
+  var cuLen = {};
+  function cuRouteLen(from, q) {
+    var key = from * 4096 + q.i, v = cuLen[key], rt, k;
+    if (from < 0) return Math.hypot(q.x, q.z);
+    if (v !== undefined) return v;
+    rt = nav.route(from, q.i); v = 0;
+    if (rt) for (k = 1; k < rt.length; k++) v += Math.hypot(nav.nodes[rt[k]].x - nav.nodes[rt[k - 1]].x, nav.nodes[rt[k]].z - nav.nodes[rt[k - 1]].z); else v = 1e9;
+    return (cuLen[key] = v);
+  }
+  // the place where he parks the cart: the nearest by walking (indoors only) of the places that have a parking pose; with `loose` the straight-line nearest of them to (x, z) whatever the route
+  function cuParkSpot(n, loose) {
+    var l = nav.spots['cart:hall'], k, q, d, best = null, bd = 1e9;
+    for (k = 0; k < l.length; k++) {
+      q = l[k]; if (!cuPoseOf(q)) continue;
+      if (loose) d = Math.hypot(q.x - n.x, q.z - n.z);
+      else { if (cuFrom(n) < 0 || !cuIndoor(cuFrom(n), q)) continue; d = cuRouteLen(cuFrom(n), q); }
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best || (loose ? null : cuParkSpot(n, true));
+  }
   B.custCtx = function (n, t) {
-    var w = cuWindow(t);
+    var w = cuWindow(t), i;
+    if (w === 'cart') for (i = 0; i < CU_WINDOWS.length; i++) if (t >= CU_WINDOWS[i][1] - CU_STOW && t < CU_WINDOWS[i][1]) return n.cu.held ? 'stow' : null;      // the last minutes of a window: he takes the cart to a parking place (no new fetch)
     if (w) return w;
-    return n.cu.held ? 'stow' : null;                   // a window is over and he still has the cart: park it (one step), then the ordinary day goes on
+    return n.cu.held ? 'stow' : null;                   // a window is over and he still has the cart: park it, then the ordinary day goes on
   };
-  function cuGo(n, key, avoid) {                        // walk to another place of the list (not the one he is at, if possible not close to it)
-    var c = n.cu, l = nav.spots[key], sp = null, k, q;
+  function cuGo(n, key) {                               // walk to another place of the list (not the one he is at, if possible not close to it; never by a route that leaves the building)
+    var c = n.cu, l = nav.spots[key], sp = null, k, q, bd = 1e9, d;
     for (k = 0; k < 6; k++) {
       q = l[Math.floor(cuRnd(c) * l.length)];
-      if (q !== n.dest && (k > 4 || Math.hypot(q.x - n.x, q.z - n.z) > 7)) { sp = q; break; }
+      if (q !== n.dest && (k > 4 || Math.hypot(q.x - n.x, q.z - n.z) > 7) && cuIndoor(cuFrom(n), q)) { sp = q; break; }
     }
+    if (!sp) for (k = 0; k < l.length; k++) { q = l[k]; if (q !== n.dest && cuIndoor(cuFrom(n), q) && (d = cuRouteLen(cuFrom(n), q)) < bd) { bd = d; sp = q; } }
     if (sp) core.goTo(n, sp, 0);
   }
   function cuNext(n) {                                  // the next walk of the state he is in
@@ -949,12 +1003,9 @@
     else if (c.st === 'go') { n.spdF = CU_SPD; cuGo(n, 'cart:hall'); }
     else if (c.st === 'wgo') { n.spdF = 1; core.goTo(n, nav.spots['wipe:cafe'][c.wi % nav.spots['wipe:cafe'].length], 0); }
   }
-  function cuStow(n) {                                  // leave the cart against the nearest wall, where it is now
-    var c = n.cu, l = nav.spots['cart:hall'], k, best = null, bd = 1e9, q;
-    c.mopOn = false; c.wipeOn = false; c.held = false; c.st = ''; n.spdF = 1;
-    if (isNaN(c.cx)) { c.pk = cuWallPose(n.x, n.z); } else c.pk = cuWallPose(c.cx, c.cz);
-    for (k = 0; k < l.length; k++) { q = Math.hypot(l[k].x - c.pk.x, l[k].z - c.pk.z); if (q < bd) { bd = q; best = l[k]; } }
-    c.at = best;
+  function cuStow(n) {                                  // set the cart down at its place (c.at): it stands at that place's pose from now on
+    var c = n.cu;
+    c.mopOn = false; c.wipeOn = false; c.held = false; c.st = ''; n.spdF = 1; c.pk = cuPoseOf(c.at);
   }
   // returns true when it took over (cart or table work); then planStaff leaves the destination to cuNext
   B.custEnter = function (n, ctx, snap) {
@@ -962,11 +1013,15 @@
     c.mopOn = false; c.wipeOn = false; c.sd = 0; n.faceTo = null;
     if (ctx !== 'cart' && ctx !== 'wipe' && ctx !== 'stow') { c.st = ''; return false; }
     if (snap) {                                         // jumped in time: he is already at work
+      if (ctx === 'stow') { sp = cuParkSpot(n, true) || c.at; core.placeAt(n, sp); c.at = sp; cuStow(n); c.cx = NaN; return true; }
       if (ctx === 'cart') { l = nav.spots['cart:hall']; sp = l[Math.floor(cuRnd(c) * l.length)]; core.placeAt(n, sp); c.held = true; c.st = 'pause'; c.until = clock.now + 1 + 3 * cuRnd(c); n.spdF = CU_SPD; }
-      else { l = nav.spots['wipe:cafe']; c.wi = Math.floor(cuRnd(c) * l.length); core.placeAt(n, l[c.wi]); c.held = false; c.st = 'wipe'; c.t0 = clock.now; c.until = clock.now + 6 + 4 * cuRnd(c); c.wipeOn = true; n.spdF = 1; n.faceTo = l[c.wi].h; }
+      else { if (c.held) { c.at = cuParkSpot(n, true) || c.at; c.pk = cuPoseOf(c.at); } l = nav.spots['wipe:cafe']; c.wi = Math.floor(cuRnd(c) * l.length); core.placeAt(n, l[c.wi]); c.held = false; c.st = 'wipe'; c.t0 = clock.now; c.until = clock.now + 6 + 4 * cuRnd(c); c.wipeOn = true; n.spdF = 1; n.faceTo = l[c.wi].h; }
       c.cx = NaN; return true;
     }
-    if (ctx === 'stow' || c.held && ctx === 'wipe') { cuStow(n); if (ctx === 'stow') return true; }
+    if (c.held && (ctx === 'stow' || ctx === 'wipe')) {      // the cart goes to a parking place first (before the table wiping too), then the ordinary day goes on / the wiping begins
+      sp = cuParkSpot(n, false); c.at = sp; c.then = ctx; c.st = 'park'; n.spdF = CU_SPD; core.goTo(n, sp, 0); return true;
+    }
+    if (ctx === 'stow') { c.st = ''; return true; }
     if (ctx === 'cart') c.st = c.held ? 'go' : 'fetch';
     else { c.st = 'wgo'; c.wi = Math.floor(cuRnd(c) * nav.spots['wipe:cafe'].length); }
     cuNext(n); return true;
@@ -979,7 +1034,7 @@
     if (n.path) return false;
     n.moving = false;
     var st = c.st, there = n.dest && n.node === n.dest.i;
-    if (st === 'fetch') { if (there && n.dest === c.at) { c.st = 'grab'; c.until = now + 0.8; n.faceTo = Math.atan2(c.pk.x - n.x, c.pk.z - n.z); } else cuNext(n); }
+    if (st === 'fetch') { if (there && n.dest === c.at) { var pk = cuPk(c); c.st = 'grab'; c.until = now + 0.8; n.faceTo = Math.atan2(pk.x - n.x, pk.z - n.z); } else cuNext(n); }
     else if (st === 'grab') { cuFace(n, dt); if (now > c.until && clock.t >= cuOpen(clock.t)) { c.held = true; c.st = 'go'; cuNext(n); } }
     else if (st === 'go') {
       if (!there || !n.dest || n.dest.key !== 'cart:hall') cuNext(n);
@@ -1000,6 +1055,12 @@
     else if (st === 'wipe') {
       cuFace(n, dt);
       if (now > c.until) { c.wipeOn = false; c.wi = (c.wi + 1) % nav.spots['wipe:cafe'].length; c.st = 'wgo'; cuNext(n); }
+    }
+    else if (st === 'park') {
+      if (there && n.dest === c.at) {
+        cuStow(n);
+        if (c.then === 'wipe') { c.st = 'wgo'; c.wi = Math.floor(cuRnd(c) * nav.spots['wipe:cafe'].length); cuNext(n); }
+      } else core.goTo(n, c.at, 0);
     }
     else if (st === '') { cuFace(n, dt); }
     return true;
