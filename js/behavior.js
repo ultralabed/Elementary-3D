@@ -44,6 +44,7 @@
       var h = nav.hubByName(nm); if (h) peRing.push(h);
     });
     drinkInit();
+    npcs.forEach(function (n) { if (n.cu) cuPark(n); });
     B.reset();
   };
   B.reset = function () {
@@ -61,7 +62,7 @@
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
-    drinkReset();
+    drinkReset(); cuReset();
   };
 
   // ============================================================ lunch / serving line
@@ -862,6 +863,7 @@
 
   function staffPose(n, t, dt) {
     var id = n.id, moving = n.moving;
+    if (n.cu && cuPose(n, t)) return;
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
@@ -877,6 +879,161 @@
       if (n.role === 'Cafeteria Helper' && n.act !== undefined && t > 0) { var sc = (t + id) % 3.2; if (sc < 1.4) { T.aR = -0.9 + 0.55 * Math.sin(sc / 1.4 * PI); T.wR = 1; T.hp = 0.2; } }
       T.sx = 0.02 * Math.sin(t * 0.5 + id); T.hy = 0.6 * Math.sin(t * 0.35 + id * 1.3) * Math.sin(t * 0.11 + id);
     }
+  }
+
+  // ============================================================ the custodian and his cart
+  // The cart is drawn by people.js (render only, no collider, no nav block).  Here is his routine:
+  //   class time, when the halls are quiet (CU_WINDOWS): he fetches the cart from where it stands, pushes it slowly (0.6 of his speed) from one place of nav.spots['cart:hall'] to the next
+  //     and at some of them stops, puts the cart beside him and mops for 8..15 s (the whole body turns left and right, the mop and the arms with it);
+  //   a little after the last lunch wave: he wipes the ends of the cafeteria tables one after the other (nav.spots['wipe:cafe'], about 6..10 s each, a circling arm), the cart waits where it is parked;
+  //   at every other time the cart is parked against the nearest hall wall (right where the window ended) and he does what he did before: arrival and dismissal posts, wandering.
+  // His own little random generator (n.cu.s) is used for all of it, never the shared one.
+  var CU_SPD = 0.6, CU_MOP_TURN = 0.42, CU_MOP_W = 3.6, CU_MOP_P = 0.55;
+  var CU_WINDOWS = [[516, 536], [556, 576], [596, 620], [810, 876]];      // the quiet stretches of class time (minutes of the day), each ending a few minutes before the hallways fill again
+  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
+  function cuRnd(c) { c.s = (Math.imul(c.s, 1664525) + 1013904223) >>> 0; return c.s / 4294967296; }
+  function cuWindow(t) {
+    var e = P.LUNCH_END, i;
+    if (t >= e + CU_WIPE_AFTER && t < e + CU_WIPE_AFTER + CU_WIPE_LEN) return 'wipe';
+    for (i = 0; i < CU_WINDOWS.length; i++) if (t >= CU_WINDOWS[i][0] - CU_LEAD && t < CU_WINDOWS[i][1]) return 'cart';
+    return null;
+  }
+  // a cart pose against the nearest wall: from (x, z) march to each side until the wall stops it, take the nearest one, stand lengthwise along the wall
+  function cuWallPose(x, z) {
+    var r0 = L.resolve(x, z, 0.36, true, 0), bx = r0.x, bz = r0.z, best = null, bd = 9, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], k, d, st, px, pz, q, lx, lz;      // (L.resolve returns one shared object: read it at once)
+    for (k = 0; k < 4; k++) {
+      d = dirs[k]; lx = bx; lz = bz;
+      for (st = 1; st <= 36; st++) {
+        px = bx + d[0] * st * 0.1; pz = bz + d[1] * st * 0.1; q = L.resolve(px, pz, 0.36, true, 0);
+        if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.02) break;
+        lx = px; lz = pz;
+      }
+      if (st <= 36 && st * 0.1 < bd) { bd = st * 0.1; best = { x: lx, z: lz, h: d[0] ? 0 : PI / 2 }; }
+    }
+    return best || { x: bx, z: bz, h: 0 };
+  }
+  function cuOpen(t) { for (var i = 0; i < CU_WINDOWS.length; i++) if (t < CU_WINDOWS[i][1]) return CU_WINDOWS[i][0]; return 0; }      // the opening minute of the window that is on (or next)
+  function cuPark(n) {                                  // the cart starts the day against the wall of the main hall at the lobby
+    var c = n.cu, l = nav.spots['cart:hall'], k;
+    for (k = 0; k < l.length; k++) if (l[k].x === 8 && l[k].z === 10) c.at = l[k];
+    c.pk0 = null; c.pk = null;
+  }
+  B.custStart = function (n) {                          // the cart's place at the start of the day (worked out when the first frame is drawn: the walls are all there by then)
+    var c = n.cu; if (!c.pk0) c.pk0 = cuWallPose(c.at.x, c.at.z);
+    c.pk = { x: c.pk0.x, z: c.pk0.z, h: c.pk0.h };
+  };
+  function cuReset() {
+    npcs.forEach(function (n) {
+      if (!n.cu) return;
+      var c = n.cu; c.held = false; c.st = ''; c.mopOn = false; c.wipeOn = false; c.sd = 0; c.cx = NaN; c.wi = 0; c.until = 0; c.t0 = 0; c.hb = 0; c.bh = 0;
+      var l = nav.spots['cart:hall'], k; for (k = 0; k < l.length; k++) if (l[k].x === 8 && l[k].z === 10) c.at = l[k];
+      if (c.pk0) c.pk = { x: c.pk0.x, z: c.pk0.z, h: c.pk0.h }; else c.pk = null;
+    });
+  }
+  B.custCtx = function (n, t) {
+    var w = cuWindow(t);
+    if (w) return w;
+    return n.cu.held ? 'stow' : null;                   // a window is over and he still has the cart: park it (one step), then the ordinary day goes on
+  };
+  function cuGo(n, key, avoid) {                        // walk to another place of the list (not the one he is at, if possible not close to it)
+    var c = n.cu, l = nav.spots[key], sp = null, k, q;
+    for (k = 0; k < 6; k++) {
+      q = l[Math.floor(cuRnd(c) * l.length)];
+      if (q !== n.dest && (k > 4 || Math.hypot(q.x - n.x, q.z - n.z) > 7)) { sp = q; break; }
+    }
+    if (sp) core.goTo(n, sp, 0);
+  }
+  function cuNext(n) {                                  // the next walk of the state he is in
+    var c = n.cu;
+    if (c.st === 'fetch') { n.spdF = 1; core.goTo(n, c.at, 0); }
+    else if (c.st === 'go') { n.spdF = CU_SPD; cuGo(n, 'cart:hall'); }
+    else if (c.st === 'wgo') { n.spdF = 1; core.goTo(n, nav.spots['wipe:cafe'][c.wi % nav.spots['wipe:cafe'].length], 0); }
+  }
+  function cuStow(n) {                                  // leave the cart against the nearest wall, where it is now
+    var c = n.cu, l = nav.spots['cart:hall'], k, best = null, bd = 1e9, q;
+    c.mopOn = false; c.wipeOn = false; c.held = false; c.st = ''; n.spdF = 1;
+    if (isNaN(c.cx)) { c.pk = cuWallPose(n.x, n.z); } else c.pk = cuWallPose(c.cx, c.cz);
+    for (k = 0; k < l.length; k++) { q = Math.hypot(l[k].x - c.pk.x, l[k].z - c.pk.z); if (q < bd) { bd = q; best = l[k]; } }
+    c.at = best;
+  }
+  // returns true when it took over (cart or table work); then planStaff leaves the destination to cuNext
+  B.custEnter = function (n, ctx, snap) {
+    var c = n.cu, l, sp;
+    c.mopOn = false; c.wipeOn = false; c.sd = 0; n.faceTo = null;
+    if (ctx !== 'cart' && ctx !== 'wipe' && ctx !== 'stow') { c.st = ''; return false; }
+    if (snap) {                                         // jumped in time: he is already at work
+      if (ctx === 'cart') { l = nav.spots['cart:hall']; sp = l[Math.floor(cuRnd(c) * l.length)]; core.placeAt(n, sp); c.held = true; c.st = 'pause'; c.until = clock.now + 1 + 3 * cuRnd(c); n.spdF = CU_SPD; }
+      else { l = nav.spots['wipe:cafe']; c.wi = Math.floor(cuRnd(c) * l.length); core.placeAt(n, l[c.wi]); c.held = false; c.st = 'wipe'; c.t0 = clock.now; c.until = clock.now + 6 + 4 * cuRnd(c); c.wipeOn = true; n.spdF = 1; n.faceTo = l[c.wi].h; }
+      c.cx = NaN; return true;
+    }
+    if (ctx === 'stow' || c.held && ctx === 'wipe') { cuStow(n); if (ctx === 'stow') return true; }
+    if (ctx === 'cart') c.st = c.held ? 'go' : 'fetch';
+    else { c.st = 'wgo'; c.wi = Math.floor(cuRnd(c) * nav.spots['wipe:cafe'].length); }
+    cuNext(n); return true;
+  };
+  function cuFace(n, dt) { if (n.faceTo != null) n.h += wrap(n.faceTo - n.h) * Math.min(1, dt * 8); }
+  // returns true when he stands and this step is his (no path); false = walk the ordinary way
+  B.custStep = function (n, dt) {
+    var c = n.cu, ctx = n.ctx, now = clock.now;
+    if (ctx !== 'cart' && ctx !== 'wipe' && ctx !== 'stow') { c.mopOn = false; c.wipeOn = false; return false; }
+    if (n.path) return false;
+    n.moving = false;
+    var st = c.st, there = n.dest && n.node === n.dest.i;
+    if (st === 'fetch') { if (there && n.dest === c.at) { c.st = 'grab'; c.until = now + 0.8; n.faceTo = Math.atan2(c.pk.x - n.x, c.pk.z - n.z); } else cuNext(n); }
+    else if (st === 'grab') { cuFace(n, dt); if (now > c.until && clock.t >= cuOpen(clock.t)) { c.held = true; c.st = 'go'; cuNext(n); } }
+    else if (st === 'go') {
+      if (!there || !n.dest || n.dest.key !== 'cart:hall') cuNext(n);
+      else if (cuRnd(c) < CU_MOP_P) { c.st = 'mop'; c.t0 = now; c.until = now + 8 + 7 * cuRnd(c); c.hb = n.h; c.bh = Math.round(n.h / (PI / 2)) * (PI / 2); c.mopOn = true; }
+      else { c.st = 'pause'; c.until = now + 1.2 + 2.5 * cuRnd(c); }
+    }
+    else if (st === 'pause') { if (now > c.until) { c.st = 'go'; cuNext(n); } }
+    else if (st === 'mop') {
+      var u = now - c.t0, env = Math.min(1, u / 0.7, (c.until - now) / 0.7); if (env < 0) env = 0;
+      c.hb += wrap(c.bh - c.hb) * Math.min(1, dt * 6);
+      n.h = c.hb + CU_MOP_TURN * env * Math.sin(CU_MOP_W * u);
+      if (now > c.until) { c.mopOn = false; c.st = 'mopend'; c.until = now + 0.6; n.faceTo = c.bh; }
+    }
+    else if (st === 'mopend') { cuFace(n, dt); if (now > c.until) { c.st = 'go'; cuNext(n); } }
+    else if (st === 'wgo') {
+      if (there && n.dest && n.dest.key === 'wipe:cafe') { c.st = 'wipe'; c.t0 = now; c.until = now + 6 + 4 * cuRnd(c); c.wipeOn = true; n.faceTo = n.dest.h; } else cuNext(n);
+    }
+    else if (st === 'wipe') {
+      cuFace(n, dt);
+      if (now > c.until) { c.wipeOn = false; c.wi = (c.wi + 1) % nav.spots['wipe:cafe'].length; c.st = 'wgo'; cuNext(n); }
+    }
+    else if (st === '') { cuFace(n, dt); }
+    return true;
+  };
+  // arms to the hands' places (unscaled body units: sideways, height, ahead; side +1 left arm): the shoulder is where the lean puts it, the arm points at the target
+  function cuArm(n, side, gx, gy, gz, ln) {
+    var ax = 0.17 * n.width + 0.02, sx = side * ax, sy = 0.4 + 0.27 * Math.cos(ln), sz = 0.27 * Math.sin(ln);
+    var vx = side * gx - sx, vy = gy - sy, vz = gz - sz, vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    vx /= vl; vy /= vl; vz /= vl;
+    var th = Math.asin(clamp(-vz, -1, 1)), ps = Math.atan2(vx, -vy);
+    if (side > 0) { T.aL = th - ln; T.wL = 1; T.zL = ps; } else { T.aR = th - ln; T.wR = 1; T.zR = ps; }
+  }
+  function cuPose(n, t) {
+    var c = n.cu, g = P.CU;
+    if (n.ctx !== 'cart' && n.ctx !== 'wipe' && n.ctx !== 'stow') return false;
+    if (c.wipeOn) {                                     // leaning over the table end, one hand circling on it, the other resting
+      var ph = t * 7.5;
+      T.ln = 0.42; T.hp = 0.3;
+      cuArm(n, -1, 0.0 + 0.05 * Math.cos(ph), 0.445, 0.29 + 0.05 * Math.sin(ph), T.ln);
+      cuArm(n, 1, 0.14, 0.43, 0.22, T.ln);
+      return true;
+    }
+    if (c.mopOn) {                                      // both hands on the mop handle, the stick runs down to the floor ahead
+      T.ln = 0.3; T.hp = 0.2;
+      cuArm(n, 1, g.GL, g.GY, g.GF, T.ln); cuArm(n, -1, g.GL, g.GY, g.GF, T.ln);
+      return true;
+    }
+    if (c.held && c.sd < 0.5) {                         // both hands on the handle
+      T.ln = 0.12;
+      cuArm(n, 1, g.GL, g.GY, g.GF, T.ln); cuArm(n, -1, g.GL, g.GY, g.GF, T.ln);
+      T.sx = 0.01 * Math.sin(t * 0.5 + n.id);
+      return true;
+    }
+    return false;
   }
   function classDir(n) { return L.classLayouts[n.cls.id].heading; }     // the direction of the room's whiteboard
   function inOwnRoom(n) { var cl = n.cls, r = cl.room; return r && n.x > r.x0 - 0.3 && n.x < r.x1 + 0.3 && n.z > r.z0 - 0.3 && n.z < r.z1 + 0.3; }

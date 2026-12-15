@@ -165,6 +165,11 @@
       la.qlane = 'A'; lb.qlane = 'B'; la.qi = lb.qi = i; nav.laneA.push(la); nav.laneB.push(lb);
     }
     spot('stroll:cafe', -6, 21, {}); spot('stroll:cafe', -6, 30, {});
+    // the custodian's cleaning: where he stands to wipe the end of a long table (two per gap between facing tables, five rows: nav.spots['wipe:cafe'])
+    for (kk = 0; kk < 5; kk++) {
+      spot('wipe:cafe', -7.45, 16 + 4.2 * kk, { h: -Math.PI / 2, hubs: ['cf' + kk + '_1', 'cf' + (kk + 1) + '_1'], maxd: 6 });
+      spot('wipe:cafe', -6.1, 16 + 4.2 * kk, { h: Math.PI / 2, hubs: ['cf' + kk + '_1', 'cf' + (kk + 1) + '_1'], maxd: 6 });
+    }
     [[-14.8, 14.2], [-1, 13.6, ['cf0_2']], [-15, 36.2], [-1.5, 36.4, ['cf5_2']], [-9.5, 36.4]].forEach(function (p) { spot('stroll:cafe', p[0], p[1], p[2] ? { hubs: p[2] } : {}); });
 
     // ----------------------------------------------------------- library
@@ -213,6 +218,9 @@
     [[6, 15.5, 'lob13'], [10, 15.5, 'lob13'], [6, 18, 'lob18'], [10, 19, 'lob18'], [6, 22.5, 'lob18'], [10, 22.5, 'lob26'], [6, 25.5, 'lob26'], [10, 25.5, 'lob26'], [6, 31, 'lob26'], [10, 30.5, 'lob26'], [6, 34.5, 'lob34'], [10, 37, 'lobIn']].forEach(function (p) { spot('wait:lobby', p[0], p[1], { hubs: [p[2]] }); });
     spot('stroll:hall', -20, 10, {}); spot('stroll:hall', 12, 10, {}); spot('stroll:hall', 36, 10, {}); spot('stroll:hall', -4, 9.5, {});
     spot('stroll:hall', 24, 10.5, {}); spot('stroll:hall', -33, 10.5, {});
+    // places along the ground floor halls where the custodian stops his cart (nav.spots['cart:hall']): main hall, the two wing halls, the side hall
+    [['h-45', -45, 10], ['hGym', -36.5, 10], ['hmwingA', -28, 10], ['h-16', -16, 10], ['hmwingB', -4, 10], ['h8', 8, 10], ['hNurse', 17, 10], ['hLib', 31, 10], ['wingAb0', -28, 3.5], ['wingAb1', -28, -5.5], ['wingAb2', -28, -14.5],
+      ['wingBb0', -4, 3.5], ['wingBb1', -4, -5.5], ['wingBb2', -4, -14.5], ['sh19', 41.5, 19], ['sh33', 41.5, 33]].forEach(function (p) { spot('cart:hall', p[1], p[2], { hubs: [p[0]], maxd: 4 }); });
 
     // ---------------------------------------- outdoor: drop-off / pick-up
     L.buses.forEach(function (b, bi) {

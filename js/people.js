@@ -36,6 +36,7 @@
   // building order) each followed by 30 min of recess; one 40 min specials period per class, the room taken from the classroom
   // number and the slot from the wave so that no two classes ever share a specials room.
   var WAVES = [6, 6, 6, 5, 4], LUNCH0 = 660, LUNCH_LEN = 25, RECESS_LEN = 30, SPECIAL_SLOTS = [520, 560, 600, 640, 680], SPECIAL_LEN = 40;
+  P.LUNCH_END = LUNCH0 + WAVES.length * LUNCH_LEN;       // the last lunch wave is over (minute of the day)
   function waveOf(ci) { var w = 0, left = ci; while (w < WAVES.length - 1 && left >= WAVES[w]) { left -= WAVES[w]; w++; } return w; }
   P.waveOf = waveOf;
   function classSchedule(ci) {
@@ -118,7 +119,7 @@
     var si = 0;
     function staff(role, titleMr, extra) {
       var title = titleMr === undefined ? (rnd() < 0.5 ? 'Mr.' : 'Ms.') : titleMr, nm = title + ' ' + SURNAMES[si++ % SURNAMES.length];
-      var n = makeNPC('staff', nm, role); for (var k in extra) n[k] = extra[k]; return n;
+      var n = makeNPC('staff', nm, role); for (var k in extra) n[k] = extra[k]; if (n.cu) custodian = n; return n;
     }
     L.classes.forEach(function (cl, ci) {
       cl.teacher = staff('Teacher', undefined, { cls: cl, group: cl.group, grade: cl.grade, home: cl.room, stroll: ['stroll:' + cl.id], sup: ci % 2 === 0 });
@@ -138,7 +139,7 @@
     staff('Secretary', 'Mr.', { stroll: ['stroll:office'] });
     staff('Nurse', 'Ms.', { stroll: ['stroll:nurse'] });
     for (var h = 0; h < 3; h++) staff('Cafeteria Helper', undefined, { stroll: ['stroll:cafe'], helper: true });
-    staff('Custodian', 'Mr.', { stroll: ['stroll:hall', 'rec:yard', 'stroll:cafe', 'rec:playground'], roam: true });
+    staff('Custodian', 'Mr.', { stroll: ['stroll:hall', 'rec:yard', 'stroll:cafe', 'rec:playground'], roam: true, cu: { s: 7919, held: false, st: '', mopOn: false, sd: 0, cx: NaN, cz: 0, ch: 0, bh: 0, pk: null } });
     // shirt colours for roles
     npcs.forEach(function (n) {
       if (n.role === 'PE Coach') n.shirt = '#E24B4B'; else if (n.role === 'Nurse') n.shirt = '#7FD6C4';
@@ -148,7 +149,7 @@
   }
 
   // ======================================================= rendering parts
-  var parts = {}, N = 0;
+  var parts = {}, N = 0, custodian = null;
   var matPeople;
   function geoOf(fn) { var ly = new U.Layer(1e6); fn(ly); return ly.build(U.matSolid, false, false, null)[0].geometry; }
   function makeParts(scene) {
@@ -174,17 +175,21 @@
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(m); parts[key] = m; return m;
     }
-    mk('body', defs.body, N); mk('head', defs.head, N); mk('hair', defs.hair, N); mk('eyes', defs.eyes, N * 2, C('#1F2530'));
+    mk('body', defs.body, N); mk('head', defs.head, N + 1); mk('hair', defs.hair, N); mk('eyes', defs.eyes, N * 2, C('#1F2530'));
     defs.tray = geoOf(function (l) { U.box(l, 0, 0, 0, 0.36, 0.025, 0.27, W1); U.box(l, 0, 0.02, -0.12, 0.36, 0.03, 0.025, W1); U.box(l, 0, 0.02, 0.12, 0.36, 0.03, 0.025, W1); });
     defs.ball = geoOf(function (l) { U.sph(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, null, 8); });
     mk('tray', defs.tray, N, C('#E8504A')); mk('ball', defs.ball, BALLS, C('#FF8A33'));
     for (var bi = 0; bi < BALLS; bi++) wz0(parts.ball.instanceMatrix.array, bi * 16);
-    mk('armL', defs.arm, N); mk('armR', defs.arm, N); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('forearm', defs.forearm, N * 2); mk('pack', defs.pack, N);
+    mk('armL', defs.arm, N); mk('armR', defs.arm, N + 5); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('forearm', defs.forearm, N * 2); mk('pack', defs.pack, N + 2);
     npcs.forEach(function (n, i) {
       parts.body.setColorAt(i, C(n.shirt)); parts.head.setColorAt(i, C(n.skin)); parts.hair.setColorAt(i, C(n.hairColor));
       parts.armL.setColorAt(i, C(n.shirt)); parts.armR.setColorAt(i, C(n.shirt)); parts.legL.setColorAt(i, C(n.pants)); parts.legR.setColorAt(i, C(n.pants)); parts.shin.setColorAt(i * 2, C(n.pants)); parts.shin.setColorAt(i * 2 + 1, C(n.pants)); parts.forearm.setColorAt(i * 2, C(n.skin)); parts.forearm.setColorAt(i * 2 + 1, C(n.skin));
       parts.pack.setColorAt(i, C(n.pack));
     });
+    // the custodian's cart is drawn with spare instances after the last character (no extra draw call): cart body and base (pack), handle bar, two posts, bucket and mop stick (right arm), mop head (head)
+    parts.pack.setColorAt(N, C('#8FA6C4')); parts.pack.setColorAt(N + 1, C('#56627A'));
+    ['#7C8594', '#7C8594', '#7C8594', '#FFD23F', '#B88A55'].forEach(function (c, k) { parts.armR.setColorAt(N + k, C(c)); });
+    parts.head.setColorAt(N, C('#F1EEE2'));
     ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'forearm', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
     makeFaceParts();
     sig = new Float64Array(N * SG); sig.fill(NaN);
@@ -438,6 +443,58 @@
   P.BALLS = BALLS;
   P.setBall = function (k, x, y, z) { wm(parts.ball.instanceMatrix.array, k * 16, x, y, z, 0, 0, 0, 1, 1, 1, 1); };
   P.hideBall = function (k) { wz0(parts.ball.instanceMatrix.array, k * 16); };
+
+  // ---- the custodian's cart (render only: it is not part of the simulation, nobody collides with it)
+  // Drawn with spare instances of existing parts (see makeParts), so it costs no draw call.  The cart is pushed ahead of him (his hands on the handle), stands beside him while he mops,
+  // and waits at its parking place (nav.spots['cart:store']) whenever he is not working with it.  Everything is written in metres; the cart frame has +z ahead and +x to its left.
+  var CU_D = 0.47, CU_GL = 0.08, CU_GY = 0.50, CU_GF = 0.20;       // cart centre ahead of him = CU_GF * s + CU_D; his hands on the handle (unscaled body units): sideways, height, ahead
+  P.CU = { GL: CU_GL, GY: CU_GY, GF: CU_GF };
+  function wy(arr, o, x, y, z, h, sx, sy, sz) { wm(arr, o, x, y, z, 0, Math.sin(h * 0.5), 0, Math.cos(h * 0.5), sx, sy, sz); }
+  function wcyl(arr, o, tx, ty, tz, bx, by, bz, rad) {      // an arm-shaped cylinder from the top end (tx, ty, tz) to the bottom end (bx, by, bz)
+    var dx = bx - tx, dy = by - ty, dz = bz - tz, len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; dx /= len; dy /= len; dz /= len;
+    var qx = -dz, qz = dx, qw = 1 - dy, ql = Math.sqrt(qx * qx + qz * qz + qw * qw) || 1;
+    wm(arr, o, tx, ty, tz, qx / ql, 0, qz / ql, qw / ql, rad / 0.04, len / 0.155, rad / 0.04);
+  }
+  function angDiff(a, b) { var d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
+  function drawCart(dt) {
+    var n = custodian; if (!n) return;
+    var pa = parts.pack.instanceMatrix.array, ra = parts.armR.instanceMatrix.array, ha = parts.head.instanceMatrix.array, i, c = n.cu;
+    if (!c.pk && B) B.custStart(n);
+    var pk = c.pk;
+    if (n.hidden || !pk) { for (i = 0; i < 2; i++) wz0(pa, (N + i) * 16); for (i = 0; i < 5; i++) wz0(ra, (N + i) * 16); wz0(ha, N * 16); return; }
+    var s = n.s, D = CU_GF * s + CU_D, tx, tz, th, k = Math.min(1, dt * 8), bx = n.x + n.rox, bz = n.z + n.roz;
+    if (c.held) {
+      c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 6); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
+      var ph = n.h, px = bx + Math.sin(ph) * D, pz = bz + Math.cos(ph) * D, bh = c.bh, qx = bx - Math.cos(bh) * 0.95 + Math.sin(bh) * 0.25, qz = bz + Math.sin(bh) * 0.95 + Math.cos(bh) * 0.25;
+      tx = px + (qx - px) * c.sd; tz = pz + (qz - pz) * c.sd; th = ph + angDiff(bh, ph) * c.sd;
+    } else { tx = pk.x; tz = pk.z; th = pk.h; }
+    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz);
+    if (dd > 3 || isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; }
+    else if (c.held && c.sd === 0 && dd < 0.3) { c.cx = tx; c.cz = tz; c.ch = th; }       // pushed: rigid in front of him
+    else { c.cx += (tx - c.cx) * k; c.cz += (tz - c.cz) * k; c.ch += angDiff(th, c.ch) * k; }
+    var cx = c.cx, cz = c.cz, ch = c.ch;
+    if (c.held) { var q = L.resolve(cx, cz, 0.36, true, 0); cx = q.x; cz = q.z; }      // never drawn through a wall at a corner
+    var sh = Math.sin(ch), co = Math.cos(ch), y0 = n.y;
+    function X(lx, lz) { return cx + lx * co + lz * sh; }
+    function Z(lx, lz) { return cz - lx * sh + lz * co; }
+    wy(pa, N * 16, X(0, 0), y0 + 0.36, Z(0, 0), ch, 0.5 / 0.22, 0.44 / 0.27, 0.7 / 0.1);
+    wy(pa, (N + 1) * 16, X(0, 0), y0 + 0.1, Z(0, 0), ch, 0.54 / 0.22, 0.08 / 0.27, 0.8 / 0.1);
+    var hy = y0 + CU_GY * s, hz = -0.47;
+    wcyl(ra, N * 16, X(0.2, hz), hy, Z(0.2, hz), X(-0.2, hz), hy, Z(-0.2, hz), 0.022);
+    wcyl(ra, (N + 1) * 16, X(0.18, hz), hy, Z(0.18, hz), X(0.18, -0.34), y0 + 0.48, Z(0.18, -0.34), 0.02);
+    wcyl(ra, (N + 2) * 16, X(-0.18, hz), hy, Z(-0.18, hz), X(-0.18, -0.34), y0 + 0.48, Z(-0.18, -0.34), 0.02);
+    wcyl(ra, (N + 3) * 16, X(0, 0.14), y0 + 0.84, Z(0, 0.14), X(0, 0.14), y0 + 0.58, Z(0, 0.14), 0.13);
+    if (c.mopOn && c.sd > 0.5) {                  // the mop in his hands: from the hands down to the floor ahead, the head swings with his turning body
+      var h = n.h, fx = Math.sin(h), fz = Math.cos(h), gx = bx + fx * CU_GF * s, gz = bz + fz * CU_GF * s, gy = y0 + CU_GY * s, hx = bx + fx * 0.95, hzz = bz + fz * 0.95, hyy = y0 + 0.05;
+      var vx = gx - hx, vy = gy - hyy, vz = gz - hzz, vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+      wcyl(ra, (N + 4) * 16, gx + vx / vl * 0.35, gy + vy / vl * 0.35, gz + vz / vl * 0.35, hx, hyy, hzz, 0.018);
+      wy(ha, N * 16, hx, hyy, hzz, h, 1.06, 0.31, 0.62);
+    } else {                                      // the mop stands in the bucket
+      wcyl(ra, (N + 4) * 16, X(0, -0.06), y0 + 1.4, Z(0, -0.06), X(0, 0.14), y0 + 0.7, Z(0, 0.14), 0.018);
+      wy(ha, N * 16, X(0, 0.14), y0 + 0.88, Z(0, 0.14), ch, 0.85, 0.4, 0.85);
+    }
+  }
+  P.cartState = function () { return custodian ? custodian.cu : null; };
 
   // ============================================================ the player
   // The player is one extra instance in the same buffers.
@@ -878,6 +935,7 @@
     if (n.role === 'Teacher') { var ec = escortCtx(n, t); if (ec) return ec; }
     if (n.role === 'Teacher' && n.sup) { var a = staffAct(n.group, t); return a === 'recess' ? 'recess' : a === 'dismiss' ? 'dismiss' : 'home'; }
     if (n.role === 'PE Coach') return tickRecess ? 'recess' : (t >= T.DISMISS && t < T.END ? 'dismiss' : 'home');
+    if (n.cu && B) { var cc = B.custCtx(n, t); if (cc) return cc; }
     if (n.roam) return (t >= T.ARRIVE && t < T.MORNING) ? 'arrive' : (t >= T.DISMISS && t < T.END) ? 'dismiss' : 'home';
     if (n.helper) return (t >= T.LUNCH && t < T.AFTERNOON + 30) ? 'lunch' : 'home';
     return 'home';
@@ -886,6 +944,7 @@
     var t = clock.t, c = staffCtx(n, t);
     if (c === n.ctx && !snap) return;
     n.ctx = c; n.hidden = false;
+    if (n.cu && B && B.custEnter(n, c, snap)) return;      // the custodian with his cart: behavior.js sends him
     var dest = staffDest(n, t); if (!dest) return;
     if (snap || n.node < 0) { placeAt(n, dest); n.wanderAt = clock.now + 6 + rnd() * 12; return; }
     var esc = c.indexOf('escort:') === 0; n.spdF = esc ? ESCORT_SPD : 1;
@@ -903,6 +962,7 @@
       if (n.talkFace != null && n.sit < 0.5) { var dt0 = Math.atan2(Math.sin(n.talkFace - n.h), Math.cos(n.talkFace - n.h)); n.h += dt0 * Math.min(1, dt * 8); }
       return;
     }
+    if (n.cu && B && B.custStep(n, dt)) return;           // the custodian at work (standing, mopping, wiping; walking is the ordinary walk below)
     if (!n.path) {
       n.moving = false;
       if (n.kind === 'student') {                           // wander between recess spots
@@ -1122,7 +1182,7 @@
     Secretary: ['How can I help you?', 'Please sign in at the desk.', 'The office is happy to help.'],
     Nurse: ['Feeling better? Drink some water.', 'Wash those hands!', 'I have bandages with stickers.'],
     'Cafeteria Helper': ['Lunch is served!', 'Would you like some fruit?', 'Please use a napkin!'],
-    Custodian: ['Keeping things sparkly clean!', 'Mind the wet floor.', 'Have a great day!']
+    Custodian: ['Keeping things sparkly clean!', 'Careful, the floor is wet!', 'Mind the wet floor.', 'This mop is my best friend.', 'Have a great day!']
   };
 
   P.speak = function (n) {
@@ -1244,6 +1304,7 @@
       renderOffset(i, q, Math.abs(ddx), Math.abs(ddz));
       renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
     }
+    drawCart(dt);
     faceEnd();
     P.renderMs = performance.now() - t0;
   }
