@@ -5498,6 +5498,32 @@ window.CAMPUS.site = {
     spot('post:playground', -10, -42, { maxd: 22 }); spot('post:field', -62, -30, { maxd: 30 }); spot('post:court', 34, -44, { maxd: 14 });
     spot('post:front', 4, 54, { maxd: 14 }); spot('post:front', 14, 54, { maxd: 14 }); spot('post:front', 3, 43, { maxd: 14 });
 
+    // ---------------------------------------------- door lines (item 44)
+    // After recess a class lines up in single file along the wing hall wall beside its own door, then walks in.  Per class: a step hub in front of the door,
+    // one standing place per child along the wall (slot 0 beside the door frame), and the teacher's place in the doorway.  The line runs from the door
+    // towards the back of the hall (-z), or towards the front (+z) for a wall on which a band-3 class lines up in the same wave, so that the lines of
+    // one wave on one wall never share a stretch of wall.  Step hubs and line places are only used by routes that start or end on a line place (.lh).
+    nav.dline = {};
+    (function () {
+      var wf = S.people && S.people.waveOf, spc = (S.config && S.config.studentsPerClass) || 18, has3 = {}, SLOT_X = 0.62, SLOT_Z0 = 1.2, SPAN = 7.5;
+      function key(cl, ci) { return cl.room.wing + cl.room.doorSide + (wf ? wf(ci) : 0); }
+      L.classes.forEach(function (cl, ci) { if (cl.room.band === 3) has3[key(cl, ci)] = true; });
+      L.classes.forEach(function (cl, ci) {
+        var r = cl.room, wg = L.wings.filter(function (q) { return q.id === r.wing; })[0], west = r.doorSide === 'E', id = r.id;
+        var wx = west ? wg.hx0 : wg.hx1, into = west ? 1 : -1, dir = has3[key(cl, ci)] ? 1 : -1, cz = r.cz, sp = Math.min(0.45, (SPAN - SLOT_Z0) / Math.max(1, spc - 1));
+        LV = r.level;
+        var step = hub('ldst:' + id, wx + into * 1.0, cz + dir * 0.3); step.lh = true;
+        var d = { dir: dir, wx: wx, into: into, cz: cz, sp: sp, step: step, gather: byName[wg.id + 'b' + r.band], slots: [], tspot: null };
+        for (var k = 0; k < spc; k++) {
+          var q = L.resolve(wx + into * SLOT_X, cz + dir * (SLOT_Z0 + k * sp), 0.26, true, r.level);
+          var s = spot('dline:' + id, q.x, q.z, { h: dir > 0 ? Math.PI : 0, hubs: [step] }); s.lh = true; d.slots.push(s);
+        }
+        d.tspot = spot('dteach:' + id, wx - into * 0.15, cz - dir * 0.55, { h: dir > 0 ? 0 : Math.PI, hubs: [id + ':door', step] }); d.tspot.lh = true;
+        nav.dline[id] = d;
+      });
+    })();
+    LV = 0;
+
     // -------------------------------------------------------------- edges
     var hubs = nodes.filter(function (q) { return !q.leaf; });
     function link(a, b, d) { a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); }
@@ -5547,6 +5573,21 @@ window.CAMPUS.site = {
     // direct links between the slide's foot and its exit (leaves are never stepping stones, but a route may start or end on one)
     (function () { var a = nav.act.slideFoot, b = nav.act.slideOut; var d = Math.hypot(a.x - b.x, a.z - b.z); a.adj.push({ j: b.i, d: d }); b.adj.push({ j: a.i, d: d }); })();
     [byName.stWg, byName.stWu, byName.stEg, byName.stEu].forEach(function (h) { if (h) h.lane = true; });      // walkers use two lanes on the flights
+    // recess spots: the small random offset a child gets (people.js setDest, up to 0.9 m) must not put the end of the way in or behind equipment (a swing frame beside the spot):
+    // the biggest of 0.9 / 0.6 / 0.3 / 0 m for which the straight walk from each hub the spot is linked to is clear in 16 directions is kept in spot.jr
+    nodes.forEach(function (sp) {
+      if (!sp.rec) return;
+      var hs = sp.adj.map(function (e) { return nodes[e.j]; }).filter(function (h) { return !h.leaf; }), ri, k, hi, j, m, ok;
+      sp.jr = 0;
+      for (ri = 0; ri < 3; ri++) {
+        var rr = [0.9, 0.6, 0.3][ri]; ok = true;
+        for (hi = 0; hi < hs.length && ok; hi++) for (k = 0; k < 16 && ok; k++) {
+          var tx = sp.x + Math.cos(k * 0.3927) * rr, tz = sp.z + Math.sin(k * 0.3927) * rr, n = Math.ceil(Math.hypot(tx - hs[hi].x, tz - hs[hi].z) / 0.25);
+          for (j = 1; j <= n && ok; j++) { var px = hs[hi].x + (tx - hs[hi].x) * j / n, pz = hs[hi].z + (tz - hs[hi].z) * j / n, q = L.resolve(px, pz, 0.26, true, 0); if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.03) ok = false; }
+        }
+        if (ok) { sp.jr = rr; break; }
+      }
+    });
     nav.built = true;
   }
 
@@ -5557,6 +5598,7 @@ window.CAMPUS.site = {
   var cache = {}, hubCache = {}, AN = 0, gS = null, cameS = null, seenS = null, closedS = null, stampS = 0, lastCost = 0;
   function astar(a, b) {
     var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z, qOK = (N[a].qi !== undefined && !N[a].qlane) || (N[b].qi !== undefined && !N[b].qlane);   // queue places are stepping stones only for a route that starts or ends in the line
+    var lhOK = !!(N[a].lh || N[b].lh);       // the step hubs of the door lines are stepping stones only for a route that starts or ends at a door line
     if (AN !== n) { AN = n; gS = new Float64Array(n); cameS = new Int32Array(n); seenS = new Int32Array(n); closedS = new Int32Array(n); stampS = 0; }
     stampS++;
     function push(i, f) { heap.push([f, i]); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } }
@@ -5572,6 +5614,7 @@ window.CAMPUS.site = {
         var e = adj[q];
         if (N[e.j].leaf && e.j !== b) continue;                          // (a leaf is only ever the end of a route)
         if (!qOK && N[e.j].qi !== undefined && !N[e.j].qlane) continue;  // (nobody walks through the serving line)
+        if (!lhOK && N[e.j].lh) continue;
         var ng = gS[cur] + e.d;
         if (seenS[e.j] !== stampS || ng < gS[e.j]) {
           gS[e.j] = ng; cameS[e.j] = cur; seenS[e.j] = stampS;
@@ -6175,7 +6218,7 @@ window.CAMPUS.site = {
     if (n.dest && n.dest !== spot) occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1);
     n.dest = spot;
     // outdoor recess spots get a small random offset so nobody stands exactly on someone else
-    if (spot.rec) { var a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.9; n.jx = Math.cos(a) * r; n.jz = Math.sin(a) * r; } else { n.jx = 0; n.jz = 0; }
+    if (spot.rec) { var a = rnd() * 6.283, r = Math.sqrt(rnd()) * (spot.jr === undefined ? 0.9 : spot.jr); n.jx = Math.cos(a) * r; n.jz = Math.sin(a) * r; } else { n.jx = 0; n.jz = 0; }
   }
   // nudge a freshly arrived character off anyone standing (nearly) on the same spot
   function unstack(n) {
@@ -6415,7 +6458,9 @@ window.CAMPUS.site = {
   };
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
   // nobody has to be on time for recess: after lunch a child stays at the table at least until 10 minutes before lunch ends (far recess spots would else empty the cafeteria early)
-  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : trip; }
+  // (after recess the class first lines up at its own door, see behavior.js doorGo: the children set off DL_EARLY game minutes sooner)
+  var DL_EARLY = 0.5;
+  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : (cur === 'recess' && nxt === 'class') ? trip + DL_EARLY : trip; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
     if (!n.dest || !dest) return 0;
@@ -6487,7 +6532,7 @@ window.CAMPUS.site = {
     if (ti === n.blk) return;
     if (routeBudget <= 0) return;                          // try again next step
     routeBudget--;
-    act = b[ti][1]; if (B) B.onAct(n, n.act, act); n.blk = ti; n.act = act;
+    act = b[ti][1]; var pAct = n.act; if (B) B.onAct(n, n.act, act); n.blk = ti; n.act = act;
     dest = (n.lookBlk === ti && n.nextDest && act !== 'lunch') ? n.nextDest : (act === 'lunch' && B ? B.lunchDest(n) : studentDest(n, act));
     if (!dest) return;
     if (act === 'arrive' || n.hidden) {                    // gets off a bus at some moment during the arrival period
@@ -6495,6 +6540,7 @@ window.CAMPUS.site = {
     }
     n.rushing = (act === 'recess');
     if (dest === n.dest) return;
+    if (act === 'class' && pAct === 'recess' && B && B.doorGo) { var dg = B.doorGo(n, b[ti][0]); if (dg) { goTo(n, dg, 0); return; } }      // back from recess: first to the door of the classroom, where the class lines up
     if (act === 'dismiss' && !n.busRider && n.pmV >= 0) {  // a driven child leaves the classroom so as to reach the curb just before their car stops
       goTo(n, dest, 0); n.wait = Math.max(0, (carV[n.pmV].t1 - 5 * clock.minPerSec - clock.t) / clock.minPerSec - carLeadSec(n)); n.carB = true; n.leaving = false; n.board = false; return;
     }
@@ -6510,7 +6556,7 @@ window.CAMPUS.site = {
 
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
   var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.2;      // the teacher sets off this many game minutes before the first child
-  function escortSpot(n, act) { var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
+  function escortSpot(n, act) { if (act === 'door') return nav.dline[n.cls.id].tspot; var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
   // On the way back from specials the teacher fetches the class: she is at the special room PICKUP_EARLY game minutes before the first child sets off,
   // sets off ESCORT_HEAD before that child and leads the class to the classroom ('escort:back'), where she stays until the children have settled.
   var PICKUP_EARLY = 1.0;
@@ -6533,11 +6579,39 @@ window.CAMPUS.site = {
     }
     return null;
   }
+  // Back from recess the teacher is at the classroom door before the class gets there and stays until the line has gone in ('escort:door'): a teacher on yard duty
+  // walks so as to be at the door DOOR_SUP game minutes before the class starts (a walk of up to 12 minutes), the others a little before their first child is due.
+  var DOOR_SUP = 6.5;
+  // game minutes the teacher needs to walk to her door: worked out once from fixed places (the farthest point of her patrol and her post, or her stroll place in the room), never from where she happens to be
+  function doorWalk(n, cl) {
+    if (n.dwalk !== undefined) return n.dwalk;
+    var te = nav.dline[cl.id].tspot.i, from = [], i, len, mx = 0, pt;
+    if (n.sup) { pt = nav.act.patrol[cl.students[0].recessZone] || []; for (i = 0; i < pt.length; i++) from.push(pt[i].i); from.push(nav.spots['post:' + cl.students[0].recessZone][0].i); }
+    else from.push(nav.spots['stroll:' + cl.id][0].i);
+    for (i = 0; i < from.length; i++) { if (routeBudget <= 0 && lenCache[from[i] * 4096 + te] === undefined) return -1; len = routeLen(from[i], te); if (len > mx) mx = len; }
+    return (n.dwalk = mx / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4);
+  }
+  function doorCtx(n, t, b, ci) {
+    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go;
+    if (!B || !B.doorState || !cl) return null;
+    if (cur[1] === 'recess' && nb < b.length && b[nb][1] === 'class') {
+      D = B.doorState(cl, b[nb][0]); if (D.st >= 3) return null;
+      if (n.ctx === 'escort:door') return 'escort:door';
+      var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
+      for (i = 0; i < cl.students.length; i++) { s = cl.students[i]; if (s.lvB === nb && s.lvT < first) first = s.lvT; }
+      if (first === Infinity) first = b[nb][0] - 8;
+      go = (n.sup ? b[nb][0] - DOOR_SUP : first - ESCORT_HEAD) - walk - 0.5;
+      return t >= go ? 'escort:door' : null;
+    }
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && cl.dl && cl.dl.blk === cur[0] && cl.dl.st < 3 && t < cur[0] + 1.5) return 'escort:door';
+    return null;
+  }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
     var cur = b[ci];
     if ((cur[1] === 'lunch' || cur[1] === 'specials') && t < cur[0] + 4.5) return 'escort:' + cur[1];
     var rc = backCtx(n, t, b, ci); if (rc) return rc;
+    var dc = doorCtx(n, t, b, ci); if (dc) return dc;
     var nb = ci + 1;
     if (nb < b.length && (b[nb][1] === 'lunch' || b[nb][1] === 'specials') && n.dest) {
       var d = escortSpot(n, b[nb][1]);
@@ -7087,10 +7161,11 @@ window.CAMPUS.site = {
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
-      n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
+      n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
+    L.classes.forEach(function (cl) { cl.dl = null; });
     drinkReset(); cuReset();
   };
 
@@ -7604,8 +7679,51 @@ window.CAMPUS.site = {
         }
       }
     }
-    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); armT += dt;
+    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
   };
+
+  // ================================================================ lining up at the classroom door after recess
+  // Back from recess a class does not walk to its seats one by one: each child walks to the hall hub in front of the classroom door (doorGo), takes the next
+  // free place of the line along the wall (nav.dline) in the order they get there, and waits.  The teacher stands in the doorway facing the line (people.js
+  // 'escort:door').  When the whole class is there and the teacher is at the door, or at the latest DL_LEAD game minutes before the class starts, she nods
+  // and, DL_NOD seconds later, the line goes in one child after the other (DL_GAP seconds apart) to their own seats.  A child who is late goes straight to
+  // the seat.  D.st: 0 gathering, 1 nod given, 2 going in, 3 over.
+  var DL_LEAD = 3.4, DL_NOD = 1.4, DL_GAP = 0.12;
+  function dlOf(cl, startT) {
+    var D = cl.dl;
+    if (!D || D.blk !== startT) D = cl.dl = { blk: startT, st: 0, mem: [], set: 0, tN: 0, tR: 0, nod: false, tAll: 0, tFirst: 0 };
+    return D;
+  }
+  B.doorState = dlOf;
+  B.doorGo = function (n, startT) {
+    var cl = n.cls, d = nav.dline && nav.dline[cl.id]; if (!d) return null;
+    if (dlOf(cl, startT).st !== 0) return null;
+    n.dl = 1; return d.gather;
+  };
+  function seatSpot(n) { return nav.spots['seat:' + n.cls.id][n.seatIdx]; }
+  function doorUpdate() {
+    var cls = L.classes, now = clock.now, t = clock.t, ci, cl, D, st, i, n, d, tch, at, k, sl;
+    for (ci = 0; ci < cls.length; ci++) {
+      cl = cls[ci]; D = cl.dl; if (!D || D.st >= 3) continue;
+      st = cl.students; d = nav.dline[cl.id];
+      if (D.st === 0) {
+        for (i = 0; i < st.length; i++) {
+          n = st[i];
+          if (n.dl === 1 && !n.hidden && !n.path && n.node === d.gather.i) { sl = D.mem.length; D.mem.push(n); n.dl = 2; n.lphase = 1; core.goTo(n, d.slots[sl], 0); if (!D.tFirst) D.tFirst = t; }
+          else if (n.dl === 2 && !n.hidden && !n.path) { n.dl = 3; D.set++; if (D.set >= st.length) D.tAll = t; }
+        }
+        tch = cl.teacher; at = !!tch && !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - d.tspot.x, tch.z - d.tspot.z) < 1.0;
+        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) tch.waveUntil = now + 1.6; }
+      } else if (D.st === 1) {
+        if (now >= D.tN + DL_NOD) {
+          D.st = 2; D.tR = now; D.tRel = t;
+          for (i = 0; i < D.mem.length; i++) { n = D.mem[i]; if (n.hidden) continue; n.dl = 4; n.lphase = 0; core.goTo(n, seatSpot(n), n.path ? 0 : i * DL_GAP); }
+          for (i = 0; i < st.length; i++) { n = st[i]; if (n.dl === 1 && !n.hidden) { n.dl = 0; core.goTo(n, seatSpot(n), 0); } }
+        }
+      } else if (now >= D.tR + D.mem.length * DL_GAP + 1.0) D.st = 3;
+    }
+  }
+
   var piT = 0;
   B.beginRender = function (px, pz, pl, camT) { B.px = px; B.pz = pz; B.pl = pl; B.camT = camT; updatePEBalls(); };
 
@@ -7893,6 +8011,11 @@ window.CAMPUS.site = {
   function staffPose(n, t, dt) {
     var id = n.id, moving = n.moving;
     if (n.cu && cuPose(n, t)) return;
+    if (t < n.waveUntil && !moving) {                                // the teacher at the door nods to the line (twice) and lifts a hand
+      var wu = 1 - (n.waveUntil - t) / 1.6;
+      T.hp = 0.38 * Math.max(0, Math.sin(wu * PI * 2.4)); T.aR = -2.3; T.wR = 1; T.zR = -0.3 + Math.sin(t * 9) * 0.3; T.sx = 0.01 * Math.sin(t * 0.5 + id);
+      return;
+    }
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
