@@ -87,7 +87,8 @@
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
       amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, board: false, bdAt: 0, bT: 0, bD: 0, talkUntil: 0, talkFace: null, mo: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
-      hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1
+      hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1,
+      rox: 0, roz: 0, rtx: 0, rtz: 0      // render offset (eased) and its target: only added where the body is drawn (ROFF below); the simulation never reads them
     };
     var adult = kind === 'staff';
     n.s = adult ? 1.62 + rnd() * 0.18 : 1.12 + rnd() * 0.16;
@@ -343,7 +344,7 @@
   P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
   var TRAY_Y = 0.79;
   // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
-  var SG = 28, sig = null, sv = new Float64Array(SG), benching = false;
+  var SG = 30, sig = null, sv = new Float64Array(SG), benching = false;
   P.noSkip = false;      // test hook: true = always rewrite (old behaviour)
   // walking cycle from the real ground speed: the step rate rises gently with speed and the swing is as wide as the feet need to cover that ground (so slow steps do not glide)
   // (step rate tops out at 12 rad/s walking and 14 when running: faster legs would look frantic, so at full speed the feet still glide a little)
@@ -356,7 +357,7 @@
     var o = i * SG, d = false, k;
     sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = n.h || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
     sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.gw > 0) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
-    sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = n.gw || 0;
+    sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = n.gw || 0; sv[28] = n.rox; sv[29] = n.roz;
     for (k = 0; k < SG; k++) { if (sig[o + k] !== sv[k]) { d = true; sig[o + k] = sv[k]; } }
     return d;
   }
@@ -378,7 +379,7 @@
     var legSit = -1.5 * sit, armSit = -0.55 * sit, baseL = legA * 0.9 + armSit, baseR = -legA * 0.9 + armSit;
     var angL = baseL + (n.aL - baseL) * n.wL, angR = baseR + (n.aR - baseR) * n.wR;
     R.s = s; R.h = h; R.sh = Math.sin(h); R.ch = Math.cos(h); R.hs = Math.sin(h * 0.5); R.hc = Math.cos(h * 0.5);
-    R.bx = n.x + n.sx * R.ch * s; R.by = n.y + (bob + n.jy) * s; R.bz = n.z - n.sx * R.sh * s;
+    R.bx = n.x + n.rox + n.sx * R.ch * s; R.by = n.y + (bob + n.jy) * s; R.bz = n.z + n.roz - n.sx * R.sh * s;
     R.ln = n.ln;
     put(parts.body, i, 0, 0.53, 0, 0, wid, 1, wid);
     var hy = n.hy, hp = n.hp;
@@ -429,7 +430,7 @@
     put(parts.shin, i * 2 + 1, -0.065, 0.37 - 0.17 * Math.cos(thR), -0.17 * Math.sin(thR), thR + sb + (kA < 0 ? -kA : 0) + (n.kR || 0), 1, 1, 1);
     if (n.prop === 1) {                         // lunch tray: carried in front of the body, or on the table once seated
       var seated = sit > 0.5, fz = seated ? 0.84 : (0.12 * wid + 0.03) * s + 0.135, ty = seated ? n.y + TRAY_Y : n.y + (0.60 + bob + n.jy) * s;      // seated: ~0.28 m in from the table centre, resting on the top
-      wm(parts.tray.instanceMatrix.array, i * 16, n.x + R.sh * fz, ty, n.z + R.ch * fz, 0, R.hs, 0, R.hc, 1, 1, 1);
+      wm(parts.tray.instanceMatrix.array, i * 16, n.x + n.rox + R.sh * fz, ty, n.z + n.roz + R.ch * fz, 0, R.hs, 0, R.hc, 1, 1, 1);
     } else wz0(parts.tray.instanceMatrix.array, i * 16);
   }
   // balls (props shared by games and PE): written by behavior.js
@@ -1005,7 +1006,7 @@
   // Walking characters push away from anybody closer than 0.6 m.  A uniform grid (1.2 m cells) keeps this cheap with hundreds of
   // characters; the wall/furniture resolver only runs for the ones that were actually pushed.
   var GX0 = -150, GZ0 = -90, GW = 280, GH = 170, CELL = 1.2;
-  var gHead = new Int32Array(GW * GH), gNext = new Int32Array(1024);
+  var gHead = new Int32Array(GW * GH), gNext = new Int32Array(1024); gHead.fill(-1);
   var hSin = new Float32Array(1024), hCos = new Float32Array(1024);   // heading of every moving person, filled while the grid is built
   // side-step: a walker looks SS_LOOK m ahead (must stay <= CELL, the 3x3 cells then cover it) and eases sideways, at most SS_SPD m/s, away from somebody who
   // comes toward it or stands in the way; with nobody to the left or right it picks its own right (so two people facing each other pass on opposite sides)
@@ -1093,7 +1094,7 @@
         var tex = tagTexture(n2);
         if (sp.material.map !== tex) { var first = !sp.material.map; sp.material.map = tex; if (first) sp.material.needsUpdate = true; }  // shader only changes when a map first appears
         var ks = Math.max(0.5, Math.min(1, nearD[k] / 5)); sp.scale.set(1.35 * ks, 0.38 * ks, 1);
-        sp.position.set(n2.x, n2.y + n2.s * 1.08 + 0.3 + 0.1 * ks, n2.z);
+        sp.position.set(n2.x + n2.rox, n2.y + n2.s * 1.08 + 0.3 + 0.1 * ks, n2.z + n2.roz);
       } else sp.visible = false;
     }
   }
@@ -1191,12 +1192,48 @@
     renderNPC(pIdx, player, true, camT, true);
     faceSlot = f; tuftSlot = tu; glassSlot = g; stripeSlot = st;
   };
+  // ---- render-only separation (ROFF): people whose true centres are closer than ROFF_D are drawn a little apart (up to ROFF_MAX each); the true x/z never change
+  // Worked out per person inside the drawAll loop (once per drawn frame), only for people within ROFF_NEAR of the camera, from the grid that separate() filled in the last step.
+  // It eases toward its target (time constant ROFF_TAU) and is never read by the simulation.
+  var ROFF_D = 0.34, ROFF_MAX = 0.1, ROFF_TAU = 0.08, ROFF_NEAR = 30;      // (aims a little past 0.3 m so that the easing lag still ends up at 0.3)
+  P.roffOn = true;      // test hook: false = no render offsets (old drawing)
+  P.roffMs = 0;         // unused (kept for the test scripts)
+  var roffK = 0;
+  function renderOffset(i, a, ex, ez) {
+    var tx = 0, tz = 0, d, d2, dx, dz, p, b, j, gx, gz, ax, az;
+    if (a === player || a.hidden || ex + ez >= ROFF_NEAR) { a.rox = 0; a.roz = 0; a.rtx = 0; a.rtz = 0; return; }
+    if (P.roffOn && !a.cull && !a.scr && a.sit <= 0.5) {
+      ax = ((a.x - GX0) / CELL) | 0; az = ((a.z - GZ0) / CELL) | 0;
+      if (ax >= 1 && az >= 1 && ax < GW - 1 && az < GH - 1) {
+        for (gx = ax - 1; gx <= ax + 1; gx++) for (gz = az - 1; gz <= az + 1; gz++) {
+          for (j = gHead[gx * GH + gz]; j >= 0; j = gNext[j]) {
+            if (j === i) continue;
+            b = npcs[j]; if (b.level !== a.level) continue;
+            dx = a.x - b.x; dz = a.z - b.z; d2 = dx * dx + dz * dz; if (d2 >= ROFF_D * ROFF_D) continue;
+            if (d2 > 1e-6) { d = Math.sqrt(d2); dx /= d; dz /= d; } else { d = 0; dx = a.id < b.id ? 1 : -1; dz = 0; }
+            p = (ROFF_D - d) * 0.5; if (p > ROFF_MAX) p = ROFF_MAX;
+            tx += dx * p; tz += dz * p;
+          }
+        }
+      }
+    }
+    if (tx !== 0 || tz !== 0) {
+      d2 = tx * tx + tz * tz;
+      if (d2 > ROFF_MAX * ROFF_MAX) { d = ROFF_MAX / Math.sqrt(d2); tx *= d; tz *= d; d2 = ROFF_MAX * ROFF_MAX; }
+      if (d2 > 0.0001) { var r = L.resolve(a.x + tx, a.z + tz, 0.2, true, a.level); tx = r.x - a.x; tz = r.z - a.z; }      // never pushed into a wall or a fixture
+    }
+    a.rtx = tx; a.rtz = tz;
+    if (tx === 0 && tz === 0 && a.rox === 0 && a.roz === 0) return;
+    a.rox += (tx - a.rox) * roffK; a.roz += (tz - a.roz) * roffK;
+    if (Math.abs(a.rox - tx) < 0.002) a.rox = tx; if (Math.abs(a.roz - tz) < 0.002) a.roz = tz;
+  }
   function drawAll(dt, camera, px, pz, plevel) {
     var i;
     // matrices: limbs only near the camera
     var cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, hideUp = P.view.hideUpper, tp = P.view.thirdPerson;
     var pl = plevel || 0, t0 = performance.now(), pOnStair = !!L.stairAt(px, pz);
     if (B) B.beginRender(px, pz, pl, camT);
+    roffK = dt > 0 ? 1 - Math.exp(-dt / ROFF_TAU) : 0;
     faceBegin();
     for (i = 0; i < npcs.length; i++) {
       var q = npcs[i], ddx = q.x - cx, ddz = q.z - cz, ddy = q.y + 0.8 - cy;
@@ -1204,6 +1241,7 @@
       // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
       if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
       if (q === player) { pIdx = i; pSl[0] = faceSlot; pSl[1] = tuftSlot; pSl[2] = glassSlot; pSl[3] = stripeSlot; }     // (where the player's face parts start, for P.movePlayer)
+      renderOffset(i, q, Math.abs(ddx), Math.abs(ddz));
       renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
     }
     faceEnd();

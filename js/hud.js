@@ -188,7 +188,7 @@
     if (bubbleNpc) {
       if (now > bubbleUntil || bubbleNpc.hidden) { bubbleNpc = null; el.bubble.hidden = true; }
       else {
-        var v = info.project(bubbleNpc.x, bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z);
+        var v = info.project(bubbleNpc.x + (bubbleNpc.rox || 0), bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z + (bubbleNpc.roz || 0));
         if (v) { el.bubble.style.left = v.x + 'px'; el.bubble.style.top = v.y + 'px'; el.bubble.style.visibility = 'visible'; } else el.bubble.style.visibility = 'hidden';
       }
     }
