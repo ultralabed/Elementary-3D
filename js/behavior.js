@@ -629,6 +629,7 @@
           else if (n.dl === 2 && !n.hidden && !n.path) { n.dl = 3; D.set++; if (D.set >= st.length) D.tAll = t; }
         }
         tch = cl.teacher; at = !!tch && !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - d.tspot.x, tch.z - d.tspot.z) < 1.0;
+        if (!at && cl.hp) { tch = cl.hp.teacher; at = !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - nav.dline[cl.hp.id].tspot.x, tch.z - nav.dline[cl.hp.id].tspot.z) < 1.0; }      // the partner at her own door nods this line too (people.js handPairs)
         if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) tch.waveUntil = now + 1.6; }
       } else if (D.st === 1) {
         if (now >= D.tN + DL_NOD) {
@@ -654,6 +655,7 @@
     var st = cl.students, fx = Math.sin(n.h), fz = Math.cos(n.h), lim = spd, i, m, dx, dz, al, lat, gap = L.stairAt(n.x, n.z) ? 1.3 : 0.9;
     for (i = -1; i < st.length; i++) {
       m = i < 0 ? cl.teacher : st[i];
+      if (i < 0 && (m.ctx === 'escort:door' || m.ctx === 'escort:back')) continue;      // a teacher on her own way back to the door after recess does not hold the children up (they may pass her)
       if (m === n || m.hidden || !m.moving || m.level !== n.level) continue;
       dx = m.x - n.x; dz = m.z - n.z; al = dx * fx + dz * fz;
       if (al <= 0.05 || al > gap + 1.5) continue;

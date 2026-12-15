@@ -1021,11 +1021,42 @@
     n.dwPts = from.map(function (f, k) { return [nav.nodes[f].x, nav.nodes[f].z, ln[k] / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.3]; });      // per patrol point: where it is and the walk from there to the door (for the walk from where she is now)
     return (n.dwalk = mx / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4);
   }
+  // Hand-over of the line (item 51): a yard-duty teacher whose door is close to the door of a teacher who is not on duty (same wave, same floor and hall, a few metres across the hall
+  // or along it) leaves her line to that partner, who nods it from her own door, and stays on the yard until the children of her zone have gone (at the latest so as to be in her room
+  // HAND_LATE game minutes after the class starts).  Worked out once for all classes: cl.hp = the partner's class (or null), the partner's teacher has tch.hfor = the classes she nods for.
+  var HAND_MAX = 10.5, HAND_LATE = 2.0;
+  function handPairs() {
+    var cs = L.classes, i, j, a, c, q, ps = [], tk = {}, nu = {};
+    if (cs.hpOk) return;
+    cs.hpOk = true;
+    for (i = 0; i < cs.length; i++) { cs[i].hp = null; cs[i].teacher.hfor = []; cs[i].zm = null; }
+    for (i = 0; i < cs.length; i++) {
+      a = cs[i]; if (!a.teacher.sup) continue;
+      for (j = 0; j < cs.length; j++) {
+        c = cs[j]; if (c === a || c.teacher.sup || c.wave !== a.wave || c.room.wing !== a.room.wing || c.room.level !== a.room.level) continue;
+        ps.push([Math.hypot(nav.dline[a.id].tspot.x - nav.dline[c.id].tspot.x, nav.dline[a.id].tspot.z - nav.dline[c.id].tspot.z), a, c]);
+      }
+    }
+    ps.sort(function (x, y) { return x[0] - y[0] || x[1].index - y[1].index || x[2].index - y[2].index; });
+    for (i = 0; i < ps.length; i++) { q = ps[i]; if (q[0] > HAND_MAX || q[1].hp || nu[q[2].id]) continue; q[1].hp = q[2]; nu[q[2].id] = 1; }
+    for (i = 0; i < ps.length; i++) { q = ps[i]; if (q[0] > HAND_MAX || q[1].hp) continue; q[1].hp = q[2]; }      // no free partner: share one
+    for (i = 0; i < cs.length; i++) if (cs[i].hp) cs[i].hp.teacher.hfor.push(cs[i]);
+    for (i = 0; i < cs.length; i++) { a = cs[i]; a.zm = cs.filter(function (c) { return c.wave === a.wave && c.students[0].recessZone === a.students[0].recessZone; }); }
+  }
+  // the children of the zone have all set off for class
+  function zoneGone(cl, nb) {
+    var zm = cl.zm, i, j, st;
+    for (i = 0; i < zm.length; i++) { st = zm[i].students; for (j = 0; j < st.length; j++) if (st[j].blk !== nb && !st[j].hidden) return false; }
+    return true;
+  }
   function doorCtx(n, t, b, ci) {
-    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go, wn, dd, gk, tr, arr = Infinity;
+    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go, wn, dd, gk, tr, arr = Infinity, hand, hold = false;
     if (!B || !B.doorState || !cl) return null;
+    handPairs(); hand = n.sup && cl.hp;
+    if (n.hfor.length && cur[1] === 'recess' && nb < b.length) for (i = 0; i < n.hfor.length; i++) if (B.doorState(n.hfor[i], b[nb][0]).st < 3) hold = true;
     if (cur[1] === 'recess' && nb < b.length && b[nb][1] === 'class') {
-      D = B.doorState(cl, b[nb][0]); if (D.st >= 3) return null;
+      D = B.doorState(cl, b[nb][0]);
+      if (D.st >= 3) return (hand && (n.ctx === 'escort:door' || n.ctx === 'escort:back')) ? 'escort:back' : hold ? 'escort:door' : null;
       if (n.ctx === 'escort:door') return 'escort:door';
       var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
       gk = nav.dline[cl.id].gather.i;
@@ -1042,13 +1073,25 @@
       go = (n.sup ? b[nb][0] - DOOR_SUP - 0.5 : arr - ESCORT_HEAD - 0.45) - walk;
       if (n.sup) {      // yard duty: never leave before the first child of her class does, but still be at the door before the nod (walk from where she is now: straight to a patrol point, then its route), and never later than the staff lead
         if (go < first - ESCORT_HEAD) go = first - ESCORT_HEAD;
-        wn = Infinity; for (i = 0; i < n.dwPts.length; i++) { dd = Math.hypot(n.x - n.dwPts[i][0], n.z - n.dwPts[i][1]) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.3 + n.dwPts[i][2]; if (dd < wn) wn = dd; }
+        wn = dutyWalkNow(n);
         go = Math.min(go, b[nb][0] - B.DL_LEAD - 0.8 - wn, b[nb][0] - STAFF_LEAD);
+      }
+      if (hand) {      // the partner nods her line: she stays until the zone is empty, and is in her room by HAND_LATE after the class starts
+        wn = dutyWalkNow(n);
+        return (zoneGone(cl, nb) || t >= b[nb][0] + HAND_LATE - wn) ? 'escort:door' : null;
       }
       return t >= go ? 'escort:door' : null;
     }
-    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && cl.dl && cl.dl.blk === cur[0] && cl.dl.st < 3 && t < cur[0] + 1.5) return 'escort:door';
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && t < cur[0] + 1.5 && cl.dl && cl.dl.blk === cur[0] && (cl.dl.st < 3 || (n.hfor.length && n.hfor.some(function (c) { return c.dl && c.dl.blk === cur[0] && c.dl.st < 3; })))) return 'escort:door';
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && n.ctx === 'escort:back' && n.path && t < cur[0] + HAND_LATE + 4) return 'escort:back';      // a duty teacher still on her way to the room when the class starts keeps her pace (no stop, no slower walk)
     return null;
+  }
+  // game minutes a yard-duty teacher needs from where she is now to her door: a walk always finishes the stretch to the next node of the route she is on (goTo starts from it),
+  // then straight to the nearest point of her patrol and that point's route (n.dwPts, from doorWalk)
+  function dutyWalkNow(n) {
+    var k = STAFF_SPD * ESCORT_SPD * n.speedMul, nx = n.path ? nav.nodes[n.path[Math.min(n.pi, n.path.length - 1)]] : null, ox = nx ? nx.x : n.x, oz = nx ? nx.z : n.z, d0 = nx ? Math.hypot(n.x - ox, n.z - oz) : 0, wn = Infinity, i, dd;
+    for (i = 0; i < n.dwPts.length; i++) { dd = (d0 + Math.hypot(ox - n.dwPts[i][0], oz - n.dwPts[i][1])) / k * clock.minPerSec * 1.3 + n.dwPts[i][2]; if (dd < wn) wn = dd; }
+    return wn;
   }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
@@ -1089,6 +1132,7 @@
   // the "mode" of a staff member; changing it triggers a new destination
   function staffCtx(n, t) {
     if (n.role === 'Teacher') { var ec = escortCtx(n, t); if (ec) return ec; }
+    if (n.role === 'Teacher' && n.sup && n.cls.hp && P.activity(n.group, t) === 'recess') return 'recess';      // handed-over line: on the yard through the whole recess unless doorCtx sends her off (no early staff lead)
     if (n.role === 'Teacher' && n.sup) { var a = staffAct(n.group, t); return a === 'recess' ? 'recess' : a === 'dismiss' ? 'dismiss' : 'home'; }
     if (n.role === 'PE Coach') return tickRecess ? 'recess' : (t >= T.DISMISS && t < T.END ? 'dismiss' : 'home');
     if (n.cu && B) { var cc = B.custCtx(n, t); if (cc) return cc; }
