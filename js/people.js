@@ -803,7 +803,7 @@
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
   // nobody has to be on time for recess: after lunch a child stays at the table at least until 10 minutes before lunch ends (far recess spots would else empty the cafeteria early)
   // (after recess the class first lines up at its own door, see behavior.js doorGo: the children set off DL_EARLY game minutes sooner)
-  var DL_EARLY = 0.5;
+  var DL_EARLY = 1.2;
   function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : (cur === 'recess' && nxt === 'class') ? trip + DL_EARLY : trip; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
@@ -1008,22 +1008,37 @@
   // game minutes the teacher needs to walk to her door: worked out once from fixed places (the farthest point of her patrol and her post, or her stroll place in the room), never from where she happens to be
   function doorWalk(n, cl) {
     if (n.dwalk !== undefined) return n.dwalk;
-    var te = nav.dline[cl.id].tspot.i, from = [], i, len, mx = 0, pt;
+    var te = nav.dline[cl.id].tspot.i, from = [], i, len, mx = 0, pt, ln = [];
     if (n.sup) { pt = nav.act.patrol[cl.students[0].recessZone] || []; for (i = 0; i < pt.length; i++) from.push(pt[i].i); from.push(nav.spots['post:' + cl.students[0].recessZone][0].i); }
     else from.push(nav.spots['stroll:' + cl.id][0].i);
-    for (i = 0; i < from.length; i++) { if (routeBudget <= 0 && lenCache[from[i] * 4096 + te] === undefined) return -1; len = routeLen(from[i], te); if (len > mx) mx = len; }
+    for (i = 0; i < from.length; i++) { if (routeBudget <= 0 && lenCache[from[i] * 4096 + te] === undefined) return -1; len = routeLen(from[i], te); ln.push(len); if (len > mx) mx = len; }
+    n.dwPts = from.map(function (f, k) { return [nav.nodes[f].x, nav.nodes[f].z, ln[k] / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.3]; });      // per patrol point: where it is and the walk from there to the door (for the walk from where she is now)
     return (n.dwalk = mx / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4);
   }
   function doorCtx(n, t, b, ci) {
-    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go;
+    var cur = b[ci], cl = n.cls, nb = ci + 1, D, i, s, first = Infinity, go, wn, dd, gk, tr, arr = Infinity;
     if (!B || !B.doorState || !cl) return null;
     if (cur[1] === 'recess' && nb < b.length && b[nb][1] === 'class') {
       D = B.doorState(cl, b[nb][0]); if (D.st >= 3) return null;
       if (n.ctx === 'escort:door') return 'escort:door';
       var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
-      for (i = 0; i < cl.students.length; i++) { s = cl.students[i]; if (s.lvB === nb && s.lvT < first) first = s.lvT; }
+      gk = nav.dline[cl.id].gather.i;
+      for (i = 0; i < cl.students.length; i++) {
+        s = cl.students[i]; if (s.lvB !== nb) continue;
+        if (s.lvT < first) first = s.lvT;
+        if (!n.sup) {      // a room teacher goes by when the first child gets to the door (set off + trip to the line), not by when he sets off; the estimate is made before he sets off and kept
+          if (s.blk !== nb && s.dest) { if (routeBudget <= 0 && lenCache[s.dest.i * 4096 + gk] === undefined) return null; s.arrT = s.lvT + (tripMinutes(s, nav.dline[cl.id].gather, 'recess') - 2.0 - 0.04 * CFG.studentsPerClass - s.jit) / 1.3; }      // (the plain walking time: tripMinutes adds the string-out margin)
+          tr = s.arrT !== undefined ? s.arrT : s.lvT; if (tr < arr) arr = tr;
+        }
+      }
       if (first === Infinity) first = b[nb][0] - 8;
-      go = (n.sup ? b[nb][0] - DOOR_SUP : first - ESCORT_HEAD) - walk - 0.5;
+      if (arr === Infinity) arr = first;
+      go = (n.sup ? b[nb][0] - DOOR_SUP - 0.5 : arr - ESCORT_HEAD - 0.45) - walk;
+      if (n.sup) {      // yard duty: never leave before the first child of her class does, but still be at the door before the nod (walk from where she is now: straight to a patrol point, then its route), and never later than the staff lead
+        if (go < first - ESCORT_HEAD) go = first - ESCORT_HEAD;
+        wn = Infinity; for (i = 0; i < n.dwPts.length; i++) { dd = Math.hypot(n.x - n.dwPts[i][0], n.z - n.dwPts[i][1]) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.3 + n.dwPts[i][2]; if (dd < wn) wn = dd; }
+        go = Math.min(go, b[nb][0] - B.DL_LEAD - 0.8 - wn, b[nb][0] - STAFF_LEAD);
+      }
       return t >= go ? 'escort:door' : null;
     }
     if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && cl.dl && cl.dl.blk === cur[0] && cl.dl.st < 3 && t < cur[0] + 1.5) return 'escort:door';

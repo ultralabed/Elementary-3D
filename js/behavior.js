@@ -585,7 +585,7 @@
   // 'escort:door').  When the whole class is there and the teacher is at the door, or at the latest DL_LEAD game minutes before the class starts, she nods
   // and, DL_NOD seconds later, the line goes in one child after the other (DL_GAP seconds apart) to their own seats.  A child who is late goes straight to
   // the seat.  D.st: 0 gathering, 1 nod given, 2 going in, 3 over.
-  var DL_LEAD = 3.4, DL_NOD = 1.4, DL_GAP = 0.12;
+  var DL_LEAD = B.DL_LEAD = 4.1, DL_NOD = 1.4, DL_GAP = 0.12, DL_SPAN = 1.0;      // DL_SPAN: the whole line is released within this many seconds (a long line gets a shorter gap)
   function dlOf(cl, startT) {
     var D = cl.dl;
     if (!D || D.blk !== startT) D = cl.dl = { blk: startT, st: 0, mem: [], set: 0, tN: 0, tR: 0, nod: false, tAll: 0, tFirst: 0 };
@@ -599,7 +599,7 @@
   };
   function seatSpot(n) { return nav.spots['seat:' + n.cls.id][n.seatIdx]; }
   function doorUpdate() {
-    var cls = L.classes, now = clock.now, t = clock.t, ci, cl, D, st, i, n, d, tch, at, k, sl;
+    var cls = L.classes, now = clock.now, t = clock.t, ci, cl, D, st, i, n, d, tch, at, k, sl, gap;
     for (ci = 0; ci < cls.length; ci++) {
       cl = cls[ci]; D = cl.dl; if (!D || D.st >= 3) continue;
       st = cl.students; d = nav.dline[cl.id];
@@ -614,10 +614,11 @@
       } else if (D.st === 1) {
         if (now >= D.tN + DL_NOD) {
           D.st = 2; D.tR = now; D.tRel = t;
-          for (i = 0; i < D.mem.length; i++) { n = D.mem[i]; if (n.hidden) continue; n.dl = 4; n.lphase = 0; core.goTo(n, seatSpot(n), n.path ? 0 : i * DL_GAP); }
+          gap = Math.min(DL_GAP, DL_SPAN / Math.max(1, D.mem.length));
+          for (i = 0; i < D.mem.length; i++) { n = D.mem[i]; if (n.hidden) continue; n.dl = 4; n.lphase = 0; core.goTo(n, seatSpot(n), n.path ? 0 : i * gap); }
           for (i = 0; i < st.length; i++) { n = st[i]; if (n.dl === 1 && !n.hidden) { n.dl = 0; core.goTo(n, seatSpot(n), 0); } }
         }
-      } else if (now >= D.tR + D.mem.length * DL_GAP + 1.0) D.st = 3;
+      } else if (now >= D.tR + D.mem.length * Math.min(DL_GAP, DL_SPAN / Math.max(1, D.mem.length)) + 1.0) D.st = 3;
     }
   }
 
