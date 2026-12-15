@@ -814,10 +814,34 @@
   // Teachers walk their class to lunch and to specials: they set off a little before the students, who then string out behind them.
   var ESCORT_SPD = 1.3, LINE_SPD = 0.8, ESCORT_HEAD = 0.2;      // the teacher sets off this many game minutes before the first child
   function escortSpot(n, act) { var el = nav.spots['escort:cafe']; return act === 'lunch' ? el[n.cls.index % el.length] : nav.spots['stroll:' + L.specialRooms[n.cls.index % 6]][0]; }
+  // On the way back from specials the teacher fetches the class: she is at the special room PICKUP_EARLY game minutes before the first child sets off,
+  // sets off ESCORT_HEAD before that child and leads the class to the classroom ('escort:back'), where she stays until the children have settled.
+  var PICKUP_EARLY = 1.0;
+  function backCtx(n, t, b, ci) {
+    var cur = b[ci], nb = ci + 1, st = n.cls.students, i, s, first = Infinity;
+    if (cur[1] === 'specials' && nb < b.length && b[nb][1] === 'class') {
+      if (t < cur[0] + 4.5 || t < b[nb][0] - 25) return null;
+      for (i = 0; i < st.length; i++) { s = st[i]; if (s.lvB === nb && s.lvT < first) first = s.lvT; }
+      if (first === Infinity) first = b[nb][0] - 6;
+      var leave = first - ESCORT_HEAD;
+      if (t >= leave || (n.ctx === 'escort:back' && t >= leave - 3)) return 'escort:back';
+      if (n.ctx === 'escort:pickup') return 'escort:pickup';
+      if (!n.dest) return null;
+      var d = escortSpot(n, 'specials');
+      var go = leave - (routeLen(n.dest.i, d.i) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4 + PICKUP_EARLY);
+      return t >= go ? 'escort:pickup' : null;
+    }
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'specials' && n.ctx === 'escort:back' && t < cur[0] + 1.5) {
+      if (t < cur[0]) return 'escort:back';
+      for (i = 0; i < st.length; i++) if (st[i].path && !st[i].hidden) return 'escort:back';
+    }
+    return null;
+  }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
     var cur = b[ci];
     if ((cur[1] === 'lunch' || cur[1] === 'specials') && t < cur[0] + 4.5) return 'escort:' + cur[1];
+    var rc = backCtx(n, t, b, ci); if (rc) return rc;
     var nb = ci + 1;
     if (nb < b.length && (b[nb][1] === 'lunch' || b[nb][1] === 'specials') && n.dest) {
       var d = escortSpot(n, b[nb][1]);
@@ -829,6 +853,8 @@
     return null;
   }
   function staffDest(n, t) {
+    if (n.ctx === 'escort:pickup') return escortSpot(n, 'specials');
+    if (n.ctx === 'escort:back') return pickSpot(n.stroll[0]);
     if (n.ctx && n.ctx.indexOf('escort:') === 0) return escortSpot(n, n.ctx.substring(7));
     if (n.role === 'Teacher') {
       if (n.sup) {
