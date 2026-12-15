@@ -6849,7 +6849,7 @@ window.CAMPUS.site = {
     var spd = (n.kind === 'student' ? STUDENT_SPD : STAFF_SPD) * n.speedMul * (n.rushing && n.act === 'recess' ? RECESS_RUSH : 1) * n.spdF;
     if (B) spd = B.gate(n, spd);
     var step = spd * dt;
-    var crowd = CROWD_ARRIVE > 0 && (!last || (CROWD_LAST && n.act === 'lunch' && !node.sit && !node.y)) && n.pushT >= sepStep - 1 && dist < CROWD_ARRIVE && node.level === n.level && !node.lane && node.qi === undefined && !node.qlane && n.lphase !== 1 && !n.scr;
+    var crowd = CROWD_ARRIVE > 0 && (!last || (CROWD_LAST && n.act === 'lunch' && !node.sit && !node.y) || (n.kind !== 'student' && node.key !== undefined && node.key.indexOf('patrol:') === 0)) && n.pushT >= sepStep - 1 && dist < (last && n.act !== 'lunch' ? PATROL_ARRIVE : CROWD_ARRIVE) && node.level === n.level && !node.lane && node.qi === undefined && !node.qlane && n.lphase !== 1 && !n.scr;
     if (crowd || dist <= step + 0.02) {
       if (!crowd) { n.x = tx; n.z = tz; }                                // pushed in a crowd: close enough counts as arrived (no snap)
       n.node = node.i; n.pi++; n.stuck = 0; n.level = node.level;
@@ -6891,6 +6891,7 @@ window.CAMPUS.site = {
   var sepStep = 0;
   // WALK_LANE: scale (0 = off) of the personal lane offset (0.1..1.2 m to the right of the direction of travel, LANE_SPAN = the hashed part) at intermediate route nodes, cut back until the point and the way to it (and on to the next node) are free
   // CROWD_ARRIVE: radius (m, 0 = off) within which a walker pushed by a neighbour counts an intermediate node as reached; CROWD_LAST (0 = off): the same for the last node of a lunch walk (the serving-line entrance, where they all converge on one point)
+  var PATROL_ARRIVE = 0.6;     // a yard-duty adult pushed away from the corner of the patrol by someone standing on it (the other adult on the same yard) counts as there within this many m
   var WALK_LANE = 1, LANE_SPAN = 1.1, CROWD_ARRIVE = 0.45, CROWD_LAST = 1;
   function separate(dt) {
     var k = Math.min(1, dt * 6), i, n = npcs.length; sepStep++;
