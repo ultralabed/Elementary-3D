@@ -4158,11 +4158,16 @@ window.CAMPUS.site = {
 
   // ------------------------------------------------------------------ per-frame
   var swingT = 0, oX = [], oZ = [], oRot = [], oSpd = [], oHL = [], oHW = [], oJ = [];
+  // the swings belong to the simulation (the children on them sit where the seat is): advanced once per simulation step by people.js (P.stepHook), never once per drawn frame
+  var swT = 0;
+  W.swingStep = function (dt) {
+    swT += dt;
+    W.ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
+  };
   W.update = function (dt, camera, player) {
     swingT += dt;
     cut.uWind.value = swingT; birdUpdate(dt);
     var ctx = W.ctx;
-    ctx.dyn.forEach(function (d) { if (d.type === 'swing') { var sd = d.sd; sd.amp += (sd.target - sd.amp) * Math.min(1, dt * 0.8); sd.th = Math.sin(swingT * 1.9 + sd.phase) * sd.amp; d.node.rotation.x = sd.th; } });
     if (ctx_clouds) ctx_clouds.position.x = (swingT * 1.5) % 400;
     if (W.flag && camera.position.distanceToSquared(W.flag.position) < 25600) waveFlag(swingT);
     updateBuses(player);
@@ -6074,7 +6079,7 @@ window.CAMPUS.site = {
   }
   function changed(i, n, near) {
     var o = i * SG, d = false, k;
-    sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = n.h || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
+    sv[0] = (n.hidden || n.cull) ? 0 : 1; sv[1] = near ? 1 : 0; sv[2] = n.x || 0; sv[3] = n.y || 0; sv[4] = n.z || 0; sv[5] = (n.rhOn ? n.rh : n.h) || 0; sv[6] = n.sit || 0; sv[7] = n.moving ? 1 : 0;
     sv[8] = n.amp || 0; sv[9] = n.runK || 0; sv[10] = (near && n.gw > 0) ? (n.phase || 0) : 0; sv[11] = n.jy || 0; sv[12] = n.sx || 0; sv[13] = n.ln || 0; sv[14] = n.hy || 0; sv[15] = n.hp || 0;
     sv[16] = n.aL || 0; sv[17] = n.aR || 0; sv[18] = n.wL || 0; sv[19] = n.wR || 0; sv[20] = n.zL || 0; sv[21] = n.zR || 0; sv[22] = n.lL || 0; sv[23] = n.lR || 0; sv[24] = n.kL || 0; sv[25] = n.kR || 0; sv[26] = n.prop || 0; sv[27] = n.gw || 0; sv[28] = n.rox; sv[29] = n.roz;
     for (k = 0; k < SG; k++) { if (sig[o + k] !== sv[k]) { d = true; sig[o + k] = sv[k]; } }
@@ -6090,7 +6095,7 @@ window.CAMPUS.site = {
       if (n.cap >= 0) { wz0(parts.tuft.instanceMatrix.array, n.cap * 32); wz0(parts.tuft.instanceMatrix.array, n.cap * 32 + 16); }
       return;
     }
-    var s = n.s, h = n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
+    var s = n.s, h = n.rhOn ? n.rh : n.h, legA = 0, bob = 0, kA = 0, sit = n.sit, wid = n.width;
     if (near) {
       if (n.gw > 0) { legA = Math.sin(n.phase) * 0.75 * n.amp * n.gw; bob = Math.abs(Math.sin(n.phase)) * 0.035 * n.amp * n.gw; kA = 0.9 * n.amp * n.gw * Math.cos(n.phase); }   // kA: knee bend of the left leg (the right one gets -kA); only the leg swinging forward bends
       else if (face) bob = Math.sin(camT * 2.2 + n.id) * 0.006;
@@ -6159,7 +6164,7 @@ window.CAMPUS.site = {
   P.hideBall = function (k) { wz0(parts.ball.instanceMatrix.array, k * 16); };
 
   // ---- the custodian's cart (drawing only: nobody collides with it).  Where the cart IS (held by him, or parked at the pose of its place) is worked out in behavior.js (B.cartHeld / B.cartPark);
-  // the code below only moves the DRAWN cart toward that pose (c.cx, c.cz, c.ch, c.sd are drawing state that nothing else reads), at most 0.2 m per frame
+  // the code below only moves the DRAWN cart toward that pose (c.cx, c.cz, c.ch, c.sd are drawing state that nothing else reads), at most 0.2 m per frame, and over CU_XFER seconds when it is grabbed or parked
   // Drawn with spare instances of existing parts (see makeParts), so it costs no draw call.  The cart is pushed ahead of him (his hands on the handle), stands beside him while he mops,
   // and waits at the parking pose of its place (nav.spots['cart:hall'], see behavior.js cuPoseOf) whenever he is not working with it.  Everything is written in metres; the cart frame has +z ahead and +x to its left.
   var CU_D = 0.47, CU_GL = 0.08, CU_GY = 0.50, CU_GF = 0.20;       // cart centre ahead of him = CU_GF * s + CU_D; his hands on the handle (unscaled body units): sideways, height, ahead
@@ -6172,6 +6177,7 @@ window.CAMPUS.site = {
   }
   function angDiff(a, b) { var d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
   var cartP = { x: 0, z: 0, h: 0 };
+  var CU_XFER = 1.2;      // seconds the drawn cart takes to move to its new pose when grabbed or parked (about 1 m: a walking pace)
   function drawCart(dt) {
     var n = custodian; if (!n) return;
     var pa = parts.pack.instanceMatrix.array, ra = parts.armR.instanceMatrix.array, ha = parts.head.instanceMatrix.array, i, c = n.cu;
@@ -6179,14 +6185,19 @@ window.CAMPUS.site = {
     if (n.hidden || !pk) { for (i = 0; i < 2; i++) wz0(pa, (N + i) * 16); for (i = 0; i < 5; i++) wz0(ra, (N + i) * 16); wz0(ha, N * 16); return; }
     var s = n.s, D = CU_GF * s + CU_D, tx, tz, th, k = Math.min(1, dt * 8), bx = n.x + n.rox, bz = n.z + n.roz, mx = 12 * dt;
     if (c.held || c.st === 'grab') {                    // pushed ahead of him, beside him while he mops, or (grabbing) pulled to his hands
-      if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 6); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
+      if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 3); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
       B.cartHeld(n, bx, bz, c.held ? c.sd : 0, s, cartP); tx = cartP.x; tz = cartP.z; th = cartP.h;
     } else { tx = pk.x; tz = pk.z; th = pk.h; }
-    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st;
-    if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; }       // (the first drawing, or a jump in time)
-    else {
-      var rigid = c.held && c.sd === 0;                 // pushed: rigid in front of him, but never faster than 12 m/s (a sharp turn swings the place by a few decimetres)
-      st = dd * (rigid ? 1 : k); if (st > mx) st = mx;
+    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st, hm = (c.held || c.st === 'grab') ? 1 : 0;
+    if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; c.xm = hm; c.xu = 1; }       // (the first drawing, or a jump in time)
+    else if (hm !== c.xm || c.xu < 1) {                 // hand-over (grabbed, or set down at its parking pose): from where it is drawn now to the new pose over CU_XFER s, no faster than a walk
+      if (hm !== c.xm) { c.xm = hm; c.xu = 0; c.xx = c.cx; c.xz = c.cz; c.xh = c.ch; }
+      c.xu = Math.min(1, c.xu + dt / CU_XFER); var xe = c.xu * c.xu * (3 - 2 * c.xu);
+      var hu = hm ? (c.xu - 0.35) / 0.65 : c.xu / 0.65; hu = hu < 0 ? 0 : (hu > 1 ? 1 : hu); hu = hu * hu * (3 - 2 * hu);      // it turns late when it leaves the wall and early when it comes back to it (its corners stay clear of the wall)
+      c.cx = c.xx + (tx - c.xx) * xe; c.cz = c.xz + (tz - c.xz) * xe; c.ch = c.xh + angDiff(th, c.xh) * hu;
+    } else {
+      var rigid = c.held && c.sd < 0.05;                // pushed: rigid in front of him (a mop just put away counts: its last 5 cm do not jump), but never faster than 12 m/s
+      st = dd * (c.held ? k + (1 - k) * Math.max(0, 1 - c.sd * 4) : k); if (st > mx) st = mx;
       if (dd > 1e-6) { c.cx += (tx - c.cx) / dd * st; c.cz += (tz - c.cz) / dd * st; }
       if (rigid && dd < 0.3) c.ch = th; else c.ch += angDiff(th, c.ch) * k;
     }
@@ -6896,7 +6907,9 @@ window.CAMPUS.site = {
     } else {
       n.x += dx / dist * step; n.z += dz / dist * step; n.moving = true;
       var da = Math.atan2(dx, dz) - n.h; da = Math.atan2(Math.sin(da), Math.cos(da));
-      n.h += da * Math.min(1, dt * 10);
+      da *= Math.min(1, dt * 10);
+      if (n.cu && n.cu.held) { var tl = 1.8 * dt; da = da > tl ? tl : (da < -tl ? -tl : da); }     // with his cart he turns no faster than 1.8 rad/s: the cart in front of him swings round at a walking pace
+      n.h += da;
       n.runK += (((n.rushing && n.act === 'recess') || n.peOn ? 1 : 0) - n.runK) * Math.min(1, dt * 8);   // runK: 0 walking arms .. 1 pumping elbows; set by what the child does (recess rush, PE jogging), never by speed
       // stuck watchdog: no progress (under 0.2 m/s) for 2.5 s -> jump to the node; threshold is per second, independent of the frame rate
       if (Math.abs(dist - n.lastD) < 0.2 * dt && !n.gated) { n.stuck += dt; if (n.stuck > 2.5) { n.x = tx; n.z = tz; n.stuck = 0; } } else n.stuck = 0;
@@ -7164,6 +7177,7 @@ window.CAMPUS.site = {
     var steps = clock.fast ? 5 : 1, i, k;
     for (var s = 0; s < steps; s++) {
       clock.now += dt; clock.t += dt * clock.minPerSec;
+      if (P.stepHook) P.stepHook(dt);                 // (the swings: see world.js swingStep)
       if (clock.t >= T.RESET) { clock.t = T.MORNING_RESTART; lateRoll(); P.snapAll(); }
       computeTick();
       routeBudget = ROUTE_BUDGET;
@@ -7220,7 +7234,8 @@ window.CAMPUS.site = {
   P.visibleCount = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (!npcs[i].hidden && npcs[i] !== player) c++; return c; };
   // characters actually drawn on a given level (for tests)
   P.drawnOnLevel = function (lv) { var c = 0; for (var i = 0; i < npcs.length; i++) { var n = npcs[i]; if (!n.hidden && !n.cull && n !== player && n.level === lv) c++; } return c; };
-  P.count = function () { return npcs.length - 1; };
+  // people on campus: everybody but the player and the parents who are not here right now (they are hidden except during a late visit)
+  P.count = function () { var c = 0; for (var i = 0; i < npcs.length; i++) if (npcs[i] !== player && !(npcs[i].kind === 'parent' && npcs[i].hidden)) c++; return c; };
   P.LINE_SPD = LINE_SPD;
   P.parts = function () { return parts; };
   P.lookStats = function () {
@@ -7680,6 +7695,25 @@ window.CAMPUS.site = {
     }
   }
 
+  // who faces what in the ball games.  This is simulation (the ball is placed relative to the holder's heading), so it is decided here and never while drawing:
+  // the holder looks at the rim while dribbling (the shot turns him in updateHoops), everybody else watches the ball
+  function faceBalls() {
+    var gi, i, g, b, m, h;
+    for (gi = 0; gi < A.hoops.length; gi++) {
+      g = A.hoops[gi]; b = g.ball; h = b.holder; if (!h) continue;
+      for (i = 0; i < 4; i++) {
+        m = g.m[i]; if (!m || m.stO !== g || !m.arrived || m.path) continue;
+        if (m !== h) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
+        else if (b.st === 'hold') m.faceTo = Math.atan2(g.rim.x - m.x, g.rim.z - m.z);
+        else if (b.st !== 'shot') m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
+      }
+    }
+    for (gi = 0; gi < A.kicks.length; gi++) {
+      g = A.kicks[gi]; b = g.ball; h = b.holder; if (!h) continue;
+      for (i = 0; i < 5; i++) { m = g.m[i]; if (m && m !== h && m.stO === g && m.arrived && !m.path) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z); }
+    }
+  }
+
   // ----- PE in the gym: 40 s of laps, 40 s of jumping jacks, 40 s of ball passing, repeated
   var pePhase = -1, peBalls = [];
   function updatePE(dt) {
@@ -7818,7 +7852,7 @@ window.CAMPUS.site = {
         }
       }
     }
-    updateArenas(dt); updateHoops(dt); updateKicks(dt); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
+    updateArenas(dt); updateHoops(dt); updateKicks(dt); faceBalls(); updatePE(dt); drinkUpdate(dt); doorUpdate(); armT += dt;
   };
 
   // ================================================================ lining up at the classroom door after recess
@@ -7987,10 +8021,11 @@ window.CAMPUS.site = {
     return best;
   }
   function yap(t, id) { var a = Math.sin(t * 13 + id * 2.1) * Math.sin(t * 3.1 + id); return a > 0 ? Math.min(1, a * 1.6) : 0; }     // mouth flaps with little pauses, different per character
-  function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - n.h); }
+  function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - (n.rhOn ? n.rh : n.h)); }      // (relative to the heading as drawn)
 
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
+      n.rhOn = false;
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
         n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
@@ -8000,8 +8035,11 @@ window.CAMPUS.site = {
     }
     n.posed = true;
     var t = clock.now, id = n.id, sit = n.sit > 0.5;
-    clearT();
+    clearT(); n.rfT = null;
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
+    // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
+    if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } n.rh += wrap(n.rfT - n.rh) * Math.min(1, dt * 8); }
+    else if (n.rhOn) { n.rh += wrap(n.h - n.rh) * Math.min(1, dt * 8); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
     if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
@@ -8040,7 +8078,7 @@ window.CAMPUS.site = {
     } else if (st === 'hop' && n.arrived && !n.path) {
       g = n.stO;
       if (n.stI === 0) { var hp1 = (t * 1.5 + id * 0.2) % 1, hop = Math.abs(Math.sin(hp1 * PI)); T.jy = 0.2 * hop; armsOut(0, 0); T.zL = 0.5; T.zR = -0.5; T.lL = T.lR = hop * 0.3; T.hp = 0.15; }
-      else { cc = t * 6.0 + (n.stI === 1 ? 0 : PI); var sw = -0.5 + Math.sin(cc) * 0.9; armsOut(sw, sw); T.zL = 0.15; T.zR = -0.15; T.hp = 0.1; n.faceTo = Math.atan2(g.x - n.x, g.z - n.z); }
+      else { cc = t * 6.0 + (n.stI === 1 ? 0 : PI); var sw = -0.5 + Math.sin(cc) * 0.9; armsOut(sw, sw); T.zL = 0.15; T.zR = -0.15; T.hp = 0.1; n.rfT = Math.atan2(g.x - n.x, g.z - n.z); }
     } else if (st === 'hoop' && n.arrived && !n.path) hoopPose(n, t);
     else if (st === 'kick' && n.arrived && !n.path) kickPose(n, t);
     else if (!moving && !scr) idlePose(n, t, dt);
@@ -8084,7 +8122,7 @@ window.CAMPUS.site = {
         cc = (t * 2.2 + (id % 3) * 0.02) % 1; var up = 0.5 - 0.5 * Math.cos(cc * 2 * PI);
         T.zL = 0.2 + 2.55 * up; T.zR = -T.zL; T.wL = T.wR = 1; T.aL = T.aR = 0; T.jy = 0.18 * Math.sin(cc * PI * 2 > 0 ? Math.abs(Math.sin(cc * PI)) : 0); T.lL = T.lR = up * 0.15;
       } else if (ph === 2 && n.ballMate) {                           // pass the ball to the partner
-        T.hy = toward(n, n.ballMate.x, n.ballMate.z) * 0.9; n.faceTo = Math.atan2(n.ballMate.x - n.x, n.ballMate.z - n.z);
+        T.hy = toward(n, n.ballMate.x, n.ballMate.z) * 0.9; n.rfT = Math.atan2(n.ballMate.x - n.x, n.ballMate.z - n.z);
         var u = n.ballU || 0, catching = n.ballTo ? u : 1 - u, throwing = n.ballTo ? 1 - u : u;
         T.aL = T.aR = -1.2 - 0.6 * (catching > 0.7 ? 1 : 0) - (throwing < 0.15 ? 0.5 : 0); T.wL = T.wR = 1; T.zL = 0.15; T.zR = -0.15; T.hp = -0.1;
       } else { T.sx = 0.02 * Math.sin(t * 0.9 + id); }
@@ -8108,13 +8146,11 @@ window.CAMPUS.site = {
     var g = n.stO, b = g.ball, holder = b.holder === n, r = g.rim;
     if (holder && b.st === 'hold') {
       var by = n.dribY || 0.5; T.aR = -0.3 - 0.9 * clamp((by - 0.14) / 0.72, 0, 1); T.wR = 1; T.ln = 0.18; T.hp = 0.25; T.aL = -0.5; T.wL = 1; T.lL = 0.1;
-      n.faceTo = toward(n, r.x, r.z) + n.h;
     } else if (holder && b.st === 'shot') {
       var u = Math.min(1, b.t / 1.25); T.aL = T.aR = -2.8 + (u > 0.2 ? 0.5 : 0); T.wL = T.wR = 1; T.hp = -0.3; T.ln = -0.1 - 0.12 * (u < 0.3 ? 1 : 0); T.jy = u < 0.35 ? 0.3 * Math.sin(u / 0.35 * PI) : 0; T.zL = 0.2; T.zR = -0.2;
     } else {
       T.hp = -0.05; T.hy = clamp(toward(n, b.x, b.z), -1, 1) * 0.9; T.ln = 0.08;
       var ready = b.st === 'pass' && b.to === n; T.aL = T.aR = ready ? -1.5 : -0.6; T.wL = T.wR = ready ? 1 : 0.7; T.zL = ready ? 0.3 : 0.1; T.zR = -T.zL;
-      n.faceTo = Math.atan2(b.x - n.x, b.z - n.z);
     }
   }
   function kickPose(n, t) {
@@ -8124,7 +8160,6 @@ window.CAMPUS.site = {
     } else {
       T.hy = clamp(toward(n, b.x, b.z), -1.1, 1.1); T.hp = 0.15; T.ln = 0.1; T.sx = 0.02 * Math.sin(t * 1.3 + n.id);
       if (b.holder !== n && b.st === 'kick') { T.zL = 0.5; T.zR = -0.5; T.wL = T.wR = 1; T.aL = T.aR = -0.15; }
-      if (b.holder !== n) n.faceTo = Math.atan2(b.x - n.x, b.z - n.z);
     }
   }
 
@@ -8139,7 +8174,7 @@ window.CAMPUS.site = {
     var m2 = n.mate;
     T.sx = 0.022 * Math.sin(t * 0.55 + id * 1.9); T.ln = 0.02 * Math.sin(t * 0.7 + id);
     if (m2) {
-      n.faceTo = Math.atan2(m2.x - n.x, m2.z - n.z);
+      n.rfT = Math.atan2(m2.x - n.x, m2.z - n.z);
       var turn = (id < m2.id) ? 0 : 1, sp = Math.sin(t * 0.9 + (turn ? PI : 0)) > 0;      // taking turns to talk
       T.hy = clamp(toward(n, m2.x, m2.z), -0.8, 0.8) * 0.5; T.hp = sp ? 0.04 + 0.08 * Math.sin(t * 5 + id) : 0.02; if (sp) T.mo = yap(t, id);
       if (sp) { T.aR = -0.8 + 0.45 * Math.sin(t * 3.3 + id); T.wR = 1; T.zR = -0.3; if (Math.sin(t * 0.37 + id) > 0.3) { T.aL = -0.7 + 0.4 * Math.sin(t * 2.9); T.wL = 1; T.zL = 0.3; } }
@@ -8159,12 +8194,12 @@ window.CAMPUS.site = {
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
       var cyc = (t + id * 5.1) % 17, cdir = n.cls.room ? classDir(n) : 0;
       if (cyc < 6) {                                                 // facing the class, talking with the hands
-        n.faceTo = cdir + PI; T.mo = yap(t, id); T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
+        n.rfT = cdir + PI; T.mo = yap(t, id); T.aR = -1.2 + 0.4 * Math.sin(t * 2.6); T.wR = 1; T.zR = -0.3; T.hy = 0.3 * Math.sin(t * 0.8);
         if (Math.sin(t * 0.5 + id) > 0.2) { T.aL = -0.9 + 0.3 * Math.sin(t * 2.2); T.wL = 1; T.zL = 0.35; }
       } else if (cyc < 11) {                                         // turned to the board, pointing and writing
-        n.faceTo = cdir; T.aR = -1.9 + 0.12 * Math.sin(t * 3.1); T.wR = 1; T.zR = -0.15; T.hp = -0.1;
+        n.rfT = cdir; T.aR = -1.9 + 0.12 * Math.sin(t * 3.1); T.wR = 1; T.zR = -0.15; T.hp = -0.1;
       } else {                                                       // open hands to the class
-        n.faceTo = cdir + PI; T.aL = T.aR = -0.8 + 0.2 * Math.sin(t * 2); T.wL = T.wR = 1; T.zL = 0.55; T.zR = -0.55; T.hp = -0.03;
+        n.rfT = cdir + PI; T.aL = T.aR = -0.8 + 0.2 * Math.sin(t * 2); T.wL = T.wR = 1; T.zL = 0.55; T.zR = -0.55; T.hp = -0.03;
       }
       T.sx = 0.01 * Math.sin(t * 0.5 + id);
     } else if (!moving) {
@@ -8184,7 +8219,7 @@ window.CAMPUS.site = {
   // His own little random generator (n.cu.s) is used for all of it, never the shared one.
   var CU_SPD = 0.6, CU_MOP_TURN = 0.42, CU_MOP_W = 3.6, CU_MOP_P = 0.55;
   var CU_WINDOWS = [[516, 536], [556, 576], [596, 620], [810, 876]];      // the quiet stretches of class time (minutes of the day), each ending a few minutes before the hallways fill again
-  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6, CU_STOW = 4, CU_REACH = 1.5;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
+  var CU_WIPE_AFTER = 2, CU_WIPE_LEN = 22, CU_LEAD = 6, CU_STOW = 6, CU_REACH = 1.5;      // CU_LEAD: he goes to the cart this many minutes before a window opens (walking without it) and waits there until it opens
   function cuRnd(c) { c.s = (Math.imul(c.s, 1664525) + 1013904223) >>> 0; return c.s / 4294967296; }
   function cuWindow(t) {
     var e = P.LUNCH_END, i;
@@ -8311,7 +8346,7 @@ window.CAMPUS.site = {
       c.cx = NaN; return true;
     }
     if (c.held && (ctx === 'stow' || ctx === 'wipe')) {      // the cart goes to a parking place first (before the table wiping too), then the ordinary day goes on / the wiping begins
-      sp = cuParkSpot(n, false); c.at = sp; c.then = ctx; c.st = 'park'; n.spdF = CU_SPD; core.goTo(n, sp, 0); return true;
+      sp = cuParkSpot(n, false); c.at = sp; c.then = ctx; c.st = 'park'; n.spdF = 1; core.goTo(n, sp, 0); return true;
     }
     if (ctx === 'stow') { c.st = ''; return true; }
     if (ctx === 'cart') c.st = c.held ? 'go' : 'fetch';
@@ -9021,9 +9056,9 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
       if (!ss || typeof window.SpeechSynthesisUtterance === 'undefined' || !text) return false;
       if (A.muted) return true;                       // muted: nothing to hear and no blip either
       ss.cancel();                                    // a new talk replaces the previous utterance
-      var u = new window.SpeechSynthesisUtterance(text), id = npc ? npc.id : 0, staff = npc && npc.kind === 'staff', v = englishVoice();
+      var u = new window.SpeechSynthesisUtterance(text), id = npc ? npc.id : 0, staff = npc && npc.kind !== 'student', v = englishVoice();
       u.lang = 'en-US'; if (v) u.voice = v;
-      u.pitch = staff ? 0.9 + (id * 37 % 21) / 100 : 1.5 + ((id * 53 % 11) - 5) / 50;   // staff 0.9-1.1, kids about 1.4-1.6
+      u.pitch = staff ? 0.9 + (id * 37 % 21) / 100 : 1.5 + ((id * 53 % 11) - 5) / 50;   // adults (staff, parents) 0.9-1.1, kids about 1.4-1.6
       u.rate = staff ? 0.95 + (id * 29 % 11) / 100 : 1.05; u.volume = 0.9;
       u.onerror = function () { /* ignore */ };
       ss.speak(u); A.spoken++;
@@ -9035,7 +9070,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (!A.ok) return;
     if (speak(text, npc)) return;
     if (ctx.state !== 'running' || A.muted) return;
-    var t = ctx.currentTime + 0.02, n = 2 + ((Math.random() * 2) | 0), staff = npc && npc.kind === 'staff', f = staff ? rnd(190, 230) : rnd(330, 420);
+    var t = ctx.currentTime + 0.02, n = 2 + ((Math.random() * 2) | 0), staff = npc && npc.kind !== 'student', f = staff ? rnd(190, 230) : rnd(330, 420);
     for (var i = 0; i < n; i++) { ping(f * rnd(0.92, 1.1), f * rnd(0.85, 1.05), t, 0.14, 0.12, 'triangle'); t += 0.17; }
   };
 
@@ -9346,7 +9381,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     setTimeout(function () {
       S.world.build(scene);
       S.nav.build();
-      P = S.people; Pl = S.player; H = S.hud;
+      P = S.people; Pl = S.player; H = S.hud; P.stepHook = function (d) { S.world.swingStep(d); };
       P.init(scene);
       Pl.init(renderer.domElement);
       H.init();
