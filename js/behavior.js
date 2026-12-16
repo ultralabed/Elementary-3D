@@ -655,7 +655,7 @@
     var st = cl.students, fx = Math.sin(n.h), fz = Math.cos(n.h), lim = spd, i, m, dx, dz, al, lat, gap = L.stairAt(n.x, n.z) ? 1.3 : 0.9;
     for (i = -1; i < st.length; i++) {
       m = i < 0 ? cl.teacher : st[i];
-      if (i < 0 && (m.ctx === 'escort:door' || m.ctx === 'escort:back')) continue;      // a teacher on her own way back to the door after recess does not hold the children up (they may pass her)
+      if (i < 0 && (m.ctx === 'escort:door' || m.ctx === 'escort:room')) continue;      // a teacher on her own way back to the room after recess does not hold the children up (they may pass her); on the walk back from specials ('escort:back') they stay behind her
       if (m === n || m.hidden || !m.moving || m.level !== n.level) continue;
       dx = m.x - n.x; dz = m.z - n.z; al = dx * fx + dz * fz;
       if (al <= 0.05 || al > gap + 1.5) continue;

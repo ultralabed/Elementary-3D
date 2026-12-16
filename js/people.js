@@ -1056,7 +1056,7 @@
     if (n.hfor.length && cur[1] === 'recess' && nb < b.length) for (i = 0; i < n.hfor.length; i++) if (B.doorState(n.hfor[i], b[nb][0]).st < 3) hold = true;
     if (cur[1] === 'recess' && nb < b.length && b[nb][1] === 'class') {
       D = B.doorState(cl, b[nb][0]);
-      if (D.st >= 3) return (hand && (n.ctx === 'escort:door' || n.ctx === 'escort:back')) ? 'escort:back' : hold ? 'escort:door' : null;
+      if (D.st >= 3) return (hand && (n.ctx === 'escort:door' || n.ctx === 'escort:room')) ? 'escort:room' : hold ? 'escort:door' : null;
       if (n.ctx === 'escort:door') return 'escort:door';
       var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
       gk = nav.dline[cl.id].gather.i;
@@ -1083,7 +1083,7 @@
       return t >= go ? 'escort:door' : null;
     }
     if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && t < cur[0] + 1.5 && cl.dl && cl.dl.blk === cur[0] && (cl.dl.st < 3 || (n.hfor.length && n.hfor.some(function (c) { return c.dl && c.dl.blk === cur[0] && c.dl.st < 3; })))) return 'escort:door';
-    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && n.ctx === 'escort:back' && n.path && t < cur[0] + HAND_LATE + 4) return 'escort:back';      // a duty teacher still on her way to the room when the class starts keeps her pace (no stop, no slower walk)
+    if (cur[1] === 'class' && ci > 0 && b[ci - 1][1] === 'recess' && n.ctx === 'escort:room' && n.path && t < cur[0] + HAND_LATE + 4) return 'escort:room';      // a duty teacher still on her way to the room when the class starts keeps her pace (no stop, no slower walk)
     return null;
   }
   // game minutes a yard-duty teacher needs from where she is now to her door: a walk always finishes the stretch to the next node of the route she is on (goTo starts from it),
@@ -1111,11 +1111,12 @@
   }
   function staffDest(n, t) {
     if (n.ctx === 'escort:pickup') return escortSpot(n, 'specials');
-    if (n.ctx === 'escort:back') return pickSpot(n.stroll[0]);
+    if (n.ctx === 'escort:back' || n.ctx === 'escort:room') return pickSpot(n.stroll[0]);
     if (n.ctx && n.ctx.indexOf('escort:') === 0) return escortSpot(n, n.ctx.substring(7));
     if (n.role === 'Teacher') {
       if (n.sup) {
-        var act = staffAct(n.group, t);
+        handPairs();
+        var act = n.cls.hp && P.activity(n.group, t) === 'recess' ? 'recess' : staffAct(n.group, t);      // a duty teacher with a partner stays on the yard all recess (no early staff lead)
         if (act === 'recess') return nav.spots['post:' + n.cls.students[0].recessZone][0];
         if (act === 'dismiss') return pickSpot('post:front');
       }
