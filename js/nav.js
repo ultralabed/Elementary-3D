@@ -414,6 +414,7 @@
         if (ok) { sp.jr = rr; break; }
       }
     });
+    if (nodes.length > 4096) console.error('walking network: ' + nodes.length + ' nodes, more than 4096: the route caches keyed a * 4096 + b (nav.js, people.js, behavior.js) would mix up different pairs');
     nav.built = true;
   }
 

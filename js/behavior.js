@@ -57,7 +57,7 @@
     A.bench.forEach(function (s) { s.taken = null; });
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
-      var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0;
+      var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null;
       n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
@@ -630,7 +630,7 @@
         }
         tch = cl.teacher; at = !!tch && !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - d.tspot.x, tch.z - d.tspot.z) < 1.0;
         if (!at && cl.hp) { tch = cl.hp.teacher; at = !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - nav.dline[cl.hp.id].tspot.x, tch.z - nav.dline[cl.hp.id].tspot.z) < 1.0; }      // the partner at her own door nods this line too (people.js handPairs)
-        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) tch.waveUntil = now + 1.6; }
+        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) { tch.waveUntil = now + 1.6; if (tch !== cl.teacher) { k = d.slots[Math.max(0, D.mem.length - 1) >> 1]; tch.nodT = tch.waveUntil; tch.nodX = k.x; tch.nodZ = k.z; } } }      // (nodT / nodX / nodZ: only for the eye, a partner turns to the line she nods in)
       } else if (D.st === 1) {
         if (now >= D.tN + DL_NOD) {
           D.st = 2; D.tR = now; D.tRel = t;
@@ -770,7 +770,7 @@
 
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
-      n.rhOn = false;
+      if (n.rhOn) { n.rh += wrap(n.h - n.rh) * Math.min(1, dt * 8); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }      // (a turn that was only for the eye eases back: no snap at the edge of the full-pose range)
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
         n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
@@ -934,6 +934,7 @@
     if (t < n.waveUntil && !moving) {                                // the teacher at the door nods to the line (twice) and lifts a hand
       var wu = 1 - (n.waveUntil - t) / 1.6;
       T.hp = 0.38 * Math.max(0, Math.sin(wu * PI * 2.4)); T.aR = -2.3; T.wR = 1; T.zR = -0.3 + Math.sin(t * 9) * 0.3; T.sx = 0.01 * Math.sin(t * 0.5 + id);
+      if (n.nodT === n.waveUntil) n.rfT = Math.atan2(n.nodX - n.x, n.nodZ - n.z);
       return;
     }
     if (n.role === 'Teacher' && n.cls && !moving && n.ctx === 'home' && n.cls.students[0].act === 'class' && inOwnRoom(n)) {
@@ -997,7 +998,7 @@
       if (st <= steps) cand.push({ x: lx, z: lz, h: d[0] ? 0 : PI / 2, d: Math.hypot(lx - x, lz - z) });
     }
     cand.sort(function (a, b) { return a.d - b.d; });
-    for (k = 0; k < cand.length; k++) if (cand[k].d <= CU_REACH && cuFootOk(cand[k].x, cand[k].z, cand[k].h)) return { x: cand[k].x, z: cand[k].z, h: cand[k].h };
+    for (k = 0; k < cand.length; k++) if (cand[k].d <= CU_REACH && cuFootOk(cand[k].x, cand[k].z, cand[k].h)) return { x: cand[k].x, z: cand[k].z, h: cand[k].h, both: cuFootOk(cand[k].x, cand[k].z, cand[k].h + PI) };      // both: the drawn cart may also stand the other way round (people.js drawCart)
     return null;
   }
   function cuPoseOf(sp) { if (sp.cp === undefined) sp.cp = cuWallPose(sp.x, sp.z); return sp.cp; }      // worked out once per place, when first needed (the walls are all there by then); null = no parking here
