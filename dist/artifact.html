@@ -3971,8 +3971,8 @@ window.CAMPUS.site = {
   var PC = { Zc: L.carCurbs.carZ, Zr: L.carCurbs.retZ, XS: 200, bayGap: L.carCurbs.bayGap, hl: 2.1, hw: 1.0, dwell: 4.5, headway: 1.8, vStreet: 10, vConn: 6, vLane: 5.5, vTurn: 3.2, vArc: 4, acc: 2.6, brk: 3.4 };
   var PC_CURB = L.carCurbs.list;
   var PC_PLAT = [                                          // [curb, start (game minute), first bay, cars, late]: morning, then the afternoon; `late` ones are for children who missed the bus
-    [0, 435, 0, 9], [0, 441.6, 0, 9], [0, 448.2, 0, 9], [0, 454.8, 0, 9], [0, 461.4, 0, 9],
-    [1, 440.3, 0, 6], [1, 446.9, 0, 6], [1, 453.5, 0, 6], [1, 460.1, 0, 6], [1, 466.7, 0, 6],
+    [0, 435, 0, 9], [0, 441.6, 0, 9], [0, 448.2, 0, 9], [0, 454.8, 0, 9],                      // (the last morning car stops about 470: the walk in takes up to about 11 minutes and class starts at 480)
+    [1, 440.3, 0, 6], [1, 446.9, 0, 6], [1, 453.5, 0, 6], [1, 460.1, 0, 6],
     [0, 885.5, 0, 9], [0, 892.1, 0, 9], [0, 898.7, 0, 9],
     [1, 883.4, 0, 6], [1, 890, 0, 6], [1, 896.6, 0, 6], [1, 903.2, 0, 6], [1, 909.8, 0, 6], [1, 916.4, 0, 6, 1]
   ];
@@ -6365,10 +6365,14 @@ window.CAMPUS.site = {
       for (j = 1; r1 && j < r1.length; j++) l1 += Math.hypot(nav.nodes[r1[j]].x - nav.nodes[r1[j - 1]].x, nav.nodes[r1[j]].z - nav.nodes[r1[j - 1]].z);
       n.walkE = l0; n.walkW = l1;
     });
-    // morning: the visits in order of stopping, the children in a fixed shuffled order
+    // morning: the visits in order of stopping; each car in turn takes the children with the longest walk in from its curb (equal walks: a fixed shuffled order), so the last cars bring those with a short way
     var am = vs.filter(function (v) { return v.am; }).sort(function (a, b) { return a.t1 - b.t1; }), pm = vs.filter(function (v) { return !v.am; }).sort(function (a, b) { return a.t1 - b.t1; });
-    var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11), pos = 0;
-    am.forEach(function (v, ix) { for (var q = 0; q < sz[ix] && pos < order.length; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
+    var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11);
+    am.forEach(function (v, ix) {
+      var key = v.c ? 'walkW' : 'walkE';
+      order.sort(function (a, b) { return b[key] / b.speedMul - a[key] / a.speedMul; });
+      for (var q = 0; q < sz[ix] && order.length; q++) { var n = order.shift(); n.amV = v.id; n.amQ = q; }
+    });
     // afternoon: each car in turn takes the children who have the shortest walk to its curb, so nobody is asked to be somewhere sooner than they can get there
     var pool = riders.slice(), lastUse = {}; sz = carSizes(riders.length, pm, 1, 23);
     pm.forEach(function (v, ix) {
