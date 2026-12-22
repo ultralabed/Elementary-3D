@@ -1252,7 +1252,7 @@
         if (!(rj && n.rjA)) { tx += n.lnX; tz += n.lnZ; }
       }
     }
-    if (node.adx && !last && n.kind !== 'student') tx += node.adx;      // try: an adult passes the row on the hall side
+    if (node.adx && !last && n.kind !== 'student') tx += node.adx;      // (an adult passes the row of a door line on the hall side: nav.js gives the step hub this offset)
     var dx = tx - n.x, dz = tz - n.z, dist = Math.hypot(dx, dz);
     if (sw) n.lastD = dist;                                              // target switch (rejoin on/off) is not progress: keep the stuck time
     var spd = (n.kind === 'student' ? STUDENT_SPD : STAFF_SPD) * n.speedMul * (n.rushing && n.act === 'recess' ? RECESS_RUSH : 1) * n.spdF;
