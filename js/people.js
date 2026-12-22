@@ -803,14 +803,15 @@
     var b = BLOCKS[n.group], nb = n.blk + 1;
     if (nb >= b.length) return Infinity;
     var keep = routeBudget, trip = 4; routeBudget = 1;                 // always the real route, never the straight-line stand-in
-    if (n.lookBlk === nb && n.nextDest) trip = tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[n.blk] && b[n.blk][1], b[nb][1]);
+    if (n.lookBlk === nb && n.nextDest) trip = tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[n.blk] && b[n.blk][1], b[nb][1], n);
     routeBudget = keep; return b[nb][0] - trip;
   };
   function blockIndex(g, t) { var b = BLOCKS[g], ci = -1; for (var i = 0; i < b.length; i++) if (t >= b[i][0]) ci = i; return ci; }
   // nobody has to be on time for recess: after lunch a child stays at the table at least until 10 minutes before lunch ends (far recess spots would else empty the cafeteria early)
   // (after recess the class first lines up at its own door, see behavior.js doorGo: the children set off DL_EARLY game minutes sooner)
   var DL_EARLY = 1.2;
-  function tripLead(trip, cur, nxt) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : (cur === 'recess' && nxt === 'class') ? trip + DL_EARLY : trip; }
+  var DL_FIELD = 0.5;      // the far field: its children set off this much sooner still after recess
+  function tripLead(trip, cur, nxt, n) { return (cur === 'lunch' && nxt === 'recess' && trip > 10) ? 10 : (cur === 'recess' && nxt === 'class') ? trip + DL_EARLY + (n && n.recessZone === 'field' ? DL_FIELD : 0) : trip; }
   // game-minutes a student needs to walk from where they are to `dest`
   function tripMinutes(n, dest, act) {
     if (!n.dest || !dest) return 0;
@@ -877,7 +878,7 @@
         if (n.nextDest && b[nb][1] === 'recess') { occ[n.nextDest.i] = (occ[n.nextDest.i] || 0) + 1; n.resv = n.nextDest; }
       }
       // re-estimated every step: a student who wandered far away at recess must leave earlier
-      if (n.blk !== nb) { n.lvT = b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1]); n.lvB = nb; }       // when this child will set off (the escorting teacher goes first)
+      if (n.blk !== nb) { n.lvT = b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1], n); n.lvB = nb; }       // when this child will set off (the escorting teacher goes first)
       if (n.blk === nb || t >= n.lvT) ti = nb;      // once left, stay committed
     }
     if (ti === n.blk) return;
@@ -1087,9 +1088,18 @@
     return null;
   }
   // game minutes a yard-duty teacher needs from where she is now to her door: a walk always finishes the stretch to the next node of the route she is on (goTo starts from it),
-  // then straight to the nearest point of her patrol and that point's route (n.dwPts, from doorWalk)
+  // then the real route from that node to her door (the same target as doorWalk; the node after it too when she is within 3 m of it) when it is known or the route budget allows it,
+  // else straight to the nearest point of her patrol and that point's route (n.dwPts, from doorWalk)
   function dutyWalkNow(n) {
-    var k = STAFF_SPD * ESCORT_SPD * n.speedMul, nx = n.path ? nav.nodes[n.path[Math.min(n.pi, n.path.length - 1)]] : null, ox = nx ? nx.x : n.x, oz = nx ? nx.z : n.z, d0 = nx ? Math.hypot(n.x - ox, n.z - oz) : 0, wn = Infinity, i, dd;
+    var k = STAFF_SPD * ESCORT_SPD * n.speedMul, ni = n.path ? n.path[Math.min(n.pi, n.path.length - 1)] : -1, nx = ni >= 0 ? nav.nodes[ni] : null, ox = nx ? nx.x : n.x, oz = nx ? nx.z : n.z, d0 = nx ? Math.hypot(n.x - ox, n.z - oz) : 0, wn = Infinity, i, dd, te, nn;
+    if (nx) {
+      te = nav.dline[n.cls.id].tspot.i;
+      if (lenCache[ni * 4096 + te] !== undefined || routeBudget > 0) {
+        wn = (d0 + routeLen(ni, te)) / k * clock.minPerSec * 1.3;
+        if (d0 < 3 && n.pi + 1 < n.path.length) { nn = n.path[n.pi + 1]; if (lenCache[nn * 4096 + te] !== undefined || routeBudget > 0) wn = Math.max(wn, (d0 + Math.hypot(nav.nodes[nn].x - ox, nav.nodes[nn].z - oz) + routeLen(nn, te)) / k * clock.minPerSec * 1.3); }      // about to pass the node: the stretch after it may lead far away first
+        return wn;
+      }
+    }
     for (i = 0; i < n.dwPts.length; i++) { dd = (d0 + Math.hypot(ox - n.dwPts[i][0], oz - n.dwPts[i][1])) / k * clock.minPerSec * 1.3 + n.dwPts[i][2]; if (dd < wn) wn = dd; }
     return wn;
   }
@@ -1193,7 +1203,7 @@
       if (n.pi > 0) { ldx = node.x - nav.nodes[n.path[n.pi - 1]].x; ldz = node.z - nav.nodes[n.path[n.pi - 1]].z; }
       else if (n.path.length > 1) { ldx = nav.nodes[n.path[1]].x - node.x; ldz = nav.nodes[n.path[1]].z - node.z; }
       var ll = Math.hypot(ldx, ldz); if (ll > 0.01) { tx += -ldz / ll * 0.55; tz += ldx / ll * 0.55; }
-    } else if (!last && n.pi > 0 && (WALK_LANE > 0 || CROWD_ARRIVE > 0) && node.qi === undefined && !node.qlane && n.lphase !== 1 && !n.scr) {
+    } else if (!last && n.pi > 0 && (WALK_LANE > 0 || CROWD_ARRIVE > 0) && node.qi === undefined && !node.qlane && !(node.lh && n.kind !== 'student') && n.lphase !== 1 && !n.scr) {      // (an adult walking to a door line keeps to the route: her own lane would run through the row of children)
       if (WALK_LANE > 0) {                                              // personal lane: a fixed amount to the right of the direction of travel into this node, only where one can stand
         if (n.lnP !== n.path || n.lnI !== n.pi) {
           var hp = n.lnP === n.path && n.lnI === n.pi - 1, hx = hp ? n.lnX : 0, hz = hp ? n.lnZ : 0;
