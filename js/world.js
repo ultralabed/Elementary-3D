@@ -1099,8 +1099,8 @@
   var PC = { Zc: L.carCurbs.carZ, Zr: L.carCurbs.retZ, XS: 200, bayGap: L.carCurbs.bayGap, hl: 2.1, hw: 1.0, dwell: 4.5, headway: 1.8, vStreet: 10, vConn: 6, vLane: 5.5, vTurn: 3.2, vArc: 4, acc: 2.6, brk: 3.4 };
   var PC_CURB = L.carCurbs.list;
   var PC_PLAT = [                                          // [curb, start (game minute), first bay, cars, late]: morning, then the afternoon; `late` ones are for children who missed the bus
-    [0, 435, 0, 9], [0, 441.6, 0, 9], [0, 448.2, 0, 9], [0, 454.8, 0, 9], [0, 461.4, 0, 9],
-    [1, 440.3, 0, 6], [1, 446.9, 0, 6], [1, 453.5, 0, 6], [1, 460.1, 0, 6], [1, 466.7, 0, 6],
+    [0, 435, 0, 9], [0, 441.6, 0, 9], [0, 448.2, 0, 9], [0, 454.8, 0, 9],                      // (the last morning car stops about 470: the walk in takes up to about 11 minutes and class starts at 480)
+    [1, 440.3, 0, 6], [1, 446.9, 0, 6], [1, 453.5, 0, 6], [1, 460.1, 0, 6],
     [0, 885.5, 0, 9], [0, 892.1, 0, 9], [0, 898.7, 0, 9],
     [1, 883.4, 0, 6], [1, 890, 0, 6], [1, 896.6, 0, 6], [1, 903.2, 0, 6], [1, 909.8, 0, 6], [1, 916.4, 0, 6, 1]
   ];
