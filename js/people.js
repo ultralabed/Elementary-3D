@@ -1203,7 +1203,7 @@
       if (n.pi > 0) { ldx = node.x - nav.nodes[n.path[n.pi - 1]].x; ldz = node.z - nav.nodes[n.path[n.pi - 1]].z; }
       else if (n.path.length > 1) { ldx = nav.nodes[n.path[1]].x - node.x; ldz = nav.nodes[n.path[1]].z - node.z; }
       var ll = Math.hypot(ldx, ldz); if (ll > 0.01) { tx += -ldz / ll * 0.55; tz += ldx / ll * 0.55; }
-    } else if (!last && n.pi > 0 && (WALK_LANE > 0 || CROWD_ARRIVE > 0) && node.qi === undefined && !node.qlane && n.lphase !== 1 && !n.scr) {
+    } else if (!last && n.pi > 0 && (WALK_LANE > 0 || CROWD_ARRIVE > 0) && node.qi === undefined && !node.qlane && !(node.lh && n.kind !== 'student') && n.lphase !== 1 && !n.scr) {      // (an adult walking to a door line keeps to the route: her own lane would run through the row of children)
       if (WALK_LANE > 0) {                                              // personal lane: a fixed amount to the right of the direction of travel into this node, only where one can stand
         if (n.lnP !== n.path || n.lnI !== n.pi) {
           var hp = n.lnP === n.path && n.lnI === n.pi - 1, hx = hp ? n.lnX : 0, hz = hp ? n.lnZ : 0;
