@@ -325,7 +325,7 @@
         var r = cl.room, wg = L.wings.filter(function (q) { return q.id === r.wing; })[0], west = r.doorSide === 'E', id = r.id;
         var wx = west ? wg.hx0 : wg.hx1, into = west ? 1 : -1, dir = has3[key(cl, ci)] ? 1 : -1, cz = r.cz, sp = Math.min(0.45, (SPAN - SLOT_Z0) / Math.max(1, spc - 1));
         LV = r.level;
-        var step = hub('ldst:' + id, wx + into * STEP_X, cz + dir * 0.3); step.lh = true;
+        var step = hub('ldst:' + id, wx + into * STEP_X, cz + dir * 0.3); step.lh = true; step.lc = id;
         var d = { dir: dir, wx: wx, into: into, cz: cz, sp: sp, step: step, gather: byName[wg.id + 'b' + r.band], slots: [], tspot: null };
         var fz = L.fountains.filter(function (f) { return f.wing === r.wing && f.level === r.level && Math.abs(f.x - wx) < 0.8; }).map(function (f) { return f.z; }), zEnd = SLOT_Z0 + (spc - 1) * sp, ss, zs;
         function dRow(spx) {                              // the row at spacing spx: even steps along the wall, jumping past a fountain's zone (a gap there, no slot pushed out of line)
@@ -341,7 +341,7 @@
         d.sp = ss;
         for (var k = 0; k < spc; k++) {
           var q = L.resolve(wx + into * SLOT_X, zs[k], 0.26, true, r.level);
-          var ap = hub('ldap:' + id + ':' + k, wx + into * STEP_X, q.z); ap.lh = ap.apx = true; ap.adj.push({ j: step.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) }); step.adj.push({ j: ap.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) });   // the lane beside the row: one hub abreast of each place, linked straight to the step hub (not in the all-pairs links)
+          var ap = hub('ldap:' + id + ':' + k, wx + into * STEP_X, q.z); ap.lh = ap.apx = true; ap.lc = id; ap.adj.push({ j: step.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) }); step.adj.push({ j: ap.i, d: Math.hypot(ap.x - step.x, ap.z - step.z) });   // the lane beside the row: one hub abreast of each place, linked straight to the step hub (not in the all-pairs links)
           var s = spot('dline:' + id, q.x, q.z, { h: dir > 0 ? Math.PI : 0, hubs: [ap] }); s.lh = true; d.slots.push(s);
         }
         d.tspot = spot('dteach:' + id, wx - into * 0.15, cz - dir * 0.55, { h: dir > 0 ? 0 : Math.PI, hubs: [id + ':door', step] }); d.tspot.lh = true;
@@ -424,7 +424,7 @@
   var cache = {}, hubCache = {}, AN = 0, gS = null, cameS = null, seenS = null, closedS = null, stampS = 0, lastCost = 0;
   function astar(a, b) {
     var N = nodes, n = N.length, heap = [], tx = N[b].x, tz = N[b].z, qOK = (N[a].qi !== undefined && !N[a].qlane) || (N[b].qi !== undefined && !N[b].qlane);   // queue places are stepping stones only for a route that starts or ends in the line
-    var lhOK = !!(N[a].lh || N[b].lh);       // the step hubs of the door lines are stepping stones only for a route that starts or ends at a door line
+    var lcA = N[a].lc, lcB = N[b].lc;       // the step hubs of a door line are stepping stones only for a route that starts or ends at that class's own door line
     if (AN !== n) { AN = n; gS = new Float64Array(n); cameS = new Int32Array(n); seenS = new Int32Array(n); closedS = new Int32Array(n); stampS = 0; }
     stampS++;
     function push(i, f) { heap.push([f, i]); var c = heap.length - 1; while (c > 0) { var p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; var t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } }
@@ -440,7 +440,7 @@
         var e = adj[q];
         if (N[e.j].leaf && e.j !== b) continue;                          // (a leaf is only ever the end of a route)
         if (!qOK && N[e.j].qi !== undefined && !N[e.j].qlane) continue;  // (nobody walks through the serving line)
-        if (!lhOK && N[e.j].lh) continue;
+        if (N[e.j].lh && e.j !== b && (N[e.j].lc === undefined || (N[e.j].lc !== lcA && N[e.j].lc !== lcB))) continue;      // (never through the line of another class)
         var ng = gS[cur] + e.d;
         if (seenS[e.j] !== stampS || ng < gS[e.j]) {
           gS[e.j] = ng; cameS[e.j] = cur; seenS[e.j] = stampS;
