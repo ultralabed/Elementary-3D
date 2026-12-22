@@ -487,7 +487,9 @@
     if (c.held || c.st === 'grab') {                    // pushed ahead of him, beside him while he mops, or (grabbing) pulled to his hands
       if (c.held) c.sd += ((c.mopOn ? 1 : 0) - c.sd) * Math.min(1, dt * 3); if (c.sd > 0.995) c.sd = 1; else if (c.sd < 0.005) c.sd = 0;
       B.cartHeld(n, bx, bz, c.held ? c.sd : 0, s, cartP); tx = cartP.x; tz = cartP.z; th = cartP.h;
-    } else { tx = pk.x; tz = pk.z; th = pk.h; }
+    } else {      // parked: of the two headings along the wall, the one nearer to what is drawn now (if the footprint is clear that way round too)
+      tx = pk.x; tz = pk.z; th = pk.h; if (pk.both && !isNaN(c.cx) && Math.abs(angDiff(th, c.ch)) > Math.PI / 2) th += Math.PI;
+    }
     var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st, hm = (c.held || c.st === 'grab') ? 1 : 0;
     if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; c.xm = hm; c.xu = 1; }       // (the first drawing, or a jump in time)
     else if (hm !== c.xm || c.xu < 1) {                 // hand-over (grabbed, or set down at its parking pose): from where it is drawn now to the new pose over CU_XFER s, no faster than a walk
