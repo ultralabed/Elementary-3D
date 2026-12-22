@@ -664,10 +664,14 @@
       for (j = 1; r1 && j < r1.length; j++) l1 += Math.hypot(nav.nodes[r1[j]].x - nav.nodes[r1[j - 1]].x, nav.nodes[r1[j]].z - nav.nodes[r1[j - 1]].z);
       n.walkE = l0; n.walkW = l1;
     });
-    // morning: the visits in order of stopping, the children in a fixed shuffled order
+    // morning: the visits in order of stopping; each car in turn takes the children with the longest walk in from its curb (equal walks: a fixed shuffled order), so the last cars bring those with a short way
     var am = vs.filter(function (v) { return v.am; }).sort(function (a, b) { return a.t1 - b.t1; }), pm = vs.filter(function (v) { return !v.am; }).sort(function (a, b) { return a.t1 - b.t1; });
-    var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11), pos = 0;
-    am.forEach(function (v, ix) { for (var q = 0; q < sz[ix] && pos < order.length; q++) { var n = order[pos++]; n.amV = v.id; n.amQ = q; } });
+    var order = riders.map(function (n, ix) { return [hsh(ix, 5), n]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (e) { return e[1]; }), sz = carSizes(riders.length, am, 1, 11);
+    am.forEach(function (v, ix) {
+      var key = v.c ? 'walkW' : 'walkE';
+      order.sort(function (a, b) { return b[key] / b.speedMul - a[key] / a.speedMul; });
+      for (var q = 0; q < sz[ix] && order.length; q++) { var n = order.shift(); n.amV = v.id; n.amQ = q; }
+    });
     // afternoon: each car in turn takes the children who have the shortest walk to its curb, so nobody is asked to be somewhere sooner than they can get there
     var pool = riders.slice(), lastUse = {}; sz = carSizes(riders.length, pm, 1, 23);
     pm.forEach(function (v, ix) {
