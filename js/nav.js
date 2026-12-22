@@ -325,7 +325,7 @@
         var r = cl.room, wg = L.wings.filter(function (q) { return q.id === r.wing; })[0], west = r.doorSide === 'E', id = r.id;
         var wx = west ? wg.hx0 : wg.hx1, into = west ? 1 : -1, dir = has3[key(cl, ci)] ? 1 : -1, cz = r.cz, sp = Math.min(0.45, (SPAN - SLOT_Z0) / Math.max(1, spc - 1));
         LV = r.level;
-        var step = hub('ldst:' + id, wx + into * STEP_X, cz + dir * 0.3); step.lh = true;
+        var step = hub('ldst:' + id, wx + into * STEP_X, cz + dir * 0.3); step.lh = true; step.adx = into * 0.45;
         var d = { dir: dir, wx: wx, into: into, cz: cz, sp: sp, step: step, gather: byName[wg.id + 'b' + r.band], slots: [], tspot: null };
         var fz = L.fountains.filter(function (f) { return f.wing === r.wing && f.level === r.level && Math.abs(f.x - wx) < 0.8; }).map(function (f) { return f.z; }), zEnd = SLOT_Z0 + (spc - 1) * sp, ss, zs;
         function dRow(spx) {                              // the row at spacing spx: even steps along the wall, jumping past a fountain's zone (a gap there, no slot pushed out of line)

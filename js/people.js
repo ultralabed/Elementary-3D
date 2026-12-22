@@ -824,7 +824,15 @@
     var spd = STUDENT_SPD * n.speedMul * (act === 'recess' ? RECESS_RUSH : 1);
     if (act === 'lunch' || act === 'specials') spd *= LINE_SPD;                  // walking in a line behind the teacher
     // a class walking together strings out into a line, so the last child needs a little longer than a lone walker would
-    return routeLen(n.dest.i, dest.i) / spd * clock.minPerSec * 1.3 + 2.0 + 0.04 * CFG.studentsPerClass + n.jit;
+    var len = routeLen(n.dest.i, dest.i), ni, nn, nx, d0;
+    if (act === 'class' && n.act === 'recess' && n.path) {      // on the way between two recess spots: the walk really starts at the next node of that way (goTo)
+      ni = n.path[Math.min(n.pi, n.path.length - 1)]; nx = nav.nodes[ni]; d0 = Math.hypot(n.x - nx.x, n.z - nx.z);
+      if (lenCache[ni * 4096 + dest.i] !== undefined || routeBudget > 0) {
+        len = d0 + routeLen(ni, dest.i);
+        if (d0 < 3 && n.pi + 1 < n.path.length) { nn = n.path[n.pi + 1]; if (lenCache[nn * 4096 + dest.i] !== undefined || routeBudget > 0) len = Math.max(len, d0 + Math.hypot(nav.nodes[nn].x - nx.x, nav.nodes[nn].z - nx.z) + routeLen(nn, dest.i)); }
+      }
+    }
+    return len / spd * clock.minPerSec * 1.3 + 2.0 + 0.04 * CFG.studentsPerClass + n.jit;
   }
 
   // Students leave early by exactly their own walking time so they arrive when the block starts.
@@ -1065,7 +1073,7 @@
       D = B.doorState(cl, b[nb][0]);
       if (D.st >= 3) return (hand && (n.ctx === 'escort:door' || n.ctx === 'escort:room')) ? 'escort:room' : hold ? 'escort:door' : null;
       if (n.ctx === 'escort:door') return 'escort:door';
-      var walk = doorWalk(n, cl); if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
+      var keepB = routeBudget; if (n.node < 0) routeBudget = 99; var walk = doorWalk(n, cl); routeBudget = keepB; if (walk < 0) return null;       // (not worked out yet: the routes are still being planned)
       gk = nav.dline[cl.id].gather.i;
       for (i = 0; i < cl.students.length; i++) {
         s = cl.students[i]; if (s.lvB !== nb) continue;
@@ -1080,11 +1088,11 @@
       go = (n.sup ? b[nb][0] - DOOR_SUP - 0.5 : arr - ESCORT_HEAD - 0.45) - walk;
       if (n.sup) {      // yard duty: never leave before the first child of her class does, but still be at the door before the nod (walk from where she is now: straight to a patrol point, then its route), and never later than the staff lead
         if (go < first - ESCORT_HEAD) go = first - ESCORT_HEAD;
-        wn = dutyWalkNow(n);
+        wn = n.node < 0 ? walk : dutyWalkNow(n);
         go = Math.min(go, b[nb][0] - B.DL_LEAD - 0.8 - wn, b[nb][0] - STAFF_LEAD);
       }
       if (hand) {      // the partner nods her line: she stays until the zone is empty, and is in her room by HAND_LATE after the class starts
-        wn = dutyWalkNow(n);
+        wn = n.node < 0 ? walk : dutyWalkNow(n);
         return (zoneGone(cl, nb) || t >= b[nb][0] + HAND_LATE - wn) ? 'escort:door' : null;
       }
       return t >= go ? 'escort:door' : null;
@@ -1244,6 +1252,7 @@
         if (!(rj && n.rjA)) { tx += n.lnX; tz += n.lnZ; }
       }
     }
+    if (node.adx && !last && n.kind !== 'student') tx += node.adx;      // try: an adult passes the row on the hall side
     var dx = tx - n.x, dz = tz - n.z, dist = Math.hypot(dx, dz);
     if (sw) n.lastD = dist;                                              // target switch (rejoin on/off) is not progress: keep the stuck time
     var spd = (n.kind === 'student' ? STUDENT_SPD : STAFF_SPD) * n.speedMul * (n.rushing && n.act === 'recess' ? RECESS_RUSH : 1) * n.spdF;
