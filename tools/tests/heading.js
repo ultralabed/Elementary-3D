@@ -9,7 +9,10 @@
 //   stillTurnedAfter1_5s = people more than 36 m from the camera who are still turned 1.5 s later
 // jump = lines for five time jumps [from hour, to hour, ...]: how many were turned before, how many are more than
 //   20 degrees off right after the jump, how many are still wrong after the first frame, and the worst of those.
+// Exit code 1 when a check below does not hold; the one-step snaps are for comparison only.
 const lib = require('./lib');
+
+const MAX_WRONG_IN_FIRST_FRAME = 0, MAX_STILL_TURNED = 0;
 
 function measure() {
   const C = CAMPUS, P = C.people, DEG = 180 / Math.PI;
@@ -71,5 +74,14 @@ function measure() {
 lib.main(async ({ open, args }) => {
   const seed = +(args[0] || 0);
   const pg = await open(seed);
-  console.log(JSON.stringify(Object.assign({ seed }, await pg.evaluate(measure)), null, 1));
+  const res = await pg.evaluate(measure);
+  console.log(JSON.stringify(Object.assign({ seed }, res), null, 1));
+  for (const k in res) {
+    const left = res[k].stillTurnedAfter1_5s;
+    if (left > MAX_STILL_TURNED) lib.fail(k + ': stillTurnedAfter1_5s ' + left + ' > ' + MAX_STILL_TURNED);
+  }
+  for (const line of res.jump) {
+    const wrong = +/wrongInFirstFrame (\d+)/.exec(line)[1];
+    if (wrong > MAX_WRONG_IN_FIRST_FRAME) lib.fail('wrongInFirstFrame ' + wrong + ' > ' + MAX_WRONG_IN_FIRST_FRAME + ': ' + line);
+  }
 });

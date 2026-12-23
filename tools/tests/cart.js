@@ -9,7 +9,11 @@
 // reaches into a wall while nobody holds it, x, z of its parking place].
 // The last line: how many events, the largest numbers per kind, and noPose = places of nav.spots['cart:hall'] without a
 // parking pose.
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MIN_EVENTS = 1;                                 // a day without any cart event means the custodian never used it
+const MAX_PARK_TURN_DEG = 6, MAX_PARK_PEN_M = 0;      // (a healthy park turns about 4 degrees at most)
 
 lib.main(async ({ open, args }) => {
   const seed = args[0] === undefined ? 0 : +args[0];
@@ -62,4 +66,8 @@ lib.main(async ({ open, args }) => {
   });
   for (const e of res.list) console.log(JSON.stringify(e));
   console.log(JSON.stringify({ seed, events: res.list.length, worst: res.worst, noPose: res.noPose }));
+  if (res.list.length < MIN_EVENTS) lib.fail('cart events ' + res.list.length + ' < ' + MIN_EVENTS);
+  const park = res.worst.park;
+  if (park && park.turnDeg > MAX_PARK_TURN_DEG) lib.fail('park turnDeg ' + park.turnDeg + ' > ' + MAX_PARK_TURN_DEG);
+  if (park && park.penM > MAX_PARK_PEN_M) lib.fail('park penM ' + park.penM + ' > ' + MAX_PARK_PEN_M);
 });

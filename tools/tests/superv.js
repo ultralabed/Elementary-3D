@@ -13,7 +13,11 @@
 //                   and noTeacherRecessMin = those with a child at recess
 // gaps = one line per interval without an adult longer than 0.15 min: [start, end, most children at recess during it,
 //   most children, the nearest any adult outside came in m, and who that was with ctx and class]
+// Exit code 1 when a check below does not hold, per seed (summed over the three zones).
 const lib = require('./lib');
+
+const MAX_RECESS_MIN = 1;                             // short gaps at the very end of the last recess are known (up to about 0.5)
+const MAX_NO_TEACHER_RECESS_MIN = 1;
 
 lib.main(async ({ open, args }) => {
   for (const seed of lib.seeds(args)) {
@@ -66,5 +70,9 @@ lib.main(async ({ open, args }) => {
       }));
     });
     for (const z of res) console.log(JSON.stringify(Object.assign({ seed }, z)));
+    const sum = k => +res.reduce((a, z) => a + z[k], 0).toFixed(2);
+    const recess = sum('recessMin'), noTeacher = sum('noTeacherRecessMin');
+    if (recess > MAX_RECESS_MIN) lib.fail('recessMin ' + recess + ' > ' + MAX_RECESS_MIN + ' (seed ' + seed + ')');
+    if (noTeacher > MAX_NO_TEACHER_RECESS_MIN) lib.fail('noTeacherRecessMin ' + noTeacher + ' > ' + MAX_NO_TEACHER_RECESS_MIN + ' (seed ' + seed + ')');
   }
 });

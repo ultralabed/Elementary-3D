@@ -2,6 +2,8 @@
 //
 //   const lib = require('./lib');
 //   lib.main(async ({ open, args }) => { const pg = await open(seed); ... });
+// lib.fail('lateN 3 > 0') records a check that did not hold: it joins the ERRORS list (as "FAIL lateN 3 > 0") and the
+// exit code is 1.
 // The checkout root is always the first command-line argument; `args` are the rest.
 //
 // Seeding: the people simulation does not use Math.random. It draws from its own generator, L.rng(4242) (js/people.js).
@@ -15,6 +17,10 @@ const http = require('http'), fs = require('fs'), path = require('path');
 
 const THREE_MIN = process.env.THREE_MIN || path.join(__dirname, '../node_modules/three/build/three.min.js');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg' };
+
+// checks that did not hold
+const failures = [];
+function fail(msg) { failures.push('FAIL ' + msg); }
 
 function serve(root) {
   const srv = http.createServer((q, r) => {
@@ -81,8 +87,9 @@ async function main(body) {
     if (browser) await browser.close();
     if (srv) srv.close();
   }
-  console.log('ERRORS ' + JSON.stringify(errors));
-  process.exitCode = errors.length ? 1 : 0;
+  const all = errors.concat(failures);
+  console.log('ERRORS ' + JSON.stringify(all));
+  process.exitCode = all.length ? 1 : 0;
 }
 
 // the seed0..seed1 arguments as a list
@@ -92,4 +99,4 @@ function seeds(args) {
   return l;
 }
 
-module.exports = { main, seeds };
+module.exports = { main, seeds, fail };

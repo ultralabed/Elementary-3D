@@ -8,7 +8,10 @@
 //   maxAheadM = the largest such lead in metres
 //   tEnter    = game minute the teacher enters the room, relative to the class start (null = not seen)
 // The summary line per seed has the totals and the three classes with the largest lead [id, start, early, aheadS, maxAheadM].
+// Exit code 1 when a check below does not hold; early, aheadS and maxAheadM are for comparison only.
 const lib = require('./lib');
+
+const MAX_NO_TEACHER = 0;
 
 lib.main(async ({ open, args }) => {
   for (const seed of lib.seeds(args)) {
@@ -56,9 +59,11 @@ lib.main(async ({ open, args }) => {
       }));
     });
     for (const r of res) console.log(JSON.stringify(Object.assign({ seed }, r)));
+    const noTeacher = res.filter(r => r.tEnter === null).length;
+    if (noTeacher > MAX_NO_TEACHER) lib.fail('noTeacher ' + noTeacher + ' > ' + MAX_NO_TEACHER + ' (seed ' + seed + ')');
     console.log(JSON.stringify({
       seed, summary: true, early: res.reduce((a, r) => a + r.early, 0), aheadS: +res.reduce((a, r) => a + r.aheadS, 0).toFixed(1),
-      maxAheadM: Math.max(...res.map(r => r.maxAheadM)), noTeacher: res.filter(r => r.tEnter === null).length,
+      maxAheadM: Math.max(...res.map(r => r.maxAheadM)), noTeacher,
       worst: res.slice().sort((a, b) => b.maxAheadM - a.maxAheadM || b.aheadS - a.aheadS).slice(0, 3).map(r => [r.id, r.s, r.early, r.aheadS, r.maxAheadM])
     }));
   }

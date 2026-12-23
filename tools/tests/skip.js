@@ -4,7 +4,10 @@
 // 100 frames of the game's loop are run (the GPU call is left out, to save time) and the hook is called.
 // diff = matrix numbers that differ (must be 0), first = the first one, skipped = people not rewritten in the last frame
 // (if this were 0 the check would prove nothing). The hook leaves out balls and faces. Camera: the start position.
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MAX_DIFF = 0, MIN_SKIPPED = 1;
 
 lib.main(async ({ open, args }) => {
   const seed = +(args[0] || 0), pg = await open(seed);
@@ -18,6 +21,8 @@ lib.main(async ({ open, args }) => {
       return C.people.verifySkip();
     }, hour);
     console.log(JSON.stringify(Object.assign({ seed, hour }, res)));
-    if (!res || res.diff) process.exitCode = 1;
+    if (!res) { lib.fail('verifySkip returned nothing at hour ' + hour); continue; }
+    if (res.diff > MAX_DIFF) lib.fail('diff ' + res.diff + ' > ' + MAX_DIFF + ' at hour ' + hour);
+    if (!(res.skipped >= MIN_SKIPPED)) lib.fail('skipped ' + res.skipped + ' < ' + MIN_SKIPPED + ' at hour ' + hour);
   }
 });

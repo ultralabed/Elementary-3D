@@ -9,7 +9,10 @@
 //   upAtEnd  = children who did sit down but are up again when the run ends (a trip to the water fountain, say)
 //   outdoors = classes whose yard-duty teacher was outdoors at any time after start + 2.5
 //   errors   = console and page errors during the run
+// Exit code 1 when a check below does not hold (over all cases); jump and upAtEnd are for comparison only.
 const lib = require('./lib');
+
+const MAX = { unseated: 0, wrongDest: 0, outdoors: 0, errors: 0 };
 
 lib.main(async ({ open, args }) => {
   const seed = +(args[0] || 0), all = { seed, summary: true, cases: 0, worstJump: 0, unseated: 0, wrongDest: 0, upAtEnd: 0, outdoors: 0, errors: 0 };
@@ -47,4 +50,5 @@ lib.main(async ({ open, args }) => {
     all.cases++; all.worstJump = Math.max(all.worstJump, res.jump); all.unseated += res.unseated; all.wrongDest += res.wrongDest; all.upAtEnd += res.upAtEnd; all.outdoors += res.outdoors.length; all.errors += errors.length;
   }
   console.log(JSON.stringify(all));
+  for (const k in MAX) if (all[k] > MAX[k]) lib.fail(k + ' ' + all[k] + ' > ' + MAX[k]);
 });

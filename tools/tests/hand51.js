@@ -3,7 +3,10 @@
 // Simulates game minutes 696 to 822. For every class whose teacher has `sup`: hp (partner class or null), s (class start),
 // arr (minutes relative to s when she first stands in her own room or at her door spot, after having been out on duty;
 // negative = before the bell, null = never seen arriving). One JSON line per class.
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MAX = { missing: 0, late: 0 };
 
 lib.main(async ({ open, args }) => {
   for (const seed of lib.seeds(args)) {
@@ -28,6 +31,9 @@ lib.main(async ({ open, args }) => {
     });
     const got = rows.filter(r => r.arr !== null).map(r => r.arr);
     for (const r of rows) console.log(JSON.stringify(Object.assign({ seed }, r)));
-    console.log(JSON.stringify({ seed, summary: true, teachers: rows.length, missing: rows.length - got.length, late: got.filter(a => a > 0).length, latest: Math.max(...got) }));
+    const sum = { seed, summary: true, teachers: rows.length, missing: rows.length - got.length, late: got.filter(a => a > 0).length, latest: Math.max(...got) };
+    console.log(JSON.stringify(sum));
+    if (!rows.length) lib.fail('no teacher on yard duty (seed ' + seed + ')');
+    for (const k in MAX) if (sum[k] > MAX[k]) lib.fail(k + ' ' + sum[k] + ' > ' + MAX[k] + ' (seed ' + seed + ')');
   }
 });

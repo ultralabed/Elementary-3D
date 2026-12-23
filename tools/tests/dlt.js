@@ -3,7 +3,10 @@
 // Simulates game minutes 696 to 822. Minutes are relative to the class start (negative = before the bell).
 // One JSON line per seed: lateN (seated after the bell, by start + 6), unseated (not seated by start + 6),
 // worst (6 latest: [minutes, classId, name, recessZone]), cls (latest child per class), mean (of cls).
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MAX = { lateN: 0, unseated: 0 };
 
 lib.main(async ({ open, args }) => {
   const dt = +(args[2] || 0.05);
@@ -32,5 +35,6 @@ lib.main(async ({ open, args }) => {
       };
     }, dt);
     console.log(JSON.stringify(Object.assign({ seed }, res)));
+    for (const k in MAX) if (res[k] > MAX[k]) lib.fail(k + ' ' + res[k] + ' > ' + MAX[k] + ' (seed ' + seed + ')');
   }
 });

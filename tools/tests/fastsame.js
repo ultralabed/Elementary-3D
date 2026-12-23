@@ -7,7 +7,10 @@
 //      renderer.render is skipped except on every 200th frame, to save time
 //   C  simulate with fast time on (5 steps per call, a fifth as many calls)
 // Compares x, z, level and ctx of every person, exactly. diff = number of people who differ.
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MAX_DIFF = 0;
 
 lib.main(async ({ open, args }) => {
   const cases = (args[0] || '482:120,703:200,530:120,872:90,932:150').split(',').map(c => c.split(':').map(Number));
@@ -42,6 +45,8 @@ lib.main(async ({ open, args }) => {
       const bad = got.A.p.map((s, i) => s === got[w].p[i] ? -1 : i).filter(i => i >= 0);
       return { same: !bad.length && got.A.p.length === got[w].p.length, diff: bad.length, first: bad.length ? [bad[0], got.A.p[bad[0]], got[w].p[bad[0]]] : undefined };
     };
-    console.log(JSON.stringify({ seed, t, secs, minutes: +got.A.adv.toFixed(3), people: got.A.p.length, AB: cmp('B'), AC: cmp('C') }));
+    const res = { seed, t, secs, minutes: +got.A.adv.toFixed(3), people: got.A.p.length, AB: cmp('B'), AC: cmp('C') };
+    console.log(JSON.stringify(res));
+    for (const k of ['AB', 'AC']) if (res[k].diff > MAX_DIFF || !res[k].same) lib.fail(k + ' diff ' + res[k].diff + ' > ' + MAX_DIFF + ' at t ' + t);
   }
 });

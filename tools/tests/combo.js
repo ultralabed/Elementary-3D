@@ -7,16 +7,19 @@
 //   worst   = the 4 classes whose last child sits down latest: [class, minute, name, recess zone] (99 = never sat)
 //   mean    = that latest minute averaged over all classes; field = the same for the classes that had recess on the field
 //   over2   = classes whose last child sits down later than start - 2; late = children not seated by the bell
-//   brush   = sec: real seconds in which a walking adult is within 0.3 m of a child standing in a door line;
+//   brush   = sec: real seconds in which a walking adult is within 0.3 m of a child standing in a door line (dl 3);
 //             min: the smallest such distance in m (9 = none); ex: up to 4 [minute of day, role, adult's class, ctx, child's class, m]
-//   both    = partner classes whose two lines got their nod at the same moment: [class, partner, nod, nod]
+//   both    = partner classes whose two lines got their nod at the same moment: [class, partner, nod, nod] (information)
 //   stall   = person-seconds indoors with a route but moving less than 0.05 / 0.1 / 0.2 / 0.3 m in a second (as jam.js)
 //   stuckS  = person-seconds indoors with the game's own stuck timer above 0.5
 //   jumps   = moves of more than 0.6 m in one step by somebody who was visible before it (watchdog jumps); jex = the 6 biggest:
 //             [minute of day, role, name, class, act or ctx, m, x from, z from, level, in a scripted activity]
 //   lhRoles = steps in which an adult heads for a door line node, per 'role|ctx'
 // The lines after the last seed sum all of this up over the seeds.
+// Exit code 1 when a check below does not hold; jumps, both, stalls and brush are for comparison only.
 const lib = require('./lib');
+
+const MAX = { dutyLate: 0, dutyMissing: 0, late: 0 };
 
 function measure() {
   const C = CAMPUS, P = C.people, clock = P.clock, L = C.layout, nav = C.nav, dt = 0.05;
@@ -59,7 +62,7 @@ function measure() {
 
   // adults walking close past children who stand in a door line
   function watchBrushing() {
-    const line = kids.filter(k => !k.n.hidden && !k.n.moving && (k.n.dl === 2 || k.n.dl === 3));
+    const line = kids.filter(k => !k.n.hidden && !k.n.moving && (k.n.dl === 3));
     let hit = false;
     for (const a of adults) {
       if (a.hidden) continue;
@@ -177,6 +180,11 @@ lib.main(async ({ open, args }) => {
     const res = Object.assign({ seed }, await pg.evaluate(measure));
     runs.push(res);
     console.log(JSON.stringify(res));
+    const bad = {
+      dutyLate: res.duty.filter(x => x[3] !== null && x[3] > 0).length, dutyMissing: res.duty.filter(x => x[3] === null).length,
+      late: res.late
+    };
+    for (const k in MAX) if (bad[k] > MAX[k]) lib.fail(k + ' ' + bad[k] + ' > ' + MAX[k] + ' (seed ' + seed + ')');
   }
   summary(runs);
 });

@@ -7,7 +7,8 @@
 // stallSec = the person-seconds for 0.05, 0.1, 0.2, 0.3 m (and m), all from the same run. For the threshold m only:
 // places = top 5 by CAMPUS.layout.placeAt, longest = 5 longest single stalls
 // [seconds, game minute it ended, name, class, x, z, level].
-// Over 25 seeds, game minutes 696 to 822, the mean per seed was 1.8 / 3.7 / 8.0 / 13.8 for 0.05 / 0.1 / 0.2 / 0.3 m.
+// Over 25 seeds, game minutes 696 to 822, the mean per seed was 1.4 / 3.2 / 7.4 / 13.0 for 0.05 / 0.1 / 0.2 / 0.3 m (at t0 = 696, t1 = 822).
+// The numbers are for comparison only: no threshold, the exit code is 1 only on a page error.
 const lib = require('./lib');
 
 lib.main(async ({ open, args }) => {

@@ -7,15 +7,23 @@
 //   overlaps   = [minute, id, id] of the first steps in which the bodies of two cars (one of them moving) overlap; overlapSteps counts all such steps
 //   busOverlap = the number of steps in which the body of a car overlaps the body of a bus
 //   kids       = [classId, name, curb, minute out of the car, minute seated, minutes between the two]; (null = did not get out of a car / not seated by 505)
+//                without the planned late child (child.tardy)
+//   tardy      = the planned late children, in the same form (they are not checked)
+//   gotOut     = how many of kids got out of a car; farFromCar = those of them more than FAR_M from their own car (centre
+//   to centre) in the step they got out; worstCarM = the largest such distance in m
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const FAR_M = 3;                                      // a child gets out within this distance of their own car
+const MAX = { overlapSteps: 0, busOverlap: 0, farFromCar: 0, nullKids: 0 };
 
 lib.main(async ({ open, args }) => {
   for (const seed of lib.seeds(args)) {
     const pg = await open(seed);
-    const res = await pg.evaluate(() => {
+    const res = await pg.evaluate(FAR_M => {
       const C = CAMPUS, P = C.people, W = C.world, clock = P.clock, pc = W.pcar, kids = [];
       C.debug.setTime(436 / 60);
-      for (const cl of C.layout.classes) for (const n of cl.students) if (!n.busRider && n.amV >= 0) kids.push({ n, cl, seat: C.nav.spots['seat:' + cl.id][n.seatIdx], out: null, at: null });
+      for (const cl of C.layout.classes) for (const n of cl.students) if (!n.busRider && n.amV >= 0) kids.push({ n, cl, seat: C.nav.spots['seat:' + cl.id][n.seatIdx], out: null, at: null, carM: null });
       const am = pc.visits.filter(v => v.am), got = {}, st = am.map(() => ({ on: false, x: 0, z: 0, rot: 0, spd: 0, ph: 0, stopped: false })), bus = { x: 0, z: 0, rot: 0, spd: 0, hidden: false, parked: false, leaving: false };
       // do two boxes (centre, rotation.y, half length, half width) overlap? (separating axes; the length axis of a box is (cos, -sin) in x, z)
       const hit = (a, al, aw, b, bl, bw) => {
@@ -45,16 +53,27 @@ lib.main(async ({ open, args }) => {
         }
         for (const k of kids) {
           const n = k.n;
-          if (k.out === null && !n.hidden && n.aV === n.amV && n.aT > 0) { k.out = +n.aT.toFixed(2); got[n.amV] = (got[n.amV] || 0) + 1; }
+          if (k.out === null && !n.hidden && n.aV === n.amV && n.aT > 0) {
+            k.out = +n.aT.toFixed(2); got[n.amV] = (got[n.amV] || 0) + 1;
+            const s = st[am.indexOf(pc.visits[n.amV])];
+            k.carM = s && s.on ? Math.hypot(n.x - s.x, n.z - s.z) : Infinity;
+          }
           if (k.at === null && !n.hidden && !n.path && n.dest === k.seat && n.sit > 0.5) k.at = +t.toFixed(2);
         }
       });
+      const row = k => [k.cl.id, k.n.name, pc.visits[k.n.amV].c, k.out, k.at, k.out === null || k.at === null ? null : +(k.at - k.out).toFixed(2)];
+      const usual = kids.filter(k => !k.n.tardy), dists = usual.filter(k => k.carM !== null).map(k => k.carM);
       return {
+        gotOut: dists.length, farFromCar: dists.filter(d => d > FAR_M).length, worstCarM: dists.length ? +Math.max(...dists).toFixed(2) : null,
         cars: am.slice().sort((a, b) => a.t1 - b.t1).map(v => [v.id, v.c, +v.t1.toFixed(2), got[v.id] || 0]),
         maxStopped, minCentre: +minCentre.toFixed(2), overlapSteps, overlaps, busOverlap,
-        kids: kids.map(k => [k.cl.id, k.n.name, pc.visits[k.n.amV].c, k.out, k.at, k.out === null || k.at === null ? null : +(k.at - k.out).toFixed(2)])
+        tardy: kids.filter(k => k.n.tardy).map(row),
+        kids: usual.map(row)
       };
-    });
+    }, FAR_M);
     console.log(JSON.stringify(Object.assign({ seed }, res)));
+    res.nullKids = res.kids.filter(k => k[5] === null).length;
+    if (!res.gotOut) lib.fail('gotOut 0 (seed ' + seed + ')');
+    for (const k in MAX) if (res[k] > MAX[k]) lib.fail(k + ' ' + res[k] + ' > ' + MAX[k] + ' (seed ' + seed + ')');
   }
 });

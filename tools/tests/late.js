@@ -5,7 +5,10 @@
 //   tardy     = the planned late visits (child.tardy), with the minute each sits down, relative to the start
 //   latest    = the 6 latest of the other children: [minutes relative to the start, classId, name, 'bus' or 'car/walk']
 //               (null minutes = not seated by 505)
+// Exit code 1 when a check below does not hold.
 const lib = require('./lib');
+
+const MAX_NOT_SEATED = 0;
 
 lib.main(async ({ open, args }) => {
   for (const seed of lib.seeds(args)) {
@@ -32,5 +35,6 @@ lib.main(async ({ open, args }) => {
       };
     });
     console.log(JSON.stringify(Object.assign({ seed }, res)));
+    if (res.notSeated > MAX_NOT_SEATED) lib.fail('notSeated ' + res.notSeated + ' > ' + MAX_NOT_SEATED + ' (seed ' + seed + ')');
   }
 });
