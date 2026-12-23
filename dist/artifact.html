@@ -7391,7 +7391,7 @@ window.CAMPUS.site = {
     A.bench.forEach(function (s) { s.taken = null; });
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
-      var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null;
+      var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null; n.ownT = 0;
       n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
@@ -7657,7 +7657,7 @@ window.CAMPUS.site = {
         n.sit += (0 - n.sit) * Math.min(1, dt * 8); var u4 = Math.min(1, sc.t / 0.6), e4 = ease3(u4);
         n.x = tx + 4.45 + (A.slideOut.x + sc.jx - tx - 4.45) * e4; n.z = tz + sc.jz * e4; n.y = sc.yEnd * (1 - e4) + L.surfaceY(n.x, n.z, 0) * e4; n.h = PI / 2;
         if (sc.t >= 0.6) {
-          n.scr = null; n.node = A.slideOut.i; n.dest = A.slideOut; n.y = L.surfaceY(n.x, n.z, 0); n.moving = false; n.sit = 0;
+          n.scr = null; n.node = A.slideOut.i; if (!n.path) n.dest = A.slideOut; n.y = L.surfaceY(n.x, n.z, 0); n.moving = false; n.sit = 0;      // (a path: the child was sent on during the ride and keeps that destination)
           n.wanderAt = clock.now + 0.3; if (sc.ending) releaseRef(n);
         }
       }
@@ -7964,7 +7964,7 @@ window.CAMPUS.site = {
         }
         tch = cl.teacher; at = !!tch && !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - d.tspot.x, tch.z - d.tspot.z) < 1.0;
         if (!at && cl.hp) { tch = cl.hp.teacher; at = !tch.hidden && !tch.path && tch.ctx === 'escort:door' && Math.hypot(tch.x - nav.dline[cl.hp.id].tspot.x, tch.z - nav.dline[cl.hp.id].tspot.z) < 1.0; }      // the partner at her own door nods this line too (people.js handPairs)
-        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) { tch.waveUntil = now + 1.6; if (tch !== cl.teacher) { k = d.slots[Math.max(0, D.mem.length - 1) >> 1]; tch.nodT = tch.waveUntil; tch.nodX = k.x; tch.nodZ = k.z; } } }      // (nodT / nodX / nodZ: only for the eye, a partner turns to the line she nods in)
+        if (t >= D.blk - DL_LEAD || (D.set >= st.length && at)) { D.st = 1; D.tN = now; D.nod = at; D.tNod = t; if (at) { tch.waveUntil = now + 1.6; if (tch === cl.teacher) { tch.ownT = tch.waveUntil; tch.nodT = 0; } else if (!(tch.ownT > now)) { k = d.slots[Math.max(0, D.mem.length - 1) >> 1]; tch.nodT = tch.waveUntil; tch.nodX = k.x; tch.nodZ = k.z; } } }      // (ownT / nodT / nodX / nodZ: only for the eye, a partner turns to the line she nods in, unless she is nodding her own)
       } else if (D.st === 1) {
         if (now >= D.tN + DL_NOD) {
           D.st = 2; D.tR = now; D.tRel = t;
