@@ -1133,6 +1133,13 @@
     }
     return null;
   }
+  // what a teacher on yard duty is due for: the yard from the moment she has left her class at lunch (item 59: the walk out is up to 12 minutes, and the wave before her
+  // leaves the yard about 15 minutes before its class starts), and through the whole recess when a partner nods her line (no early staff lead)
+  function dutyAct(n, t) {
+    var cur = P.activity(n.group, t);
+    if (cur === 'lunch' || (n.cls.hp && cur === 'recess')) return 'recess';
+    return staffAct(n.group, t);
+  }
   function staffDest(n, t) {
     if (n.ctx === 'escort:pickup') return escortSpot(n, 'specials');
     if (n.ctx === 'escort:back' || n.ctx === 'escort:room') return pickSpot(n.stroll[0]);
@@ -1140,7 +1147,7 @@
     if (n.role === 'Teacher') {
       if (n.sup) {
         handPairs();
-        var act = n.cls.hp && P.activity(n.group, t) === 'recess' ? 'recess' : staffAct(n.group, t);      // a duty teacher with a partner stays on the yard all recess (no early staff lead)
+        var act = dutyAct(n, t);
         if (act === 'recess') return nav.spots['post:' + n.cls.students[0].recessZone][0];
         if (act === 'dismiss') return pickSpot('post:front');
       }
@@ -1157,8 +1164,7 @@
   // the "mode" of a staff member; changing it triggers a new destination
   function staffCtx(n, t) {
     if (n.role === 'Teacher') { var ec = escortCtx(n, t); if (ec) return ec; }
-    if (n.role === 'Teacher' && n.sup && n.cls.hp && P.activity(n.group, t) === 'recess') return 'recess';      // handed-over line: on the yard through the whole recess unless doorCtx sends her off (no early staff lead)
-    if (n.role === 'Teacher' && n.sup) { var a = staffAct(n.group, t); return a === 'recess' ? 'recess' : a === 'dismiss' ? 'dismiss' : 'home'; }
+    if (n.role === 'Teacher' && n.sup) { var a = dutyAct(n, t); return a === 'recess' ? 'recess' : a === 'dismiss' ? 'dismiss' : 'home'; }
     if (n.role === 'PE Coach') return tickRecess ? 'recess' : (t >= T.DISMISS && t < T.END ? 'dismiss' : 'home');
     if (n.cu && B) { var cc = B.custCtx(n, t); if (cc) return cc; }
     if (n.roam) return (t >= T.ARRIVE && t < T.MORNING) ? 'arrive' : (t >= T.DISMISS && t < T.END) ? 'dismiss' : 'home';
@@ -1172,8 +1178,8 @@
     if (n.cu && B && B.custEnter(n, c, snap)) return;      // the custodian with his cart: behavior.js sends him
     var dest = staffDest(n, t); if (!dest) return;
     if (snap || n.node < 0) { placeAt(n, dest); n.wanderAt = clock.now + 6 + rnd() * 12; return; }
-    var esc = c.indexOf('escort:') === 0; n.spdF = esc ? ESCORT_SPD : 1;
-    goTo(n, dest, esc ? 0 : rnd() * 4); n.wanderAt = clock.now + (esc ? 30 : 8 + rnd() * 10);
+    var esc = c.indexOf('escort:') === 0, out = c === 'recess' && n.role === 'Teacher'; n.spdF = esc || out ? ESCORT_SPD : 1;      // (out: on her way to yard duty she walks briskly and at once, item 59)
+    goTo(n, dest, esc || out ? 0 : rnd() * 4); n.wanderAt = clock.now + (esc ? 30 : 8 + rnd() * 10);
   }
   function plan(n, snap) { if (n.kind === 'student') planStudent(n, snap); else if (n.kind === 'staff') planStaff(n, snap); else if (snap) hideNow(n); }
 
