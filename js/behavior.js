@@ -768,9 +768,11 @@
   function yap(t, id) { var a = Math.sin(t * 13 + id * 2.1) * Math.sin(t * 3.1 + id); return a > 0 ? Math.min(1, a * 1.6) : 0; }     // mouth flaps with little pauses, different per character
   function toward(n, x, z) { return wrap(Math.atan2(x - n.x, z - n.z) - (n.rhOn ? n.rh : n.h)); }      // (relative to the heading as drawn)
 
+  var RH_W = 6.8;      // fastest turn of the drawn heading (rad/s: under 20 degrees in a 0.05 s frame)
+  function turnDrawn(n, to, dt) { var d = wrap(to - n.rh) * Math.min(1, dt * 8), m = RH_W * dt; n.rh += d > m ? m : (d < -m ? -m : d); }
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
-      if (n.rhOn) { n.rh += wrap(n.h - n.rh) * Math.min(1, dt * 8); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }      // (a turn that was only for the eye eases back: no snap at the edge of the full-pose range)
+      if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }      // (a turn that was only for the eye eases back: no snap at the edge of the full-pose range)
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
         n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
@@ -783,8 +785,8 @@
     clearT(); n.rfT = null;
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
     // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
-    if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } n.rh += wrap(n.rfT - n.rh) * Math.min(1, dt * 8); }
-    else if (n.rhOn) { n.rh += wrap(n.h - n.rh) * Math.min(1, dt * 8); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
+    if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
+    else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
     if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
