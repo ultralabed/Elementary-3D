@@ -900,7 +900,7 @@
       }
       // re-estimated every step: a student who wandered far away at recess must leave earlier
       if (n.blk !== nb) { n.lvT = b[nb][0] - tripLead(tripMinutes(n, n.nextDest, b[nb][1]), b[ci][1], b[nb][1], n); n.lvB = nb; }       // when this child will set off (the escorting teacher goes first)
-      if (n.blk === nb || t >= n.lvT) ti = nb;      // once left, stay committed
+      if (n.blk === nb || t >= n.lvT || n.callB === nb) ti = nb;      // once left, stay committed (callB: called in by the teacher leaving the yard, see callIn)
     }
     if (ti === n.blk) return;
     if (routeBudget <= 0) return;                          // try again next step
@@ -1187,6 +1187,23 @@
     if (cur === 'lunch' || (n.cls.hp && cur === 'recess')) return 'recess';
     return staffAct(n.group, t);
   }
+  // A yard-duty teacher who sets off for her door and leaves no other adult in the yard calls in the children there who go back to class when she does: they set off now
+  // (s.callB = the block they are called to, see planStudent).  Another duty teacher who is on her way out herself does not count as staying; one who is walking to this yard
+  // and is within NEXT_NEAR m of it counts as there (she walks in before the leaving one is out: the next wave's teacher).
+  var NEXT_NEAR = 10;
+  function callIn(n) {
+    var near, q = L.zones[n.cls.students[0].recessZone], nb = blockIndex(n.group, clock.t) + 1, i, j, o, st;
+    for (i = 0; i < npcs.length; i++) {
+      o = npcs[i]; if (o === n || o === player || o.kind === 'student' || o.hidden || o.level !== 0 || (o.sup && o.ctx && o.ctx.indexOf('escort:') === 0)) continue;
+      near = o.sup && o.role === 'Teacher' && o.ctx === 'recess' && o.cls.students[0].recessZone === n.cls.students[0].recessZone ? NEXT_NEAR : 0;
+      if (Math.hypot(Math.max(q.x0 - o.x, 0, o.x - q.x1), Math.max(q.z0 - o.z, 0, o.z - q.z1)) <= near) return;
+    }
+    handPairs();
+    for (i = 0; i < n.cls.zm.length; i++) {
+      st = n.cls.zm[i].students;
+      for (j = 0; j < st.length; j++) if (st[j].act === 'recess' && !st[j].hidden) st[j].callB = nb;
+    }
+  }
   function staffDest(n, t) {
     if (n.ctx === 'escort:pickup') return escortSpot(n, 'specials');
     if (n.ctx === 'escort:back' || n.ctx === 'escort:room') return pickSpot(n.stroll[0]);
@@ -1221,6 +1238,7 @@
   function planStaff(n, snap) {
     var t = clock.t, c = staffCtx(n, t);
     if (c === n.ctx && !snap) return;
+    if (!snap && n.sup && n.role === 'Teacher' && n.ctx === 'recess' && (c === 'escort:door' || c === 'escort:room')) callIn(n);      // she is leaving the yard
     n.ctx = c; n.hidden = false;
     if (n.cu && B && B.custEnter(n, c, snap)) return;      // the custodian with his cart: behavior.js sends him
     var dest = staffDest(n, t); if (!dest) return;
@@ -1516,7 +1534,7 @@
     computeTick(); if (B) B.reset(); P.restoreCarLoads(); waitQ = 0; lateSnapPre();
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; if (n === player) continue;
-      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.resv = null; n.carB = false; n.stranded = false;
+      n.act = ''; n.ctx = ''; n.node = -1; n.path = null; n.leaving = false; n.board = false; n.bdAt = 0; n.pend = null; n.blk = -2; n.lookBlk = -1; n.callB = 0; n.resv = null; n.carB = false; n.stranded = false;
       if (n.dest) { occ[n.dest.i] = Math.max(0, (occ[n.dest.i] || 1) - 1); n.dest = null; }
       if (initial && n.kind === 'student' && P.activity(n.group, clock.t) === 'arrive') { n.hidden = true; plan(n, false); } else plan(n, true);
     }
