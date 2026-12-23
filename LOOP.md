@@ -35,7 +35,7 @@
    - 比兩次印出來的數字：每個場景的繪圖次數（draw calls）、三角形數、`drawMs`。繪圖次數不能多（這一步真的需要多畫東西時，要在紀錄表寫多了幾次）；`drawMs` 多超過 0.1 毫秒算變慢。`renderMs` 誤差太大，不要看。
    - 跑跟這一步有關的測試，寫法是 `node tools/tests/<腳本>.js . <種子0> <種子1>`（每支量什麼、要多久，看 tools/tests/README.md 的表）。最後一行要是 `ERRORS []`，結束碼 0。
      - 改到玩家能做的事（鞦韆、溜滑梯、坐下、按鈕）：`node tools/tests/play.js . $OUT/play`（10 秒，會拍兩張截圖）。
-     - 改到說明文字、按鈕、版面（手機或電腦）：`node tools/tests/phone.js . $OUT/phone`（約 30 秒）。
+     - 改到說明文字、按鈕、版面（手機或電腦）：`node tools/tests/phone.js . $OUT/phone`（約 30 秒）和 `node tools/tests/phoneswing.js . $OUT/phoneswing`（約 30 秒）。
      - 改到 js/people.js、js/behavior.js、js/nav.js：`node tools/tests/skip.js .`（5 秒）、`node tools/tests/fastsame.js .`（2.5 分鐘，每個 `diff` 要是 0）、`node tools/tests/combo.js . 0 2`（每個種子 35 秒）。
      - 改到下課或操場：再加 `node tools/tests/dlt.js . 0 1` 和 `node tools/tests/superv.js . 0 1`。改到午餐：`node tools/tests/lunch.js . 0 1`。改到到校、放學：`node tools/tests/arrive.js . 0 1`、`node tools/tests/pickup.js . 0 1`。
    - 不要在一般輪跑 `tjump.js`（7 分鐘）和不加 `--quick` 的 `check.js`（8 分鐘），那些留給審查輪。
@@ -107,3 +107,4 @@
 | 2026-12-23 17:20 | `wip`（不是 `work/`，只看不刪）`70d3657beed68b913ccb1bb9be539033a95a6b49`：比 main 多 1 個「膝蓋彎一半」的舊快照；膝蓋會彎早已在 main（c224e48） | 整理，遊戲沒改 |
 | 2026-12-23 17:55 | 手機的說明和按鈕（第 2 件第 1 步）：觸控裝置的開始卡片、提示列、說明面板改寫搖桿和按鈕；說明面板在手機上變寬、打開時從頭看起；加 `phone.js`。繪圖次數和三角形數沒變 | 有 |
 | 2026-12-23 18:53 | 手機加「Run」按鈕（第 2 件第 2 步）：點一下跑、再點一下走，搖桿推一半也會跑（推到底照舊會跑）；說明跟著改，`phone.js` 用觸控查按鈕和速度。繪圖次數沒變 | 有 |
+| 2026-12-23 19:53 | 手機盪鞦韆的測試（第 2 件第 3 步，第 2 件做完）：`phoneswing.js` 用真的觸控事件推搖桿走到鞦韆、按 Swing 盪、按 Stand 下來，並查提示不蓋住按鈕和小地圖；遊戲程式沒改，繪圖次數沒變 | 有 |
