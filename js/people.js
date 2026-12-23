@@ -1103,7 +1103,13 @@
       }
       if (hand) {      // the partner nods her line: she stays until the zone is empty, and is in her room by HAND_LATE after the class starts
         wn = n.node < 0 ? walk : dutyWalkNow(n);
-        return (zoneGone(cl, nb) || t >= b[nb][0] + HAND_LATE - wn) ? 'escort:door' : null;
+        var lim = b[nb][0] + HAND_LATE - wn;
+        if (t >= lim) return 'escort:door';
+        if (n.ctx === 'recess' && n.node >= 0 && !othersIn(n)) {      // the last adult in her yard: she goes only when her children are out of it (lim still holds)
+          if (noneAfter(cl) && t >= b[nb][0] + HAND_LATE - walk - CALL_MAX) lastWatch(n, cl, nb, lim);
+          if (!yardClear(cl)) return null;
+        }
+        return zoneGone(cl, nb) ? 'escort:door' : null;
       }
       return t >= go ? 'escort:door' : null;
     }
@@ -1190,22 +1196,80 @@
     if (cur === 'lunch' || (n.cls.hp && cur === 'recess')) return 'recess';
     return staffAct(n.group, t);
   }
-  // A yard-duty teacher who sets off for her door and leaves no other adult in the yard calls in the children there who go back to class when she does: they set off now
+  // A yard-duty teacher who leaves (or is about to leave, see lastWatch) with no other adult in the yard calls in the children there who go back to class when she does: they set off now
   // (s.callB = the block they are called to, see planStudent).  Another duty teacher who is on her way out herself does not count as staying; one who is walking to this yard
   // and is within NEXT_NEAR m of it counts as there (she walks in before the leaving one is out: the next wave's teacher).
   var NEXT_NEAR = 10;
-  function callIn(n) {
-    var near, q = L.zones[n.cls.students[0].recessZone], nb = blockIndex(n.group, clock.t) + 1, i, j, o, st;
+  function othersIn(n) {      // is another adult staying in (or about to walk into) her yard?
+    var near, q = L.zones[n.cls.students[0].recessZone], i, o;
     for (i = 0; i < npcs.length; i++) {
       o = npcs[i]; if (o === n || o === player || o.kind === 'student' || o.hidden || o.level !== 0 || (o.sup && o.ctx && o.ctx.indexOf('escort:') === 0)) continue;
       near = o.sup && o.role === 'Teacher' && o.ctx === 'recess' && o.cls.students[0].recessZone === n.cls.students[0].recessZone ? NEXT_NEAR : 0;
-      if (Math.hypot(Math.max(q.x0 - o.x, 0, o.x - q.x1), Math.max(q.z0 - o.z, 0, o.z - q.z1)) <= near) return;
+      if (Math.hypot(Math.max(q.x0 - o.x, 0, o.x - q.x1), Math.max(q.z0 - o.z, 0, o.z - q.z1)) <= near) return true;
     }
+    return false;
+  }
+  function callIn(n) {
+    var nb = blockIndex(n.group, clock.t) + 1, i, j, st;
+    if (othersIn(n)) return;
     handPairs();
     for (i = 0; i < n.cls.zm.length; i++) {
       st = n.cls.zm[i].students;
       for (j = 0; j < st.length; j++) if (st[j].act === 'recess' && !st[j].hidden) st[j].callB = nb;
     }
+  }
+  // The last adult who stays until her children are out (doorCtx).  When no duty teacher of a later wave is assigned to her yard she goes to her post, the side towards the
+  // school (so her own time limit does not jump about with her patrol), and calls the children in as late as still lets the slowest one walk out before that limit,
+  // at most CALL_MAX game minutes before it.
+  var CALL_MAX = 3.5, CALL_MARGIN = 0.3, CALL_PAD = 1.15, CALL_SCR = 1.2, outCache = {};      // CALL_PAD: a line strings out; CALL_SCR: getting off a swing or the slide first
+  function noneAfter(cl) {
+    var zone = cl.students[0].recessZone;
+    return !L.classes.some(function (c) { return c.teacher.sup && c.wave > cl.wave && c.students[0].recessZone === zone; });
+  }
+  function inYard(s, q) { return !s.hidden && s.level === 0 && s.x > q.x0 && s.x < q.x1 && s.z > q.z0 && s.z < q.z1; }
+  function yardClear(cl) {
+    var q = L.zones[cl.students[0].recessZone], i;
+    for (i = 0; i < cl.zm.length; i++) if (cl.zm[i].students.some(function (s) { return inYard(s, q); })) return false;
+    return true;
+  }
+  // length (m) of the route from node a towards node b as far as where it first leaves the yard q; -1 when it is not known yet and the route budget is used up
+  function outLen(a, b, q) {
+    var key = a * 4096 + b, v = outCache[key], r, i, u, w, f, len = 0;
+    if (v !== undefined) return v;
+    if (routeBudget <= 0) return -1;
+    routeBudget--;
+    r = nav.route(a, b);
+    if (r) for (i = 1; i < r.length; i++) {
+      u = nav.nodes[r[i - 1]]; w = nav.nodes[r[i]];
+      if (!(u.x > q.x0 && u.x < q.x1 && u.z > q.z0 && u.z < q.z1)) break;
+      f = Math.min(1, w.x < q.x0 ? (u.x - q.x0) / (u.x - w.x) : w.x > q.x1 ? (q.x1 - u.x) / (w.x - u.x) : 1, w.z < q.z0 ? (u.z - q.z0) / (u.z - w.z) : w.z > q.z1 ? (q.z1 - u.z) / (w.z - u.z) : 1);
+      len += Math.hypot(w.x - u.x, w.z - u.z) * f; if (f < 1) break;
+    }
+    return (outCache[key] = len);
+  }
+  // game minutes the slowest child of her wave who is still at recess in the yard, and not called yet, needs to walk out of it; -1 when there is none
+  function outMinutes(cl, nb) {
+    var q = L.zones[cl.students[0].recessZone], i, j, st, s, ni, len, d, m, mx = -1;
+    for (i = 0; i < cl.zm.length; i++) {
+      st = cl.zm[i].students;
+      for (j = 0; j < st.length; j++) {
+        s = st[j]; if (s.act !== 'recess' || s.callB === nb || !inYard(s, q)) continue;
+        ni = s.path ? s.path[Math.min(s.pi, s.path.length - 1)] : s.node;
+        len = ni >= 0 && s.nextDest ? outLen(ni, s.nextDest.i, q) : -1;
+        d = len < 0 ? Math.min(s.x - q.x0, q.x1 - s.x, s.z - q.z0, q.z1 - s.z) : Math.hypot(s.x - nav.nodes[ni].x, s.z - nav.nodes[ni].z) + len;      // (not known yet: straight to the nearest edge)
+        m = d / (STUDENT_SPD * s.speedMul) * clock.minPerSec * CALL_PAD + (s.scr && (s.scr.type === 'swing' || s.scr.type === 'slide') ? CALL_SCR : 0);
+        if (m > mx) mx = m;
+      }
+    }
+    return mx;
+  }
+  function lastWatch(n, cl, nb, lim) {
+    var post = nav.spots['post:' + cl.students[0].recessZone][0], need;
+    if (n.dest !== post) { goTo(n, post, 0); n.spdF = 1; }
+    n.wanderAt = clock.now + 2;      // (no new patrol leg)
+    if (clock.t < lim - CALL_MAX) return;
+    need = outMinutes(cl, nb);
+    if (need >= 0 && clock.t >= lim - Math.min(CALL_MAX, need + CALL_MARGIN)) callIn(n);
   }
   function staffDest(n, t) {
     if (n.ctx === 'escort:pickup') return escortSpot(n, 'specials');

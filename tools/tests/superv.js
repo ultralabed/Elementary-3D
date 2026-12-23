@@ -19,7 +19,7 @@
 // Exit code 1 when a check below does not hold, per seed: anyMin for each zone, the others summed over the three zones.
 const lib = require('./lib');
 
-const MAX_ANY_MIN = 3;                                // per zone and seed: passing children and called children walking out
+const MAX_ANY_MIN = 1;                                // per zone and seed (since item 66 the last adult waits for the children: 24 seeds give 0.2 at most)
 const MAX_RECESS_MIN = 0.2;
 const MAX_NO_TEACHER_RECESS_MIN = 1;
 
