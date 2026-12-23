@@ -498,7 +498,7 @@
       c.xu = Math.min(1, c.xu + dt / CU_XFER); var xe = c.xu * c.xu * (3 - 2 * c.xu);
       var hu = c.xu / 0.65; hu = hu > 1 ? 1 : hu; hu = hu * hu * (3 - 2 * hu);
       c.cx = c.xx + (tx - c.xx) * xe; c.cz = c.xz + (tz - c.xz) * xe;
-      if (!hm) c.ch = c.xh + angDiff(th, c.xh) * hu; else if (c.xu > 0.12) c.ch += angDiff(th, c.ch) * k;      // it starts turning just after it leaves the wall (so that it is round when he walks off) and turns early when it comes back to it
+      if (!hm) c.ch = c.xh + angDiff(th, c.xh) * hu; else if (c.xu > 0.36) c.ch += angDiff(th, c.ch) * k;      // it turns late when it leaves the wall (sooner, a corner dips into the wall: 6 cm at 0.12, 0 at 0.36) and early when it comes back to it
     } else {
       var rigid = c.held && c.sd < 0.05;                // pushed: rigid in front of him (a mop just put away counts: its last 5 cm do not jump), but never faster than 12 m/s
       st = dd * (c.held ? k + (1 - k) * Math.max(0, 1 - c.sd * 4) : k); if (st > mx) st = mx;
