@@ -22,6 +22,7 @@ Times are rough, on the software-rendered test machine; where a script takes a r
 | `jam.js <root> <seed0> <seed1> [t0] [t1] [m]` | person-seconds stalled in the hallways, for four thresholds | no big rise (compare before and after; no check); mean over 25 seeds, 0 to 24, 696 to 822: 1.4 / 3.2 / 7.4 / 13.0 at 0.05 / 0.1 / 0.2 / 0.3 m | 30 s |
 | `tjump.js <root> [seed]` | setting the clock into the middle of the door lines (35 cases) | `unseated` 0, `wrongDest` 0, `outdoors` 0, `errors` 0; `worstJump` is large because of a known lunch queue teleport after a time jump | 7 min |
 | `cart.js <root> [seed]` | the custodian's drawn cart at every take, grab and park of the day | at least one cart event in the day; `park`: `turnDeg` about 4 at most (fails above 6), `penM` 0 | 90 s |
+| `play.js <root> [outdir] [seed]` | the player on a swing and on the slide: prompts, the motion, getting off, a time jump or teleport while riding, taken seats and the slide queue at recess; with `outdir`, two screenshots | no `FAIL`; the thresholds are the constants at the top | 15 s |
 | `heading.js <root> [seed]` | the drawn heading when the camera leaves or the time jumps | `wrongInFirstFrame` 0, `stillTurnedAfter1_5s` 0; some one-step snaps remain: compare before and after | 70 s |
 | `fastsame.js <root> [cases] [seed]` | drawing and fast time leave the simulation unchanged | every `diff` 0 | 2.5 min |
 | `skip.js <root> [seed]` | skipping unchanged figures gives the same buffers as a full rewrite | `diff` 0, `skipped` above 0 | 5 s |

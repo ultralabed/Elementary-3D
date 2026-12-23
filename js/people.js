@@ -1713,6 +1713,7 @@
     if (B && B.loose) B.loose(dt * steps, px, pz, plevel || 0);
     camT += dt;
     lastArgs = [camera, px, pz, plevel];
+    if (P.afterSteps) P.afterSteps();      // (the player on a swing or the slide: see player.js rideSync)
     drawAll(dt, camera, px, pz, plevel);
     for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);

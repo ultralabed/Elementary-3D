@@ -1,0 +1,195 @@
+// The player on the swings and the slide (key C, or the touch button).
+//   node tools/tests/play.js <root> [outdir for screenshots] [seed=0]
+// Quiet playground (game minute 600): get on a swing, swing 6 s, get off by C and by a walk key; ride the slide; time jump and
+// teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
+// the player waits behind a child who has just started up the ladder, and the children wait behind the player.
+// Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
+// Exit code 1 when a check below does not hold.
+const lib = require('./lib');
+const path = require('path'), fs = require('fs');
+
+const MIN_AMP = 0.65, MAX_AMP = 0.85;      // radians: the children's swings are driven towards 0.8
+const MIN_RISE = 0.4;                      // m the player goes up and down while swinging
+const SIDE = 1.5;                          // m from the stretch the seat swings through, after getting off
+const PLATFORM = [1.7, 2.3];               // highest point of the slide ride (the platform is at 1.78, the player sits a little above the board)
+const TIME_SLACK = 1.5;                    // s the player's slide ride may differ from a child's
+
+lib.main(async ({ open, args }) => {
+  const out = args[0] ? path.resolve(args[0]) : null, pg = await open(+(args[1] || 0));
+  if (out) fs.mkdirSync(out, { recursive: true });
+  await pg.setViewportSize({ width: 1280, height: 720 });
+  await pg.evaluate(() => {
+    const C = CAMPUS, r = C.debug.rendererObj(), real = r.render.bind(r);
+    r.render = () => {};
+    const T = window.T = { C, P: C.player, L: C.layout, me: C.people.player(), sw: C.layout.swingList };
+    T.draw = () => { r.render = real; window.__frame(); r.render = () => {}; };
+    T.frames = n => { for (let i = 0; i < n; i++) window.__frame(); };
+    // horizontal distance from the player to the stretch a seat swings through
+    T.side = sd => Math.hypot(T.P.x - sd.x, Math.max(0, Math.abs(T.P.z - sd.z) - 1.75));
+    T.ground = () => Math.abs(T.P.y - T.L.surfaceY(T.P.x, T.P.z, 0)) < 1e-6;
+    T.state = () => ({ ride: T.P.ride && T.P.ride.type, ph: T.P.ride && T.P.ride.r && T.P.ride.r.scr ? T.P.ride.r.scr.ph : null, x: +T.P.x.toFixed(2), y: +T.P.y.toFixed(2), z: +T.P.z.toFixed(2), hint: T.P.seatHint, shown: document.getElementById('talkPrompt').hidden ? '' : document.getElementById('talkPrompt').textContent });
+    T.toast = () => { const t = document.getElementById('toast'); return t.hidden ? '' : t.textContent; };
+    T.kids = type => C.people.list.filter(n => n !== T.me && n.scr && n.scr.type === type);
+  });
+  const ev = (f, a) => pg.evaluate(f, a);
+  const press = async () => { await pg.keyboard.press('KeyC'); };
+  const check = (ok, msg) => { if (!ok) lib.fail(msg); };
+  const shot = async name => { if (!out) return; await ev(() => T.draw()); await pg.screenshot({ path: path.join(out, name) }); };
+  const offSwing = () => ev(() => { let i = 0; while (T.P.ride && i < 200) { T.frames(1); i++; } return i * 0.05; });
+
+  // ------------------------------------------------------------ swing, quiet time
+  await ev(() => { T.C.debug.setTime(10); const sd = T.sw[0]; T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.P.heading = 0; T.frames(10); });
+  let s = await ev(() => T.state());
+  console.log(JSON.stringify({ step: 'beside the swing', ...s }));
+  check(s.hint === 'Press C to swing' && s.shown === s.hint, 'swing hint: ' + JSON.stringify([s.hint, s.shown]));
+  await ev(() => { T.P.touch = true; T.frames(5); });
+  check((await ev(() => T.P.seatHint)) === 'Tap Swing', 'touch swing hint');
+  await ev(() => { T.P.touch = false; T.frames(5); });
+  await press();
+  const sw = await ev(() => {
+    const sd = T.sw[0], a = [];
+    for (let i = 0; i < 120; i++) {
+      T.frames(1);
+      a.push({ y: T.P.y, th: sd.th, off: Math.hypot(T.me.x - sd.x, T.me.z - (sd.z - 2.45 * Math.sin(sd.th))), dy: Math.abs(T.me.y - (3.0 - 2.45 * Math.cos(sd.th) + 0.06 - 0.37 * T.me.s)) });
+    }
+    const last = a.slice(60), th = last.map(q => q.th), y = last.map(q => q.y);
+    return { ride: T.P.ride && T.P.ride.type, taken: sd.taken === T.me, thMin: Math.min(...th), thMax: Math.max(...th), yMin: Math.min(...y), yMax: Math.max(...y), offSeat: Math.max(...last.map(q => Math.max(q.off, q.dy))), sit: T.me.sit, arms: T.me.wL, aL: T.me.aL, hint: T.P.seatHint };
+  });
+  console.log(JSON.stringify({ step: 'swinging 6 s', ...sw }));
+  check(sw.ride === 'swing' && sw.taken, 'not swinging / seat not reserved');
+  for (const a of [sw.thMax, -sw.thMin]) check(a >= MIN_AMP && a <= MAX_AMP, 'swing amplitude ' + a.toFixed(2));
+  check(sw.yMax - sw.yMin >= MIN_RISE, 'player rises only ' + (sw.yMax - sw.yMin).toFixed(2));
+  check(sw.offSeat < 1e-6, 'player off the seat by ' + sw.offSeat);
+  check(sw.sit > 0.95 && sw.arms > 0.95 && sw.aL < -1.9, 'swing pose sit ' + sw.sit + ' arms ' + sw.arms + ' ' + sw.aL);
+  // forward keeps swinging
+  await pg.keyboard.down('KeyW'); await ev(() => T.frames(20)); await pg.keyboard.up('KeyW');
+  check((await ev(() => T.P.ride && T.P.ride.r.scr.ph)) === 1, 'W ended the swing');
+  // top of the arc, from the side
+  await ev(() => { T.C.debug.setYaw(1.25, 0.2, 6); T.frames(40); const sd = T.sw[0]; let i = 0, last = 0; while (i++ < 200) { T.frames(1); if (sd.th > 0.6 && sd.th < last) break; last = sd.th; } });
+  await shot('swing_top.png');
+  await press();
+  let secs = await offSwing();
+  let e = await ev(() => { const sd = T.sw[0]; T.frames(20); return { ride: T.P.ride, free: !sd.taken, ground: T.ground(), side: T.side(sd), fromRest: Math.hypot(T.P.x - sd.x, T.P.z - sd.z), sit: T.me.sit, arms: T.me.wL + Math.abs(T.me.lL) + Math.abs(T.me.ln), camW: T.P.camW, target: sd.target }; });
+  console.log(JSON.stringify({ step: 'got off with C', secs, ...e }));
+  check(!e.ride && e.free && e.ground && e.side <= SIDE && e.sit === 0 && e.arms === 0, 'getting off the swing: ' + JSON.stringify(e));
+  // a walk key gets off too
+  await ev(() => T.frames(10));
+  await press(); await ev(() => T.frames(60));
+  check((await ev(() => T.P.ride && T.P.ride.type)) === 'swing', 'could not get on again');
+  await pg.keyboard.down('KeyS'); await ev(() => T.frames(1)); await pg.keyboard.up('KeyS');
+  secs = await offSwing();
+  e = await ev(() => ({ ride: T.P.ride, free: !T.sw[0].taken, ground: T.ground(), side: T.side(T.sw[0]) }));
+  console.log(JSON.stringify({ step: 'got off with S', secs, ...e }));
+  check(!e.ride && e.free && e.ground && e.side <= SIDE, 'walk key off the swing: ' + JSON.stringify(e));
+
+  // ------------------------------------------------------------ slide, quiet time
+  await ev(() => { const tw = T.L.play.tower; T.C.debug.teleport(tw.x, tw.z - 2.3, 0); T.C.debug.setYaw(0, 0.45, 8); T.frames(10); });
+  s = await ev(() => T.state());
+  console.log(JSON.stringify({ step: 'foot of the ladder', ...s }));
+  check(s.hint === 'Press C to slide' && s.shown === s.hint, 'slide hint: ' + JSON.stringify([s.hint, s.shown]));
+  await press();
+  await ev(() => { T.C.debug.setYaw(0.55, 0.3, 8); let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.ph === 3 && k.r.scr.t >= 0.55) break; T.frames(1); } window.T.half = { y: T.P.y, t: i }; });
+  await shot('slide_half.png');
+  const sl = await ev(() => {
+    let i = 0, top = 0, jump = 0, last = null;
+    while (T.P.ride && i < 200) { T.frames(1); i++; const p = [T.P.x, T.P.y, T.P.z]; if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2])); last = p; }
+    return { half: T.half.y, rest: i, jump };
+  });
+  // once more, the whole ride: height, time, the largest step of the player and of the camera
+  const sl2 = await ev(() => {
+    const tw = T.L.play.tower, cam = T.C.debug.cameraObj(); T.C.debug.teleport(tw.x, tw.z - 2.3, 0); T.C.debug.setYaw(0, 0.45, 8); T.frames(60);
+    return { x: tw.x, z: tw.z, was: cam.position.toArray() };
+  });
+  await press();
+  const ride = await ev(() => {
+    const cam = T.C.debug.cameraObj(); let i = 0, top = 0, move = 0, camStep = 0, p = [T.P.x, T.P.y, T.P.z], c = cam.position.toArray();
+    while (T.P.ride && i < 200) {
+      T.frames(1); i++; const q = [T.P.x, T.P.y, T.P.z], d = cam.position.toArray();
+      move = Math.max(move, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])); camStep = Math.max(camStep, Math.hypot(d[0] - c[0], d[1] - c[1], d[2] - c[2])); top = Math.max(top, q[1]); p = q; c = d;
+    }
+    T.frames(20);
+    const o = T.C.nav.act.slideOut;
+    return { secs: i * 0.05, top, move, camStep, end: Math.hypot(T.P.x - o.x, T.P.z - o.z), y: T.P.y, ground: T.ground(), sit: T.me.sit, pose: T.me.wL + Math.abs(T.me.ln) };
+  });
+  console.log(JSON.stringify({ step: 'slide', halfWayY: sl.half, ...ride }));
+  check(ride.end < 0.05 && ride.ground && ride.sit === 0 && ride.pose === 0, 'slide end: ' + JSON.stringify(ride));
+  check(ride.top >= PLATFORM[0] && ride.top <= PLATFORM[1], 'slide top ' + ride.top);
+  check(ride.move < 0.3 && ride.camStep < 0.3, 'a jump in the slide ride: player ' + ride.move + ' camera ' + ride.camStep);
+
+  // ------------------------------------------------------------ time jump and teleport while riding
+  for (const how of ['setTime', 'teleport', 'slide + setTime']) {
+    await ev(how => { const sd = T.sw[0], tw = T.L.play.tower; T.C.debug.setTime(10); if (how === 'slide + setTime') T.C.debug.teleport(tw.x, tw.z - 2.3, 0); else T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.frames(10); }, how);
+    await press(); await ev(() => T.frames(70));
+    e = await ev(how => {
+      const was = T.P.ride && T.P.ride.type;
+      if (how === 'teleport') T.C.debug.teleport(8, 54, 0); else T.C.debug.setTime(10.5);
+      const now = { was, ride: T.P.ride, free: !T.sw[0].taken, ground: T.ground() };
+      T.frames(10); now.later = !T.P.ride && T.ground() && T.me.sit === 0 && T.me.wL === 0 && !T.sw[0].taken && Math.abs(T.me.y - T.P.y) < 1e-6;
+      return now;
+    }, how);
+    console.log(JSON.stringify({ step: how + ' while riding', ...e }));
+    check(e.was && !e.ride && e.free && e.ground && e.later, how + ' while riding: ' + JSON.stringify(e));
+  }
+
+  // ------------------------------------------------------------ recess
+  await ev(() => { T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0); });
+  // a seat a child is walking to, then one a child is using
+  for (const using of [false, true]) {
+    e = await ev(using => {
+      const busy = () => T.sw.findIndex(sd => sd.taken && sd.taken !== T.me && (using ? sd.taken.scr && sd.taken.scr.ph === 1 : !sd.taken.scr));
+      let i = 0; while (busy() < 0 && i++ < 3000) T.C.debug.simulate(0.1, 0.1);
+      const k = busy(); if (k < 0) return { seat: k };
+      const sd = T.sw[k], kid = sd.taken; T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.frames(1);
+      return { seat: k, kid: kid.name, waited: i / 10, amp: +sd.amp.toFixed(2), hint: T.P.seatHint };
+    }, using);
+    await press();
+    const r = await ev(() => { T.frames(1); return { ride: T.P.ride, toast: T.toast() }; });
+    console.log(JSON.stringify({ step: 'seat of a child ' + (using ? 'swinging' : 'walking to it'), ...e, ...r }));
+    check(e.seat >= 0 && !r.ride && /seat is taken/.test(r.toast) && e.hint !== 'Press C to swing', 'taken seat not refused: ' + JSON.stringify([e, r]));
+  }
+  // the player's seat stays the player's
+  e = await ev(() => {
+    T.C.debug.setTime(11.5); T.C.debug.teleport(T.sw[0].x, T.sw[0].z - 2.4, 0); T.frames(2);
+    let k = T.sw.findIndex(sd => !sd.taken); const sd = T.sw[k]; T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.frames(10); return { seat: k, hint: T.P.seatHint };
+  });
+  await press();
+  const own = await ev(k => {
+    const sd = T.sw[k]; let lost = 0, others = 0, used = 0;
+    for (let i = 0; i < 800; i++) { T.frames(1); if (sd.taken !== T.me) lost++; const kids = T.kids('swing'); if (kids.some(n => n.scr.sd === sd)) others++; used = Math.max(used, kids.length); }
+    return { lost, others, childrenSwinging: used };
+  }, e.seat);
+  console.log(JSON.stringify({ step: 'own seat for 40 s of recess', ...e, ...own }));
+  check(e.hint === 'Press C to swing' && !own.lost && !own.others, 'own seat: ' + JSON.stringify([e, own]));
+  await press(); await offSwing();
+  // the slide at recess: wait behind a child who has just started, and children wait behind the player. A child's ride is timed here too.
+  e = await ev(() => {
+    T.C.debug.setTime(11.5); const tw = T.L.play.tower; T.C.debug.teleport(8, 54, 0);
+    const seen = new Set(); let i = 0, kid = null;
+    T.kids('slide').forEach(n => seen.add(n.scr));
+    while (!kid && i++ < 3000) { T.C.debug.simulate(0.05, 0.05); kid = T.kids('slide').find(n => !seen.has(n.scr)) || null; }
+    if (!kid) return { kid: null };
+    T.C.debug.teleport(tw.x, tw.z - 2.3, 0);
+    const scr = kid.scr; window.T.follow = { kid, scr, t0: T.C.people.clock.now };
+    return { kid: kid.name, hint: T.P.seatHint };
+  });
+  check(e.kid, 'no child used the slide');
+  if (e.kid) {
+    await press();
+    const q = await ev(() => {
+      const C = T.C, f = T.follow, old = new Set(T.kids('slide').map(n => n.scr)), starts = [];
+      let i = 0, kidDone = 0, begun = 0, me = null, hint = T.P.seatHint, first = T.P.ride && T.P.ride.type;
+      while (i++ < 400) {
+        T.frames(1); const now = C.people.clock.now;
+        if (!begun && T.P.ride && T.P.ride.type === 'slide') begun = now;
+        if (!kidDone && f.kid.scr !== f.scr) kidDone = now - f.t0;
+        T.kids('slide').forEach(n => { if (!old.has(n.scr)) { old.add(n.scr); starts.push(now); } });
+        if (begun && !me && !T.P.ride) me = now - begun;
+      }
+      return { first, hint, waited: begun - f.t0, childRide: kidDone, playerRide: me, childStartsAfter: starts.filter(t => t > begun).map(t => +(t - begun).toFixed(2)).slice(0, 4) };
+    });
+    console.log(JSON.stringify({ step: 'slide at recess', ...e, ...q }));
+    check(q.first === 'wait' && q.waited >= 2.55, 'did not wait behind the child: ' + JSON.stringify(q));
+    check(q.childStartsAfter.length && q.childStartsAfter[0] >= 2.55, 'children did not wait behind the player: ' + q.childStartsAfter);
+    check(q.playerRide && Math.abs(q.playerRide - q.childRide) <= TIME_SLACK, 'ride time ' + q.playerRide + ' s, a child ' + q.childRide + ' s');
+  }
+});

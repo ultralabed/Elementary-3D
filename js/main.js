@@ -162,6 +162,7 @@
       S.world.build(scene);
       S.nav.build();
       P = S.people; Pl = S.player; H = S.hud; P.stepHook = function (d) { S.world.swingStep(d); };
+      P.afterSteps = function () { Pl.rideSync(); };
       P.init(scene);
       Pl.init(renderer.domElement);
       H.init();
@@ -268,6 +269,7 @@
     if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
     applyVisibility(started, dt);
     P.update(dt, camera, Pl.x, Pl.z, Pl.level);
+    if (Pl.ride) { Pl.updateCamera(camera, 0); cut.uCutCam.value.copy(camera.position); cut.uCutTarget.value.set(Pl.x, Pl.y + 1.3, Pl.z); }      // the seat moved with this frame's simulation step
     pushX = Pl.x; pushZ = Pl.z;
     S.world.update(dt, camera, { x: Pl.x, z: Pl.z });
     if (started && (Pl.x !== pushX || Pl.z !== pushZ)) {
@@ -283,7 +285,7 @@
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.seat ? 'Stand' : 'Sit';
+      var sl = Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : 'Sit'));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;

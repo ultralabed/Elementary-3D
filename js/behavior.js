@@ -48,6 +48,7 @@
     B.reset();
   };
   B.reset = function () {
+    if (S.player && S.player.stopRide) S.player.stopRide();       // a time jump: the player is put off the swing or slide
     qs.length = 0; ov.length = 0; serveT = 0; rush = 1; rushT = 0; pePhase = -1;
     A.arenas.forEach(function (a) { a.members.length = 0; a.it = null; });
     A.hoops.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'hold'; g.ball.holder = null; P.hideBall(g.ball.k); });
@@ -168,7 +169,7 @@
   };
 
   // ================================================================== recess stations
-  var slideN = 0, slideLast = 0;
+  var slideN = 0, slideLast = 0, SLIDE_GAP = 2.6;      // SLIDE_GAP: seconds between two starts up the ladder
   var ZONE_OPTS = { playground: ['swing', 'slide', 'bench', 'tag', 'swing', 'hop', 'bench', 'slide'], field: ['kick', 'tag', 'kick', 'hop'], court: ['hoop', 'tag', 'hoop'] };
   function arenaOf(zone) { for (var i = 0; i < A.arenas.length; i++) if (A.arenas[i].zone === zone) return A.arenas[i]; return null; }
   function claimSlot(arr, n) { for (var i = 0; i < arr.length; i++) if (!arr[i]) { arr[i] = n; return i; } return -1; }
@@ -275,7 +276,7 @@
   B.script = function (n, dt) {
     var sc = n.scr, k;
     if (sc.type === 'swing') {
-      var sd = sc.sd, sp = A.swing[n.stI], th = sd.th; sc.t += dt;
+      var sd = sc.sd, sp = n.from ? (sc.ph === 0 ? n.from : n.back) : A.swing[n.stI], th = sd.th; sc.t += dt;      // (n.from, n.back: the player gets on from where they stand and off outside the swing area)
       n.sit += (1 - n.sit) * Math.min(1, dt * 10); n.moving = false; n.h = 0;
       var sz = sd.z - 2.45 * Math.sin(th), sy = 3.0 - 2.45 * Math.cos(th) + 0.06 - 0.37 * n.s;
       if (sc.ph === 0) {
@@ -318,7 +319,7 @@
         n.x = tx + 1.45 + 3.0 * uu; n.z = tz;
         n.y = 2.107 - 2.14 * uu + 0.12 - 0.37 * s;                // board surface + hip offset (same as a chair seat)
         n.h = PI / 2; sc.yEnd = n.y;
-        if (sc.t >= 1.25) { sc.ph = 4; sc.t = 0; sc.jx = (rnd() - 0.5) * 0.6; sc.jz = (rnd() - 0.5) * 1.2; } break; }
+        if (sc.t >= 1.25) { sc.ph = 4; sc.t = 0; sc.jx = n.from ? 0 : (rnd() - 0.5) * 0.6; sc.jz = n.from ? 0 : (rnd() - 0.5) * 1.2; } break; }      // (no draws for the player)
       default: {                                                   // stand up and step off
         n.sit += (0 - n.sit) * Math.min(1, dt * 8); var u4 = Math.min(1, sc.t / 0.6), e4 = ease3(u4);
         n.x = tx + 4.45 + (A.slideOut.x + sc.jx - tx - 4.45) * e4; n.z = tz + sc.jz * e4; n.y = sc.yEnd * (1 - e4) + L.surfaceY(n.x, n.z, 0) * e4; n.h = PI / 2;
@@ -329,6 +330,48 @@
       }
     }
   }
+
+  // ----- the player on a swing or the slide: a stand-in (r) is run through the children's own script, so the motion, the reservation and the release are theirs
+  // the nearest free swing seat within d of (x, z), or -1; .taken = a seat that close is in use.  The player cannot walk into the area under a swing frame (layout.js, 2 m to each side),
+  // so the distance is measured to the stretch the seat swings through (SWEEP to each side of its rest point), not to the rest point
+  var SWEEP = 1.2, SWING_BACK = 2.4;      // SWING_BACK: where the player gets off, this far in front of / behind the rest point (just outside that area)
+  B.swingNear = function (x, z, d) {
+    var sl = L.swingList || [], best = -1, bd = d * d, taken = false, i, dd;
+    for (i = 0; i < sl.length; i++) {
+      var dz = Math.max(0, Math.abs(sl[i].z - z) - SWEEP); dd = (sl[i].x - x) * (sl[i].x - x) + dz * dz;
+      if (dd >= d * d) continue;
+      if (sl[i].taken) taken = true; else if (dd < bd) { bd = dd; best = i; }
+    }
+    return { i: best, taken: taken };
+  };
+  B.slideNear = function (x, z, d) { return Math.hypot(A.slideFoot.x - x, A.slideFoot.z - z) < d; };
+  B.slideBusy = function () { return clock.now - slideLast < SLIDE_GAP; };
+  // i: the swing seat, or -1 for the slide
+  B.rideStart = function (i, x, z, h) {
+    var p = P.player(), r = { stT: 'slide', stO: null, stI: i, scr: null, x: x, y: 0, z: z, h: h, s: p.s, sit: 0, moving: false, runK: 0, from: { x: x, z: z }, path: null, node: -1, dest: null, wanderAt: 0, rEnd: 0 };
+    if (i >= 0) {
+      var sd = L.swingList[i]; sd.taken = p; sd.target = 0.8; r.stT = 'swing'; r.stO = sd;
+      r.scr = { type: 'swing', ph: 0, t: 0, dur: Infinity, sd: sd };
+      var back = L.resolve(sd.x, sd.z + (z > sd.z ? SWING_BACK : -SWING_BACK), 0.35, false, 0); r.back = { x: back.x, z: back.z };      // off on the side they got on from
+    } else { slideN++; slideLast = clock.now; r.scr = { type: 'slide', ph: 0, t: 0, ending: true }; }
+    return r;
+  };
+  // one step of the ride (dt = 0: only put the stand-in where the seat is now).  false = it is over
+  B.rideStep = function (r, dt) { if (r.scr) B.script(r, clock.fast ? dt * 5 : dt); return !!r.scr; };
+  // where the ride leaves somebody who is taken off it at once; the seat or the place is given back
+  B.rideDrop = function (r) {
+    var sp = r.stI >= 0 ? r.back : A.slideFoot;
+    if (r.stT) releaseRef(r);
+    r.scr = null; return sp;
+  };
+  // the player's pose (B.pose leaves the player alone): the children's swing / slide pose, eased the same way; scr null = back to standing.  false = nothing left to ease
+  B.ridePose = function (n, scr, dt) {
+    clearT(); if (scr) ridePose(scr, clock.now);
+    easePose(n, dt);
+    if (scr || Math.abs(n.hp) + Math.abs(n.ln) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.lL) + Math.abs(n.lR) + Math.abs(n.kL) + Math.abs(n.kR) > 0.01) return true;
+    B.clearPose(n); return false;
+  };
+  B.clearPose = function (n) { n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0; };
 
   // ----- tag: one chaser per arena; runners flee, the chaser swaps when it touches somebody
   function updateArenas(dt) {
@@ -584,7 +627,7 @@
       if (n.lphase === -1 && n.act === 'lunch' && !n.hidden && !n.path && cafeIn && n.node === cafeIn.i) joinLine(n);
       if (n.stT && n.act === 'recess' && !n.hidden) {
         if (!n.arrived && !n.path && !n.scr && n.dest && n.node === n.dest.i) {
-          if (n.stT === 'slide' && now - slideLast < 2.6) {            // one child at a time up the ladder: the next ones queue behind the foot of it
+          if (n.stT === 'slide' && now - slideLast < SLIDE_GAP) {            // one child at a time up the ladder: the next ones queue behind the foot of it
             var qx = A.slideFoot.x + (slideRank % 2 ? 0.4 : -0.4), qz = A.slideFoot.z - 0.8 - 0.7 * slideRank, qdx = qx - n.x, qdz = qz - n.z, qd = Math.hypot(qdx, qdz);
             slideRank++;
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
@@ -788,23 +831,34 @@
     if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
     else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
     if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
+    easePose(n, dt);
+  };
+
+  function easePose(n, dt) {
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
     n.wL = ez(n.wL, T.wL, kf); n.wR = ez(n.wR, T.wR, kf);
     if (T.wL > 0.01) n.aL = ez(n.aL, T.aL, kf); if (T.wR > 0.01) n.aR = ez(n.aR, T.aR, kf);
     n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.mo = ez(n.mo || 0, T.mo, Math.min(1, dt * 30)); n.jy = T.jy;
-  };
+  }
 
-  function studentPose(n, t, dt, sit) {
-    var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
-    if (scr && scr.type === 'swing') {                              // hold the chains, pump the legs, lean with the swing
+  function ridePose(scr, t) {
+    var ph, cc;
+    if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;
-    } else if (scr && scr.type === 'slide') {
+    } else {
       ph = scr.ph;
       if (ph === 1) { cc = scr.t * 5.5; armsOut(-2.5 + Math.sin(cc) * 0.5, -2.5 - Math.sin(cc) * 0.5); T.lL = -Math.sin(cc) * 0.7; T.lR = Math.sin(cc) * 0.7; T.kL = 1.2 * Math.max(0, -T.lL); T.kR = 1.2 * Math.max(0, -T.lR); T.hp = -0.2; }
       else if (ph === 2) { T.ln = 0.7; armsOut(-0.6, -0.6); T.hp = 0.3; }
       else if (ph === 3) { armsOut(-2.6, -2.6); T.ln = -0.25; T.zL = 0.25; T.zR = -0.25; T.hp = -0.1; }
+    }
+  }
+
+  function studentPose(n, t, dt, sit) {
+    var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
+    if (scr && (scr.type === 'swing' || scr.type === 'slide')) {
+      ridePose(scr, t);
     } else if (scr && scr.type === 'tag') {
       T.ln = 0.2; T.hp = -0.05;
       if (st && n.stO.it === n && moving) armsOut(-1.6 + Math.sin(t * 9) * 0.3, -1.6 - Math.sin(t * 9) * 0.3);
