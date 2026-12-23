@@ -478,6 +478,7 @@
   function angDiff(a, b) { var d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
   var cartP = { x: 0, z: 0, h: 0 };
   var CU_XFER = 1.2;      // seconds the drawn cart takes to move to its new pose when grabbed or parked (about 1 m: a walking pace)
+  var CU_TURN = 2.05;     // fastest the drawn cart turns (rad/s, about 117 degrees a second; he turns no faster than 1.8 with it)
   function drawCart(dt) {
     var n = custodian; if (!n) return;
     var pa = parts.pack.instanceMatrix.array, ra = parts.armR.instanceMatrix.array, ha = parts.head.instanceMatrix.array, i, c = n.cu;
@@ -490,19 +491,21 @@
     } else {      // parked: of the two headings along the wall, the one nearer to what is drawn now (if the footprint is clear that way round too)
       tx = pk.x; tz = pk.z; th = pk.h; if (pk.both && !isNaN(c.cx) && Math.abs(angDiff(th, c.ch)) > Math.PI / 2) th += Math.PI;
     }
-    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st, hm = (c.held || c.st === 'grab') ? 1 : 0;
+    var dd = isNaN(c.cx) ? 99 : Math.hypot(tx - c.cx, tz - c.cz), st, hm = (c.held || c.st === 'grab') ? 1 : 0, ch0 = c.ch;
     if (isNaN(c.cx)) { c.cx = tx; c.cz = tz; c.ch = th; c.xm = hm; c.xu = 1; }       // (the first drawing, or a jump in time)
     else if (hm !== c.xm || c.xu < 1) {                 // hand-over (grabbed, or set down at its parking pose): from where it is drawn now to the new pose over CU_XFER s, no faster than a walk
       if (hm !== c.xm) { c.xm = hm; c.xu = 0; c.xx = c.cx; c.xz = c.cz; c.xh = c.ch; }
       c.xu = Math.min(1, c.xu + dt / CU_XFER); var xe = c.xu * c.xu * (3 - 2 * c.xu);
-      var hu = hm ? (c.xu - 0.35) / 0.65 : c.xu / 0.65; hu = hu < 0 ? 0 : (hu > 1 ? 1 : hu); hu = hu * hu * (3 - 2 * hu);      // it turns late when it leaves the wall and early when it comes back to it (its corners stay clear of the wall)
-      c.cx = c.xx + (tx - c.xx) * xe; c.cz = c.xz + (tz - c.xz) * xe; c.ch = c.xh + angDiff(th, c.xh) * hu;
+      var hu = c.xu / 0.65; hu = hu > 1 ? 1 : hu; hu = hu * hu * (3 - 2 * hu);
+      c.cx = c.xx + (tx - c.xx) * xe; c.cz = c.xz + (tz - c.xz) * xe;
+      if (!hm) c.ch = c.xh + angDiff(th, c.xh) * hu; else if (c.xu > 0.36) c.ch += angDiff(th, c.ch) * k;      // it turns late when it leaves the wall (sooner, a corner dips into the wall: 6 cm at 0.12, 0 at 0.36) and early when it comes back to it
     } else {
       var rigid = c.held && c.sd < 0.05;                // pushed: rigid in front of him (a mop just put away counts: its last 5 cm do not jump), but never faster than 12 m/s
       st = dd * (c.held ? k + (1 - k) * Math.max(0, 1 - c.sd * 4) : k); if (st > mx) st = mx;
       if (dd > 1e-6) { c.cx += (tx - c.cx) / dd * st; c.cz += (tz - c.cz) / dd * st; }
       if (rigid && dd < 0.3) c.ch = th; else c.ch += angDiff(th, c.ch) * k;
     }
+    if (!isNaN(ch0)) { var mt = CU_TURN * dt * (clock.fast ? 5 : 1), dh = angDiff(c.ch, ch0); if (Math.abs(dh) > mt) c.ch = ch0 + (dh > 0 ? mt : -mt); }      // never whips round (fast time: his own turns are five times as quick)
     var cx = c.cx, cz = c.cz, ch = c.ch;
     if (c.held) { var q = L.resolve(cx, cz, 0.36, false, 0); cx = q.x; cz = q.z; }      // never drawn through a wall or a locker at a corner
     var sh = Math.sin(ch), co = Math.cos(ch), y0 = n.y;
@@ -1606,6 +1609,7 @@
       q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
       // full animation: within ~35 m of the camera and on the player's floor (stair towers count for both); everyone else is position-only
       if (B && q !== player && !q.hidden) B.pose(q, dt, ddx * ddx + ddz * ddz < 1225 && (q.level === pl || pOnStair || L.stairAt(q.x, q.z)));
+      else if (q.hidden) q.rhOn = false;      // (not posed while hidden: an old drawn turn must not come back with them)
       if (q === player) { pIdx = i; pSl[0] = faceSlot; pSl[1] = tuftSlot; pSl[2] = glassSlot; pSl[3] = stripeSlot; }     // (where the player's face parts start, for P.movePlayer)
       renderOffset(i, q, Math.abs(ddx), Math.abs(ddz));
       renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
