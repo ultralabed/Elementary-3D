@@ -1,34 +1,65 @@
-// Does the drawn cart stay calm when the custodian lets go of it?
+// Does the drawn cart stay calm when the custodian takes it, grabs it or lets go of it, over the whole day?
 //   node tools/tests/cart.js <root> [seed=0]
-// Draws every frame from game minute 528 to 536.  For each parking (the moment a cart stops being held) it reports, over the
-// following 2 seconds, turnDeg = the total drawn turn and glideM = the total way the drawn cart moved; maxTurnDeg / maxGlideM are the largest.
+// The seed hardly changes anything here: the custodian draws his choices from his own generator (c.s, js/behavior.js),
+// which the seeding of lib.js does not touch. One seed is enough.
+// One continuous run from game minute 505 to 880 (all his cart windows), steps of 0.05 s. After each event
+//   'take'  (he starts pushing the cart), 'grab' (he reaches for the parked cart), 'park' (he lets go of it)
+// the drawn cart is followed for 2.5 s. One line per event: [event, game minute, turnDeg = total drawn turn,
+// maxDegS = fastest turn in degrees per second, glideM = total way it moved, penM = deepest a corner of its footprint
+// reaches into a wall while nobody holds it, x, z of its parking place].
+// The last line: how many events, the largest numbers per kind, and noPose = places of nav.spots['cart:hall'] without a
+// parking pose.
 const lib = require('./lib');
 
 lib.main(async ({ open, args }) => {
   const seed = args[0] === undefined ? 0 : +args[0];
   const pg = await open(seed);
   const res = await pg.evaluate(() => {
-    const C = CAMPUS, P = C.people, clock = P.clock, t0 = 528, t1 = 536, AFTER = 40;      // 40 frames of 0.05 s = 2 s
-    C.debug.setTime(t0 / 60);
-    window.__frame();
-    const carts = P.list.filter(n => n.cu).map(n => ({ n, held: n.cu.held, x: n.cu.cx, z: n.cu.cz, h: n.cu.ch, open: null }));
+    const C = CAMPUS, P = C.people, clock = P.clock, L = C.layout, dt = 0.05, DEG = 180 / Math.PI;
+    const FOOT = [[0.27, 0.4], [-0.27, 0.4], [0.27, -0.4], [-0.27, -0.4], [0.2, -0.47], [-0.2, -0.47]];
+    const cart = P.cartState();
+    const noPose = C.nav.spots['cart:hall'].filter(q => !C.behavior.cartPoseAt(q.x, q.z)).map(q => [q.x, q.z]);
+    // how far the worst corner would have to be pushed to get out of a wall
+    const penetration = () => {
+      let deepest = 0;
+      const s = Math.sin(cart.ch), c = Math.cos(cart.ch);
+      for (const f of FOOT) {
+        const x = cart.cx + f[0] * c + f[1] * s, z = cart.cz - f[0] * s + f[1] * c, q = L.resolve(x, z, 0.01, false, 0);
+        deepest = Math.max(deepest, Math.hypot(q.x - x, q.z - z));
+      }
+      return deepest;
+    };
+    C.debug.setTime(505 / 60);
     const events = [];
-    let frames = 0;
-    while ((clock.t < t1 || carts.some(k => k.open)) && frames < 20000) {
-      window.__frame(); frames++;
-      carts.forEach((k, id) => {
-        const c = k.n.cu;
-        if (k.held && !c.held) { k.open = { cart: id, minute: +clock.t.toFixed(2), turn: 0, glide: 0, left: AFTER }; events.push(k.open); }
-        const e = k.open;
-        if (e) {
-          if (!isNaN(k.x) && !isNaN(c.cx)) { e.turn += Math.abs(Math.atan2(Math.sin(c.ch - k.h), Math.cos(c.ch - k.h))); e.glide += Math.hypot(c.cx - k.x, c.cz - k.z); }
-          if (--e.left <= 0) k.open = null;
-        }
-        k.held = c.held; k.x = c.cx; k.z = c.cz; k.h = c.ch;
-      });
+    let open = null, held = cart.held, state = cart.st, h = cart.ch, x = cart.cx, z = cart.cz;
+    C.debug.simulate((880 - clock.t) / clock.minPerSec, dt, () => {
+      let kind = null;
+      if (!held && cart.held) kind = 'take';
+      if (held && !cart.held) kind = 'park';
+      if (state !== 'grab' && cart.st === 'grab') kind = 'grab';
+      if (kind) {
+        open = { kind, minute: +clock.t.toFixed(2), turn: 0, rate: 0, glide: 0, pen: 0, left: 50, at: [+cart.at.x.toFixed(2), +cart.at.z.toFixed(2)] };
+        events.push(open);
+      }
+      if (open && !isNaN(h)) {
+        const turn = Math.abs(Math.atan2(Math.sin(cart.ch - h), Math.cos(cart.ch - h))) * DEG;
+        open.turn += turn;
+        open.rate = Math.max(open.rate, turn / dt);
+        open.glide += Math.hypot(cart.cx - x, cart.cz - z);
+        if (!cart.held) open.pen = Math.max(open.pen, penetration());
+        if (--open.left <= 0) open = null;
+      }
+      held = cart.held; state = cart.st; h = cart.ch; x = cart.cx; z = cart.cz;
+    });
+    const list = events.map(e => [e.kind, e.minute, +e.turn.toFixed(1), Math.round(e.rate), +e.glide.toFixed(2), +e.pen.toFixed(3), ...e.at]);
+    const worst = {};
+    for (const [kind, , turn, rate, glide, pen] of list) {
+      const w = worst[kind] = worst[kind] || { n: 0, turnDeg: 0, maxDegS: 0, glideM: 0, penM: 0 };
+      w.n++; w.turnDeg = Math.max(w.turnDeg, turn); w.maxDegS = Math.max(w.maxDegS, rate);
+      w.glideM = Math.max(w.glideM, glide); w.penM = Math.max(w.penM, pen);
     }
-    const list = events.map(e => ({ cart: e.cart, minute: e.minute, turnDeg: +(e.turn * 180 / Math.PI).toFixed(1), glideM: +e.glide.toFixed(3), complete: e.left <= 0 }));
-    return { carts: carts.length, frames, parkings: list, maxTurnDeg: Math.max(0, ...list.map(e => e.turnDeg)), maxGlideM: Math.max(0, ...list.map(e => e.glideM)) };
+    return { list, worst, noPose };
   });
-  console.log(JSON.stringify(Object.assign({ seed }, res)));
+  for (const e of res.list) console.log(JSON.stringify(e));
+  console.log(JSON.stringify({ seed, events: res.list.length, worst: res.worst, noPose: res.noPose }));
 });
