@@ -15,7 +15,7 @@
 
 ## 等使用者（工人不用做，輪次直接從第 2 件開始）
 
-- 原第 1 件「把舊對話留下的東西收好」：分支都看過、原因和 SHA 記在 LOOP.md 紀錄表，只差刪除。雲端的 git 不准刪遠端分支（HTTP 403），要使用者到 https://github.com/ultralabed/Elementary-3D/branches 刪這 13 個（名字前面都是 `work/`）：item53、item53-noa、item54、item56、item59、item61、item63、item64、item65、item66、item67、item68、r16-fixes。要留：item69、r17-fixes、r18-fixes、`wip`。刪完後把這一條搬到 DONE.md（沒有就新開）。
+- 原第 1 件「把舊對話留下的東西收好」：分支都看過、原因和 SHA 記在 LOOP.md 紀錄表，只差刪除。雲端的 git 不准刪遠端分支（HTTP 403），要使用者到 https://github.com/ultralabed/Elementary-3D/branches 刪這 13 個（名字前面都是 `work/`）：item53、item53-noa、item54、item56、item59、item61、item63、item64、item65、item66、item67、item68、r16-fixes。要留：item69、r17-fixes、r18-fixes、`wip`。這 13 個在 2026-12-22 17:29 到 12-23 16:20 UTC 之間都有 commit，請在 2026-12-24 16:30 UTC（芝加哥 10:30）以後，確認沒有新 commit 再刪。分支規則：已合併進 main 的 `work/` 分支可以刪；還沒合併的一律不刪，測試通過就合併，不通過就留著，並在 LOOP.md 紀錄表寫一行原因；`wip` 和最近 24 小時內有新 commit 的分支先不動（舊對話可能還在用），隔天再看。刪完後把這一條搬到 DONE.md（沒有就新開）。
 
 ## 沒排進來的（玩的時候看得到，但比較小）
 
