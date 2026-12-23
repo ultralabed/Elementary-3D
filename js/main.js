@@ -11,6 +11,9 @@
   var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
   var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (isTouch) document.body.classList.add('touch');          // picks the touch wording, already while the school is loading
+  // phone picture: everybody is drawn with fewer triangles (people.js).  On for touch devices; ?lite=1 / ?lite=0 overrides.
+  var liteArg = /[?&]lite=([01])/.exec(window.location.search);
+  S.lite = liteArg ? liteArg[1] === '1' : !!isTouch;
 
   // ---------------------------------------------------------------- automatic render quality
   // Controller without any three.js: step(frameMs) once per rendered frame, returns the level to use.

@@ -1,6 +1,7 @@
 // Runs the school in a headless browser, takes screenshots and prints numbers.
 //
 //   node tools/check.js <outdir> [--quick] [--extra='[{"name":"swing","time":11.5,"x":-10,"z":-55,"level":0,"yaw":0,"pitch":0.3,"dist":4}]']
+//   --phone: run as a touch phone (390 x 844, touch events), so the game uses its phone picture
 //   (an extra scene may also carry "eval": a line of script run in the page just before its screenshot)
 //
 // Needs Playwright (pre-installed in cloud sessions) and a local copy of three.js r128, because the CDN is not reachable
@@ -16,6 +17,7 @@ const root = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const out = path.resolve(args.find(a => !a.startsWith('--')) || 'shots');
 const quick = args.includes('--quick');
+const phone = args.includes('--phone');
 const extraArg = args.find(a => a.startsWith('--extra='));
 const extra = extraArg ? JSON.parse(extraArg.slice(8)) : [];
 const three = [process.env.THREE_MIN, path.join(__dirname, 'node_modules/three/build/three.min.js')].find(p => p && fs.existsSync(p));
@@ -32,7 +34,7 @@ async function main() {
   const port = srv.address().port, errors = [], res = { scenes: {} };
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   async function open(url) {
-    const pg = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const pg = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
     pg.on('console', m => { if (m.type() === 'error') errors.push(url + ': ' + m.text()); });
     pg.on('pageerror', e => errors.push(url + ': ' + e));
     await pg.route('**/three.min.js', r => r.fulfill({ path: three }));

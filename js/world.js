@@ -114,9 +114,9 @@
     var s = seg || 10;
     prim(ly, G('cyl' + rt / rb + '_' + s, function () { return new THREE.CylinderGeometry(rt / rb, 1, 1, s); }), x, y, z, rb, h, rb, col, P, rx, ry, rz);
   }
-  function sph(ly, x, y, z, rx, ry, rz, col, P, seg) {
-    var s = seg || 8;
-    prim(ly, G('sph' + s, function () { return new THREE.SphereGeometry(1, s, Math.max(4, s - 2)); }), x, y, z, rx, ry, rz, col, P);
+  function sph(ly, x, y, z, rx, ry, rz, col, P, seg, rows) {
+    var s = seg || 8, r = rows || Math.max(4, s - 2);
+    prim(ly, G('sph' + s + 'x' + r, function () { return new THREE.SphereGeometry(1, s, r); }), x, y, z, rx, ry, rz, col, P);
   }
   function torus(ly, x, y, z, R, r, col, P, rx, ry, rz) {
     prim(ly, G('tor', function () { return new THREE.TorusGeometry(1, 0.08, 6, 14); }), x, y, z, R, R, R, col, P, rx, ry, rz);

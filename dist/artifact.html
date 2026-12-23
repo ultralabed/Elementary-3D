@@ -3035,9 +3035,9 @@ window.CAMPUS.site = {
     var s = seg || 10;
     prim(ly, G('cyl' + rt / rb + '_' + s, function () { return new THREE.CylinderGeometry(rt / rb, 1, 1, s); }), x, y, z, rb, h, rb, col, P, rx, ry, rz);
   }
-  function sph(ly, x, y, z, rx, ry, rz, col, P, seg) {
-    var s = seg || 8;
-    prim(ly, G('sph' + s, function () { return new THREE.SphereGeometry(1, s, Math.max(4, s - 2)); }), x, y, z, rx, ry, rz, col, P);
+  function sph(ly, x, y, z, rx, ry, rz, col, P, seg, rows) {
+    var s = seg || 8, r = rows || Math.max(4, s - 2);
+    prim(ly, G('sph' + s + 'x' + r, function () { return new THREE.SphereGeometry(1, s, r); }), x, y, z, rx, ry, rz, col, P);
   }
   function torus(ly, x, y, z, R, r, col, P, rx, ry, rz) {
     prim(ly, G('tor', function () { return new THREE.TorusGeometry(1, 0.08, 6, 14); }), x, y, z, R, R, R, col, P, rx, ry, rz);
@@ -5923,16 +5923,19 @@ window.CAMPUS.site = {
   function geoOf(fn) { var ly = new U.Layer(1e6); fn(ly); return ly.build(U.matSolid, false, false, null)[0].geometry; }
   function makeParts(scene) {
     matPeople = new THREE.MeshToonMaterial({ gradientMap: U.gradient });
-    var W1 = '#FFFFFF';
+    var W1 = '#FFFFFF', lite = !!S.lite;
+    // [facets round, rows] of each rounded shape: [desktop, phone picture].  The phone one has about a quarter fewer triangles per person.
+    var bs = lite ? 8 : 10;      // the body cylinder; the striped shirt's bands (makeFaceParts) use the same facets
+    function ball(l, y, z, rx, ry, rz, full, phone) { var q = lite ? phone : full; U.sph(l, 0, y, z, rx, ry, rz, W1, null, q[0], q[1]); }
     var defs = {
-      body: geoOf(function (l) { U.cyl(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, 10); U.sph(l, 0, 0.06, 0, 0.12, 0.12, 0.11, W1, null, 8); U.sph(l, 0, -0.06, 0, 0.12, 0.12, 0.11, W1, null, 8); }),
-      head: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.16, 0.16, 0.16, W1, null, 10); }),
-      hair: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.17, 0.17, 0.17, W1, null, 9); }),
-      eyes: geoOf(function (l) { U.sph(l, 0, 0, 0, 0.022, 0.03, 0.02, W1, null, 5); }),
-      arm: geoOf(function (l) { U.cyl(l, 0, -0.0775, 0, 0.04, 0.04, 0.155, W1, 6); }),      // upper arm: shoulder to elbow (0.12) plus 0.035 past the elbow to hide the gap of a bent elbow
-      forearm: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.04, 0.04, 0.12, W1, 6); U.sph(l, 0, -0.13, 0, 0.05, 0.05, 0.05, W1, null, 6); }),      // origin at the elbow, hand ball 0.13 below (it does not run past the elbow: bare skin would poke out of the back of the sleeve)
-      leg: geoOf(function (l) { U.cyl(l, 0, -0.11, 0, 0.055, 0.055, 0.22, W1, 6); }),      // thigh: hip to knee (0.17) plus one radius past the knee to hide the gap of a bent knee
-      shin: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.055, 0.055, 0.22, W1, 6); U.sph(l, 0, -0.20, 0.025, 0.065, 0.045, 0.09, W1, null, 6); }),      // origin at the knee; runs 0.05 above it, foot blob at the ankle
+      body: geoOf(function (l) { U.cyl(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, bs); ball(l, 0.06, 0, 0.12, 0.12, 0.11, [8], [8, 4]); ball(l, -0.06, 0, 0.12, 0.12, 0.11, [8], [8, 4]); }),
+      head: geoOf(function (l) { ball(l, 0, 0, 0.16, 0.16, 0.16, [10], [8, 6]); }),
+      hair: geoOf(function (l) { ball(l, 0, 0, 0.17, 0.17, 0.17, [9], [8, 6]); }),
+      eyes: geoOf(function (l) { ball(l, 0, 0, 0.022, 0.03, 0.02, [5], [4, 4]); }),
+      arm: geoOf(function (l) { U.cyl(l, 0, -0.0775, 0, 0.04, 0.04, 0.155, W1, lite ? 5 : 6); }),      // upper arm: shoulder to elbow (0.12) plus 0.035 past the elbow to hide the gap of a bent elbow
+      forearm: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.04, 0.04, 0.12, W1, lite ? 5 : 6); ball(l, -0.13, 0, 0.05, 0.05, 0.05, [6], [5, 4]); }),      // origin at the elbow, hand ball 0.13 below (it does not run past the elbow: bare skin would poke out of the back of the sleeve)
+      leg: geoOf(function (l) { U.cyl(l, 0, -0.11, 0, 0.055, 0.055, 0.22, W1, lite ? 5 : 6); }),      // thigh: hip to knee (0.17) plus one radius past the knee to hide the gap of a bent knee
+      shin: geoOf(function (l) { U.cyl(l, 0, -0.06, 0, 0.055, 0.055, 0.22, W1, lite ? 5 : 6); ball(l, -0.20, 0.025, 0.065, 0.045, 0.09, [6], [6, 4]); }),      // origin at the knee; runs 0.05 above it, foot blob at the ankle
       pack: geoOf(function (l) { U.box(l, 0, 0, 0, 0.22, 0.27, 0.1, W1); })
     };
     N = npcs.length;
@@ -6030,10 +6033,10 @@ window.CAMPUS.site = {
   var TUFTS = [null, [[0.185, -0.04, -0.05, 0.058], [-0.185, -0.04, -0.05, 0.058]], [[0, 0.255, -0.07, 0.07]],
     [[0, 0.05, -0.235, 0.065], [0, -0.06, -0.27, 0.05]]];   // x, y, z from the head centre, and radius
   function makeFaceParts() {
-    var smile = new THREE.TorusGeometry(0.03, 0.0062, 4, 10, Math.PI); smile.rotateZ(Math.PI); smile.translate(0, -0.042, 0);
-    var shine = joinGeos([0.06, -0.06].map(function (x) { var g = new THREE.SphereGeometry(0.0068, 6, 4); g.translate(x + 0.0075, 0.028, 0.1595); return g; }));
+    var lite = !!S.lite, smile = new THREE.TorusGeometry(0.03, 0.0062, lite ? 3 : 4, lite ? 6 : 10, Math.PI); smile.rotateZ(Math.PI); smile.translate(0, -0.042, 0);
+    var shine = joinGeos([0.06, -0.06].map(function (x) { var g = new THREE.SphereGeometry(0.0068, lite ? 4 : 6, lite ? 3 : 4); g.translate(x + 0.0075, 0.028, 0.1595); return g; }));
     var cheeks = joinGeos([1, -1].map(function (k) {
-      var g = new THREE.SphereGeometry(1, 7, 4); g.scale(0.03, 0.018, 0.006); g.rotateX(0.1886); g.rotateY(k * 0.6497);
+      var g = new THREE.SphereGeometry(1, lite ? 5 : 7, lite ? 3 : 4); g.scale(0.03, 0.018, 0.006); g.rotateX(0.1886); g.rotateY(k * 0.6497);
       g.translate(k * 0.0935, -0.0295, 0.1232); return g;
     }));
     var mk = function (key, geo, count, tint) {
@@ -6045,7 +6048,7 @@ window.CAMPUS.site = {
       m.count = 0;                               // (after the colours: setColorAt sizes its buffer from count)
       parts.body.parent.add(m); parts[key] = m; return m;
     };
-    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N);
+    mk('mouth', onHead(smile, 0.001), N, C('#5A2630')); var mop = new THREE.SphereGeometry(1, lite ? 5 : 6, 4); mop.scale(0.019, 0.015, 0.006); mk('mopen', mop, N, C('#5A2630')); mk('shine', shine, N, C('#FFFFFF')); mk('cheek', cheeks, N);
     npcs.forEach(function (n) { n.hx = hairExtra(n); });
     assignLooks();
     mk('tuft', new THREE.SphereGeometry(1, 7, 5), N * 2 + 2 * capCount);
@@ -6058,8 +6061,8 @@ window.CAMPUS.site = {
     });
     var bridge = new THREE.CylinderGeometry(0.0035, 0.0035, 0.05, 5); bridge.rotateZ(Math.PI / 2); bridge.translate(0, 0.03, 0.175); gparts.push(bridge);
     mk('glass', joinGeos(gparts), N, C('#2B2B33'));
-    // striped shirt: three thin open bands round the torso (same 10 facets as the body cylinder, a hair wider)
-    mk('stripe', joinGeos([-0.04, 0, 0.04].map(function (y) { var g = new THREE.CylinderGeometry(0.1225, 0.1225, 0.028, 10, 1, true); g.translate(0, y, 0); return g; })), N);
+    // striped shirt: three thin open bands round the torso (same facets as the body cylinder, a hair wider)
+    mk('stripe', joinGeos([-0.04, 0, 0.04].map(function (y) { var g = new THREE.CylinderGeometry(0.1225, 0.1225, 0.028, lite ? 8 : 10, 1, true); g.translate(0, y, 0); return g; })), N);
     var pink = C('#F07C7C');
     npcs.forEach(function (n) {
       n.cheekC = C(n.skin).clone().lerp(pink, 0.3); n.hairC = C(n.hairColor);
@@ -9634,6 +9637,9 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
   var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (isTouch) document.body.classList.add('touch');          // picks the touch wording, already while the school is loading
+  // phone picture: everybody is drawn with fewer triangles (people.js).  On for touch devices; ?lite=1 / ?lite=0 overrides.
+  var liteArg = /[?&]lite=([01])/.exec(window.location.search);
+  S.lite = liteArg ? liteArg[1] === '1' : !!isTouch;
 
   // ---------------------------------------------------------------- automatic render quality
   // Controller without any three.js: step(frameMs) once per rendered frame, returns the level to use.
