@@ -1124,10 +1124,49 @@
     for (i = 0; i < n.dwPts.length; i++) { dd = (d0 + Math.hypot(ox - n.dwPts[i][0], oz - n.dwPts[i][1])) / k * clock.minPerSec * 1.3 + n.dwPts[i][2]; if (dd < wn) wn = dd; }
     return wn;
   }
+  // Should a yard-duty teacher who has left her class at lunch still wait before she walks out?  Yes while no child of her yard is at recess (the wave before would be) and the
+  // first one of her wave cannot be there for a while: she aims to be in the yard DUTY_AHEAD game minutes before that child (both walks measured along the route to the yard's edge).
+  var DUTY_AHEAD = 1.5, edgeCache = {};
+  // length (m) of the route from node a to node b as far as where it crosses into the yard q; -1 when it is not known yet and the route budget is used up
+  function edgeLen(a, b, q) {
+    var key = a * 4096 + b, v = edgeCache[key], r, i, u, w, d, len = 0, f;
+    if (v !== undefined) return v;
+    if (routeBudget <= 0) return -1;
+    routeBudget--;
+    r = nav.route(a, b);
+    if (r) for (i = 1; i < r.length; i++) {
+      u = nav.nodes[r[i - 1]]; w = nav.nodes[r[i]]; d = Math.hypot(w.x - u.x, w.z - u.z);
+      if (w.x > q.x0 && w.x < q.x1 && w.z > q.z0 && w.z < q.z1) {      // the stretch that goes in: only its part outside
+        f = Math.max(0, u.x < q.x0 ? (q.x0 - u.x) / (w.x - u.x) : u.x > q.x1 ? (q.x1 - u.x) / (w.x - u.x) : 0, u.z < q.z0 ? (q.z0 - u.z) / (w.z - u.z) : u.z > q.z1 ? (q.z1 - u.z) / (w.z - u.z) : 0);
+        len += d * f; break;
+      }
+      len += d;
+    }
+    return (edgeCache[key] = len);
+  }
+  function yardLater(n, t, b, nb) {
+    var zone = n.cls.students[0].recessZone, q = L.zones[zone], cs = L.classes, i, j, st, s, len, at, first = Infinity;
+    if (nb >= b.length || b[nb][1] !== 'recess') return false;
+    handPairs();
+    for (i = 0; i < cs.length; i++) { st = cs[i].students; if (st[0].recessZone !== zone) continue; for (j = 0; j < st.length; j++) if (st[j].act === 'recess' && !st[j].hidden) return false; }
+    for (i = 0; i < n.cls.zm.length; i++) {
+      st = n.cls.zm[i].students;
+      for (j = 0; j < st.length; j++) {
+        s = st[j]; if (s.lvB !== nb || !s.dest || !s.nextDest) continue;
+        len = edgeLen(s.dest.i, s.nextDest.i, q); if (len < 0) return true;      // (the routes are still being planned: ask again next step)
+        at = s.lvT + len / (STUDENT_SPD * s.speedMul * RECESS_RUSH) * clock.minPerSec;
+        if (at < first) first = at;
+      }
+    }
+    if (first === Infinity) return false;
+    len = edgeLen(escortSpot(n, 'lunch').i, nav.spots['post:' + zone][0].i, q); if (len < 0) return true;
+    return t < first - DUTY_AHEAD - len / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec;
+  }
   function escortCtx(n, t) {
     var g = n.group, b = BLOCKS[g], ci = blockIndex(g, t); if (ci < 0 || t < T.MORNING) return null;
     var cur = b[ci];
     if ((cur[1] === 'lunch' || cur[1] === 'specials') && t < cur[0] + 4.5) return 'escort:' + cur[1];
+    if (cur[1] === 'lunch' && n.sup && n.ctx !== 'recess' && yardLater(n, t, b, ci + 1)) return 'escort:lunch';      // yard duty into an empty yard: she stays with her class a little longer
     var rc = backCtx(n, t, b, ci); if (rc) return rc;
     var dc = doorCtx(n, t, b, ci); if (dc) return dc;
     var nb = ci + 1;
