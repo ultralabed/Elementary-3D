@@ -12,7 +12,8 @@
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
-    seat: null, seatHint: ''      // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
+    seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
+    ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
   };
   var RADIUS = 0.35, WALK = 5.4, RUN = 12, STAIR_MAX = 8, EYE = 1.12;   // m/s; on a stair flight speed is capped so the climb stays smooth
   var lastWheel = -1e9, ZOOM_LEAD = 6, ZOOM_SPEED = 3;      // target may lead by 6 m; camera moves at most 3 m/s
@@ -87,6 +88,7 @@
 
   // Put the player somewhere (pushed out of anything solid).
   Pl.teleport = function (x, z, level) {
+    Pl.stopRide();
     Pl.seat = null; sitU = 0; Pl.seatHint = '';          // moved from outside: never stay seated
     Pl.level = level ? 1 : 0;
     var r = L.resolve(x, z, RADIUS, false, Pl.level); Pl.x = r.x; Pl.z = r.z; L.surface(Pl);
@@ -146,8 +148,76 @@
     }
   }
   Pl.on.sit = function () {
+    if (Pl.ride) { leaveRide(); return; }
     if (Pl.seat) { standUp(); return; }
-    var sp = findSeat(); if (sp) sitDown(sp);
+    var sp = findSeat(); if (sp) { sitDown(sp); return; }
+    if (Pl.level) return;
+    var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
+    if (sw.i >= 0) startRide(sw.i);
+    else if (S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) { if (S.behavior.slideBusy()) { Pl.ride = { type: 'wait', r: null }; Pl.seatHint = 'Wait for your turn on the slide'; } else startRide(-1); }
+    else if (sw.taken && S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4);
+  };
+  // what C would start where the player stands: the prompt text and the touch button's label
+  function rideHint() {
+    var act = '';
+    if (findSeat()) act = 'sit';
+    else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
+    else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
+    Pl.act = act || 'sit';
+    Pl.seatHint = act ? (Pl.touch ? 'Tap ' + act.charAt(0).toUpperCase() + act.slice(1) : 'Press C to ' + act) : '';
+  }
+
+  // ---------------------------------------------------------------- swing and slide
+  // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
+  var posed = false, anchor = { x: 0, y: 0, z: 0 };
+  function startRide(i) {
+    var r = S.behavior.rideStart(i, Pl.x, Pl.z, Pl.heading);
+    Pl.ride = { type: r.stT, r: r };
+    if (r.stO) { anchor.x = r.stO.x; anchor.z = r.stO.z; anchor.y = 0.61 - 0.37 * r.s; }      // the seat at rest
+    Pl.seatHint = i < 0 ? '' : (Pl.touch ? 'Tap Stand to get off' : 'Press C to get off');
+  }
+  function leaveRide() {
+    if (Pl.ride.type === 'wait') { Pl.ride = null; Pl.seatHint = ''; }
+    else if (Pl.ride.type === 'swing') { Pl.ride.r.scr.ending = true; Pl.seatHint = ''; }        // slows down, then steps off (the slide runs to its end)
+  }
+  // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
+  Pl.stopRide = function () {
+    var k = Pl.ride; Pl.ride = null; Pl.camW = 0;
+    if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
+    if (!k) return;
+    Pl.seatHint = '';
+    if (!k.r) return;
+    var sp = S.behavior.rideDrop(k.r); Pl.x = sp.x; Pl.z = sp.z; Pl.level = 0; L.surface(Pl);
+    S.people.player().sit = 0;
+  };
+  // walking away ends it; forward does not (on the swing it is what one pushes to go higher)
+  function walkOff() { return keys.KeyS || keys.ArrowDown || keys.KeyA || keys.KeyD || (Math.hypot(joy.x, joy.z) > 0.3 && joy.z > -Math.abs(joy.x)); }
+  // false = not riding any more, walk as usual
+  function rideStep(dt) {
+    var k = Pl.ride, r = k.r, speed = 0;
+    if (walkOff() && (k.type === 'wait' || (k.type === 'swing' && !r.scr.ending))) leaveRide();
+    if (!Pl.ride) return false;
+    if (k.type === 'wait') {
+      if (!S.behavior.slideBusy()) { startRide(-1); return rideStep(dt); }
+    } else {
+      var on = S.behavior.rideStep(r, dt);
+      Pl.x = r.x; Pl.z = r.z; Pl.y = r.y; Pl.level = 0;
+      Pl.heading = k.type === 'swing' ? Pl.heading + Math.atan2(Math.sin(r.h - Pl.heading), Math.cos(r.h - Pl.heading)) * Math.min(1, dt * 10) : r.h;
+      if (r.moving) speed = 2.6;
+      S.behavior.ridePose(S.people.player(), r.scr, dt); posed = true;
+      if (!on) { Pl.ride = null; L.surface(Pl); Pl.seatHint = ''; hintT = 0; }
+    }
+    Pl.moving = speed > 0; Pl.speed = speed; Pl.running = false; Pl.inside = false;
+    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, speed, dt, r ? r.sit : 0);
+    return true;
+  }
+  // after the simulation step (the swings have moved on, and people.js may have nudged the figure): put the player back on the seat / the path of the ride
+  Pl.rideSync = function () {
+    var k = Pl.ride; if (!k || !k.r) return false;
+    var r = k.r, p = S.people.player();
+    if (k.type === 'swing' && r.scr.ph > 0 && r.scr.ph < 3) S.behavior.rideStep(r, 0);
+    p.x = Pl.x = r.x; p.z = Pl.z = r.z; p.y = Pl.y = r.y;
+    return true;
   };
   function seatStep(dt) {
     var sp = Pl.seat;
@@ -173,6 +243,11 @@
     // turning
     var turn = (keys.KeyQ || keys.ArrowLeft ? 1 : 0) - (keys.KeyE || keys.ArrowRight ? 1 : 0);
     Pl.yaw += turn * 1.9 * dt;
+    // the camera eases over to the swing and back, so it does not rock with the player
+    var hold = Pl.ride && Pl.ride.type === 'swing' && Pl.ride.r.scr.ph < 3 ? 1 : 0;
+    Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
+    if (Pl.ride && rideStep(dt)) return;
+    if (posed) posed = S.behavior.ridePose(S.people.player(), null, dt);
     if (Pl.seat && seatStep(dt)) {
       Pl.moving = false; Pl.speed = 0; Pl.running = false;
       lastX = Pl.x; lastZ = Pl.z;
@@ -205,7 +280,7 @@
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
-    if ((hintT -= dt) <= 0) { hintT = 0.2; Pl.seatHint = findSeat() ? (Pl.touch ? 'Tap Sit to sit' : 'Press C to sit') : ''; }
+    if ((hintT -= dt) <= 0) { hintT = 0.2; rideHint(); }
     S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
 
@@ -224,8 +299,9 @@
       camera.lookAt(Pl.x + fx * Math.cos(p), ey - Math.sin(p), Pl.z + fz * Math.cos(p));
       return;
     }
-    var head = Pl.y + 1.25, cd = Pl.camDist, pitch = clamp(Pl.pitch, 0.03, 1.3);
-    camera.position.set(Pl.x + Math.sin(Pl.yaw) * Math.cos(pitch) * cd, Math.max(0.45, head + Math.sin(pitch) * cd), Pl.z + Math.cos(Pl.yaw) * Math.cos(pitch) * cd);
-    tgt.set(Pl.x, head - 0.1, Pl.z); camera.lookAt(tgt);
+    var w = Pl.camW, px = Pl.x + (anchor.x - Pl.x) * w, pz = Pl.z + (anchor.z - Pl.z) * w;
+    var head = Pl.y + (anchor.y - Pl.y) * w + 1.25, cd = Pl.camDist, pitch = clamp(Pl.pitch, 0.03, 1.3);
+    camera.position.set(px + Math.sin(Pl.yaw) * Math.cos(pitch) * cd, Math.max(0.45, head + Math.sin(pitch) * cd), pz + Math.cos(Pl.yaw) * Math.cos(pitch) * cd);
+    tgt.set(px, head - 0.1, pz); camera.lookAt(tgt);
   };
 })();
