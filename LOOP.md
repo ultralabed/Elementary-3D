@@ -1,0 +1,88 @@
+# LOOP：這個專案怎麼往前走
+
+這個專案由定時任務「循環：Elementary 3D（每小時一輪）」推進。芝加哥時間每天 8 點到 19 點，每小時一輪，一天 12 輪。
+
+- **管理員**是一個固定的對話。它只派工和回報，不自己做事，這樣對話才不會越來越長。
+- **工人**是管理員每一輪開的小幫手。每個工人都是全新的，不記得上一輪。它只靠 NEXT.md 和這個檔案知道該做什麼。
+
+## 管理員每一輪
+
+1. 看現在芝加哥幾點：`TZ=America/Chicago date +%H`。
+   - 08 點：規劃輪，小幫手的 model 用 fable（沒有 fable 就用 opus）。
+   - 16 點：審查輪，model 用 opus。
+   - 其他：一般輪，model 用 sonnet。
+2. 開一個小幫手（Agent 工具，前景執行）。指示只要這一句，把「一般輪」換成這一輪的種類：
+   「你是 Elementary 3D 這一輪的工人。進專案資料夾 /home/user/elementary-3d，照 LOOP.md 的『工人：一般輪』做完，最後照 LOOP.md 的回報格式回報。」
+3. 等它回報。不要自己讀程式、不要自己跑測試。
+4. 用三句很簡單的繁體中文把結果告訴使用者。
+5. 照下面的「停止條件」檢查。
+6. 不要自己設任何鬧鐘。下一輪由定時任務叫醒。
+
+使用者在管理員對話裡提新要求時：開一個小幫手，請它把要求寫進 NEXT.md 最上面並推上去。不要在管理員對話裡自己做。
+
+## 工人：一般輪
+
+1. 準備：
+   - `cd /home/user/elementary-3d && git pull --rebase origin main`
+   - 測試要用的 three.js（不進版本庫，新機器上沒有）：`ls tools/node_modules/three/build/three.min.js || npm install --prefix tools --no-save --no-package-lock three@0.128.0`。一定要加那兩個 `--no-…`，不然會多出 `tools/package.json`。
+   - 只讀 NEXT.md、這個檔案和最近 5 筆 commit（`git log -5 --format='%h %s'`）。不要打開 ROADMAP.md，它太大，只是歷史紀錄。
+2. 先讓路：`git log origin/main --since="40 minutes ago" --format='%h %s%n%b' | grep -E '^[0-9a-f]{7} |Claude-Session'`。如果有 commit 的 Claude-Session 那一行跟系統提醒給你的不一樣，表示有別的對話正在改這個專案。這一輪就不要改程式，回報「有別的對話在改，這一輪先讓路」。
+3. 做 NEXT.md 最上面那一件還沒打勾的大項目裡，第一個還沒打勾的小步。沒有小步就自己切一個：30 分鐘內做得完、做完能玩。
+4. 程式在 index.html、js/、css/（沒有建置步驟，改了就能跑；哪個檔管什麼看 README.md 最下面的 Code map）。截圖和測試輸出一律放系統給你的 scratchpad 資料夾（下面寫成 `$OUT`），不要放進專案資料夾。
+5. 測試（一次只跑一支，都在前景跑完，不可以留背景工作）：
+   - **改之前**先量一次速度當基準：`node tools/check.js $OUT/before --quick`（約 4 到 5 分鐘）。
+   - **改之後**再跑一次，加一張這一步專屬的近照：`node tools/check.js $OUT/after --quick --extra='[{"name":"mine","time":11.5,"x":-10,"z":-55,"level":0,"yaw":0,"pitch":0.3,"dist":4}]'`（`time` 是幾點，11.5 是下課；`x`、`z`、`level` 換成你改的地方）。結束碼要是 0。用 Read 工具打開 `$OUT/after/` 裡的截圖，自己看過。
+   - 比兩次印出來的數字：每個場景的繪圖次數（draw calls）、三角形數、`drawMs`。繪圖次數不能多（這一步真的需要多畫東西時，要在紀錄表寫多了幾次）；`drawMs` 多超過 0.1 毫秒算變慢。`renderMs` 誤差太大，不要看。
+   - 跑跟這一步有關的測試，寫法是 `node tools/tests/<腳本>.js . <種子0> <種子1>`（每支量什麼、要多久，看 tools/tests/README.md 的表）。最後一行要是 `ERRORS []`，結束碼 0。
+     - 改到玩家能做的事（鞦韆、溜滑梯、坐下、按鈕）：`node tools/tests/play.js . $OUT/play`（10 秒，會拍兩張截圖）。
+     - 改到 js/people.js、js/behavior.js、js/nav.js：`node tools/tests/skip.js .`（5 秒）、`node tools/tests/fastsame.js .`（2.5 分鐘，每個 `diff` 要是 0）、`node tools/tests/combo.js . 0 2`（每個種子 35 秒）。
+     - 改到下課或操場：再加 `node tools/tests/dlt.js . 0 1` 和 `node tools/tests/superv.js . 0 1`。改到午餐：`node tools/tests/lunch.js . 0 1`。改到到校、放學：`node tools/tests/arrive.js . 0 1`、`node tools/tests/pickup.js . 0 1`。
+   - 不要在一般輪跑 `tjump.js`（7 分鐘）和不加 `--quick` 的 `check.js`（8 分鐘），那些留給審查輪。
+6. 通過才上線，照這個順序：
+   - 先更新 NEXT.md（小步打勾；整件大項目做完就打勾，並把那一行搬到 DONE.md，沒有這個檔就新開一個）和下面的紀錄表（加一行）。
+   - `python3 tools/build_artifact.py`（重寫 dist/artifact.html 和 audio/manifest.json）。
+   - `git status --short` 看一眼，只有你要的檔案才 `git add`（程式、dist/artifact.html、NEXT.md、LOOP.md、新測試）。commit，訊息結尾照系統提醒給的 Co-Authored-By 和 Claude-Session 行。
+   - `git push origin main`，再 `git push origin main:gh-pages`（GitHub Pages 的網頁）。push 被拒絕就 `git pull --rebase origin main` 再推一次。
+   - 沒通過就不要推：`git restore . && git clean -fd js css tools/tests` 把改動丟掉，只在紀錄表加一行寫原因，commit、push 這一行。
+7. 上線後，把 dist/artifact.html 更新到 https://claude.ai/artifact/FpJ1q6S7wQPtD5LceApwPR ：先用 claude-artifacts 的 `get_artifact`（slug 填這個網址）拿到 `slug` 和 `version`，再用 `publish_files`，參數是 `slug`、`base_version`（剛拿到的 version）、`files: [{"as": "index.html", "path": "/home/user/elementary-3d/dist/artifact.html"}]`，不要給 title。工具不在清單上時先用 ToolSearch 找 `claude-artifacts`。失敗就寫進回報，最多試一次。
+8. 最後確認真的上去了：`git fetch origin && git status -sb` 第一行不能有 `ahead`；`git rev-parse origin/main origin/gh-pages` 兩個要一樣。
+9. 照「回報格式」回報。
+
+## 工人：規劃輪（每天第一輪）
+
+1. `git pull`，讀 NEXT.md、這個檔案的紀錄表、最近 20 筆 commit 的標題。第一次規劃時，也讀 ROADMAP.md 最上面的「交接給新循環」那一小段。
+2. 把 NEXT.md 最上面那一件大項目切成今天要做的 3 到 6 個小步（縮排的小勾選框，每個 30 分鐘內做得完、做完能玩）。
+3. 昨天如果有「沒有上線」的紀錄，看原因，把小步切得更小或換個做法。
+4. 只改 NEXT.md 和紀錄表，推上去。不改遊戲程式。
+
+## 工人：審查輪（每天一次）
+
+1. 看上一次審查之後上線的 commit。
+2. 跑完整測試（tools/tests/ 裡的全部）。拍 3 張不同地方的截圖，自己看過。量一次畫面速度。
+3. 有壞掉的就修好、測過、推上去。沒壞就不改。
+4. 在紀錄表加一行「審查：…」。
+
+## 回報格式（工人最後一則訊息）
+
+- 做了什麼（一句）
+- 測了什麼、沒測什麼（一句）
+- 有沒有上線：有／沒有（沒有就說原因）
+- 連續沒上線的輪數：N（看紀錄表，規劃輪、審查輪和讓路的不算）；NEXT.md 還沒打勾的大項目：M 件
+
+## 停止條件（管理員檢查）
+
+- 工人回報「連續沒上線的輪數」是 2 以上，或 NEXT.md 沒有未打勾的大項目：
+  用 list_triggers 找到名字用「循環：Elementary 3D」開頭的定時任務，用 update_trigger 設 enabled=false 把它暫停。告訴使用者為什麼停、怎麼重新打開（在管理員對話說「繼續」，或說「全部繼續」）。
+- 只暫停，不要刪除定時任務。
+
+## 不可以做的事
+
+- 真實學校的名字不能出現在任何地方。
+- 人物維持卡通造型。
+- 不要問使用者問題。兩種做法都說得通時，選安全的那一種，寫在紀錄表。
+- 不要放只有測試才看得到的微調，除非它是玩的時候看得見的毛病。
+
+## 紀錄
+
+| 時間（UTC） | 做了什麼 | 有沒有上線 |
+| --- | --- | --- |
