@@ -12,6 +12,7 @@
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
+    runOn: false,      // the touch Run button (main.js): walk at running speed until it is tapped again
     seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
     ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
   };
@@ -260,7 +261,7 @@
     var str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
     var fx = -Math.sin(Pl.yaw), fz = -Math.cos(Pl.yaw), rx = -fz, rz = fx;
     var mx = fx * fwd + rx * str, mz = fz * fwd + rz * str, ml = Math.hypot(mx, mz);
-    Pl.running = !!(keys.ShiftLeft || keys.ShiftRight) || Math.hypot(joy.x, joy.z) > 0.9;
+    Pl.running = !!(keys.ShiftLeft || keys.ShiftRight) || Math.hypot(joy.x, joy.z) > 0.9 || (Pl.runOn && ml > 0.05);
     if (ml > 0.05) {
       var spd = (Pl.running ? RUN : WALK) * Math.min(1, ml);
       if (L.stairAt(Pl.x, Pl.z)) spd = Math.min(spd, STAIR_MAX);

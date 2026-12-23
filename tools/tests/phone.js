@@ -50,7 +50,7 @@ lib.main(async ({ open, args }) => {
     if (btn && card) check(btn.t >= card.t && btn.b <= card.b, 'the start button is scrolled out of the card');
 
     if (p.touch) {
-      const peek = await pg.evaluate(() => ['#btnTalk', '#btnSit', '#btnHelp', '#btnMute', '#minimap'].filter(x => getComputedStyle(document.querySelector(x)).visibility !== 'hidden' && document.querySelector(x).offsetParent !== null));
+      const peek = await pg.evaluate(() => ['#btnRun', '#btnTalk', '#btnSit', '#btnHelp', '#btnMute', '#minimap'].filter(x => getComputedStyle(document.querySelector(x)).visibility !== 'hidden' && document.querySelector(x).offsetParent !== null));
       check(!peek.length, 'shown behind the start card: ' + peek.join(' '));
     }
 
@@ -65,7 +65,7 @@ lib.main(async ({ open, args }) => {
     wording('hint line', await text('#hintLine'));
     const hint = await pg.evaluate(() => document.querySelector('#mapHint').textContent);
     check(p.touch ? /^Tap/.test(hint) : /^M:/.test(hint), 'map hint: ' + hint);
-    const sels = ['#hud', '#minimap', '#hintLine', '#credit', '#btnMute'].concat(p.touch ? ['#joy', '#btnTalk', '#btnSit', '#btnHelp'] : []);
+    const sels = ['#hud', '#minimap', '#hintLine', '#credit', '#btnMute'].concat(p.touch ? ['#joy', '#btnRun', '#btnTalk', '#btnSit', '#btnHelp'] : []);
     const m = await pg.evaluate(boxes, sels);
     sels.forEach(sel => inside(m, sel));
     const names = Object.keys(m.box);
@@ -74,6 +74,30 @@ lib.main(async ({ open, args }) => {
       check(!(A.l < B.r - SLACK && B.l < A.r - SLACK && A.t < B.b - SLACK && B.t < A.b - SLACK), a + ' and ' + b + ' overlap');
     }));
     await shot('game');
+
+    // the Run button, tapped while the left thumb holds the joystick part of the way
+    if (p.touch) {
+      const push = (type, x, y, id) => pg.evaluate(([type, x, y, id]) => {
+        document.querySelector('#scene').dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true }));
+      }, [type, x, y, id]);
+      const walk = () => pg.evaluate(() => {
+        const P = window.CAMPUS.player; P.teleport(8, 54); P.yaw = 0;
+        for (let i = 0; i < 10; i++) window.__frame();
+        return { dist: Math.hypot(P.x - 8, P.z - 54), running: P.running, pressed: document.querySelector('#btnRun').getAttribute('aria-pressed') };
+      });
+      await push('pointermove', p.thumb[0], p.thumb[1] - 30, 11);
+      const slow = await walk();
+      await pg.tap('#btnRun');
+      const fast = await walk();
+      await shot('run');
+      await pg.tap('#btnRun');
+      const again = await walk();
+      await push('pointermove', p.thumb[0], p.thumb[1], 11);
+      check(slow.dist > 0.5 && !slow.running && slow.pressed === 'false', 'walking: ' + JSON.stringify(slow));
+      check(fast.dist > slow.dist * 1.8 && fast.running && fast.pressed === 'true', 'Run button on: ' + JSON.stringify([slow, fast]));
+      check(again.dist < slow.dist * 1.2 && !again.running && again.pressed === 'false', 'Run button off again: ' + JSON.stringify(again));
+      console.log(JSON.stringify({ profile: p.name, walk: slow.dist, run: fast.dist }));
+    }
 
     // help panel
     await pg.evaluate(touch => {
@@ -84,7 +108,7 @@ lib.main(async ({ open, args }) => {
       window.__frame();
     }, p.touch);
     const help = await text('#help');
-    if (p.touch) check(/thumb/.test(help) && /With a keyboard/.test(help) && /W A S D/.test(help) && help.indexOf('thumb') < help.indexOf('W A S D'), 'help panel: ' + help);
+    if (p.touch) check(/Run button/.test(help) && /thumb/.test(help) && /With a keyboard/.test(help) && /W A S D/.test(help) && help.indexOf('thumb') < help.indexOf('W A S D'), 'help panel: ' + help);
     else check(/W A S D/.test(help) && !/thumb|joystick|With a keyboard/i.test(help), 'help panel: ' + help);
     const h = await pg.evaluate(boxes, ['#help']);
     inside(h, '#help');

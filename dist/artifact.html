@@ -126,7 +126,8 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
 #touchBtns { position: fixed; right: calc(var(--gutter) + env(safe-area-inset-right, 0px)); bottom: calc(190px + env(safe-area-inset-bottom, 0px));   /* bottom is set from the minimap's real height by hud.js */ display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 .tbtn { font: inherit; font-weight: 800; min-width: 54px; min-height: 44px; border-radius: 999px; border: 2px solid var(--accent); background: var(--hud-bg); color: var(--accent); padding: 4px 12px; box-shadow: var(--panel-shadow); touch-action: manipulation; }
 .tbtn:disabled { opacity: 0.45; }
-@media (max-height: 460px) { #touchBtns { flex-direction: row; } }          /* short landscape phones: four buttons would not fit in a column */
+#btnRun[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+@media (max-height: 460px) { #touchBtns { flex-direction: row; } }          /* short landscape phones: five buttons would not fit in a column */
 .credit-line { font-size: 0.8rem; color: var(--hud-dim); list-style: none; margin-left: -18px; margin-top: 6px; }
 #touchBtns.hide { display: none; }
 #btnMute { display: flex; align-items: center; justify-content: center; padding: 4px; cursor: pointer; }
@@ -194,6 +195,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
 <div id="bubble" hidden></div>
 <div id="toast" hidden></div>
 <div id="touchBtns">
+  <button type="button" id="btnRun" class="tbtn" aria-pressed="false" hidden>Run</button>
   <button type="button" id="btnTalk" class="tbtn" disabled hidden>Talk</button>
   <button type="button" id="btnSit" class="tbtn" disabled hidden>Sit</button>
   <button type="button" id="btnHelp" class="tbtn" aria-label="Help" hidden>?</button>
@@ -207,7 +209,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
     <div>
     <ul class="keys only-touch">
       <li><b>Walk</b>: slide your thumb on the left side of the screen (a joystick appears)</li>
-      <li><b>Run</b>: push the joystick all the way</li>
+      <li><b>Run</b> button: tap to run, tap again to walk (pushing the joystick all the way also runs)</li>
       <li><b>Look around</b>: drag on the right side of the screen</li>
       <li><b>Talk</b> button: talk to someone close by</li>
       <li><b>Sit</b> button: sit, swing or slide; tap <b>Stand</b> to get up or off</li>
@@ -249,9 +251,9 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
     <h1 id="ovTitle">Maple Star Elementary 3D</h1>
     <p class="lead">Walk around the made-up cartoon campus of Maple Star Elementary and watch a pretend school day.</p>
     <ul class="keys only-touch">
-      <li><b>Left thumb</b>: walk (push far to run)</li>
+      <li><b>Left thumb</b>: walk</li>
       <li><b>Drag</b> on the right side to look around</li>
-      <li>Buttons: <b>Talk</b>, <b>Sit</b> (swing, slide), <b>?</b> help</li>
+      <li>Buttons: <b>Run</b>, <b>Talk</b>, <b>Sit</b> (swing, slide), <b>?</b> help</li>
       <li>Tap the <b>little map</b> to make it big</li>
     </ul>
     <ul class="keys only-keys">
@@ -8763,6 +8765,7 @@ window.CAMPUS.site = {
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
+    runOn: false,      // the touch Run button (main.js): walk at running speed until it is tapped again
     seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
     ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
   };
@@ -9011,7 +9014,7 @@ window.CAMPUS.site = {
     var str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
     var fx = -Math.sin(Pl.yaw), fz = -Math.cos(Pl.yaw), rx = -fz, rz = fx;
     var mx = fx * fwd + rx * str, mz = fz * fwd + rz * str, ml = Math.hypot(mx, mz);
-    Pl.running = !!(keys.ShiftLeft || keys.ShiftRight) || Math.hypot(joy.x, joy.z) > 0.9;
+    Pl.running = !!(keys.ShiftLeft || keys.ShiftRight) || Math.hypot(joy.x, joy.z) > 0.9 || (Pl.runOn && ml > 0.05);
     if (ml > 0.05) {
       var spd = (Pl.running ? RUN : WALK) * Math.min(1, ml);
       if (L.stairAt(Pl.x, Pl.z)) spd = Math.min(spd, STAIR_MAX);
@@ -9818,6 +9821,12 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (!isTouch || !help || !touchTalk || !touchSit) { touchTalk = touchSit = null; return; }
     Pl.touch = true;          // the player's seat prompts then say "Tap Sit" instead of "Press C"
     touchTalk.hidden = false; touchSit.hidden = false; help.hidden = false;
+    // Run is a switch.  It acts on pointerdown: a second finger (the first one is on the joystick) gets no click event.
+    var run = document.getElementById('btnRun');
+    var toggleRun = function () { Pl.runOn = !Pl.runOn; run.setAttribute('aria-pressed', String(Pl.runOn)); };
+    run.hidden = false;
+    run.addEventListener('pointerdown', function (e) { e.preventDefault(); toggleRun(); });
+    run.addEventListener('click', function (e) { if (e.detail === 0) toggleRun(); });      // keyboard activation
     touchSit.addEventListener('click', function () { if (started && Pl.on.sit) Pl.on.sit(); touchSit.blur(); });
     touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });

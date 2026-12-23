@@ -116,7 +116,8 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
 #touchBtns { position: fixed; right: calc(var(--gutter) + env(safe-area-inset-right, 0px)); bottom: calc(190px + env(safe-area-inset-bottom, 0px));   /* bottom is set from the minimap's real height by hud.js */ display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 .tbtn { font: inherit; font-weight: 800; min-width: 54px; min-height: 44px; border-radius: 999px; border: 2px solid var(--accent); background: var(--hud-bg); color: var(--accent); padding: 4px 12px; box-shadow: var(--panel-shadow); touch-action: manipulation; }
 .tbtn:disabled { opacity: 0.45; }
-@media (max-height: 460px) { #touchBtns { flex-direction: row; } }          /* short landscape phones: four buttons would not fit in a column */
+#btnRun[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+@media (max-height: 460px) { #touchBtns { flex-direction: row; } }          /* short landscape phones: five buttons would not fit in a column */
 .credit-line { font-size: 0.8rem; color: var(--hud-dim); list-style: none; margin-left: -18px; margin-top: 6px; }
 #touchBtns.hide { display: none; }
 #btnMute { display: flex; align-items: center; justify-content: center; padding: 4px; cursor: pointer; }

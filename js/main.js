@@ -198,6 +198,12 @@
     if (!isTouch || !help || !touchTalk || !touchSit) { touchTalk = touchSit = null; return; }
     Pl.touch = true;          // the player's seat prompts then say "Tap Sit" instead of "Press C"
     touchTalk.hidden = false; touchSit.hidden = false; help.hidden = false;
+    // Run is a switch.  It acts on pointerdown: a second finger (the first one is on the joystick) gets no click event.
+    var run = document.getElementById('btnRun');
+    var toggleRun = function () { Pl.runOn = !Pl.runOn; run.setAttribute('aria-pressed', String(Pl.runOn)); };
+    run.hidden = false;
+    run.addEventListener('pointerdown', function (e) { e.preventDefault(); toggleRun(); });
+    run.addEventListener('click', function (e) { if (e.detail === 0) toggleRun(); });      // keyboard activation
     touchSit.addEventListener('click', function () { if (started && Pl.on.sit) Pl.on.sit(); touchSit.blur(); });
     touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
