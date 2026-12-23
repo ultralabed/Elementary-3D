@@ -1039,7 +1039,7 @@
   // Hand-over of the line (item 51): a yard-duty teacher whose door is close to the door of a teacher who is not on duty (same wave, same floor and hall, a few metres across the hall
   // or along it) leaves her line to that partner, who nods it from her own door, and stays on the yard until the children of her zone have gone (at the latest so as to be in her room
   // HAND_LATE game minutes after the class starts).  Worked out once for all classes: cl.hp = the partner's class (or null), the partner's teacher has tch.hfor = the classes she nods for.
-  var HAND_MAX = 10.5, HAND_LATE = 2.0;
+  var HAND_MAX = 10.5, HAND_LATE = 1.2;
   function handPairs() {
     var cs = L.classes, i, j, a, c, q, ps = [], tk = {}, nu = {};
     if (cs.hpOk) return;
@@ -1124,6 +1124,7 @@
     var rc = backCtx(n, t, b, ci); if (rc) return rc;
     var dc = doorCtx(n, t, b, ci); if (dc) return dc;
     var nb = ci + 1;
+    if (nb < b.length && n.ctx === 'escort:' + b[nb][1]) return n.ctx;
     if (nb < b.length && (b[nb][1] === 'lunch' || b[nb][1] === 'specials') && n.dest) {
       var d = escortSpot(n, b[nb][1]);
       var lead = routeLen(n.dest.i, d.i) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.4 + 2.0;

@@ -1,0 +1,12 @@
+const lib = require('./lib');
+lib.main(async ({ open, args }) => { for (const seed of lib.seeds(args)) for (const [t0, t1] of [[443, 484], [452, 484], [463, 484], [470.5, 484], [476, 484], [662, 746], [668, 746], [676, 746], [683.5, 746], [699, 746], [887, 934.4], [901, 934.4], [917, 934.4]]) { const pg = await open(seed);
+  const res = await pg.evaluate(({ t0, t1 }) => { const C = CAMPUS, P = C.people, ck = P.clock, L = C.layout, r = x => +x.toFixed(2); C.debug.setTime(t0 / 60);
+    const kids = [].concat(...L.classes.map(cl => cl.students.map(n => ({ n, cl, seat: C.nav.spots['seat:' + cl.id][n.seatIdx] })))), Z = ['playground', 'field', 'court'].map(i => [i, L.zones[i], 0]), E = L.classes.filter(c => c.teacher.sup).map(cl => { const b = P.blocks[cl.teacher.group], i = b.findIndex(x => x[1] === 'recess'); return { cl, s: b[i + 1][0], arr: null, out: false }; });
+    let jump = 0, who, at480 = null; const prev = new Map(); let st = 0; const cars = {};
+    C.debug.simulate((t1 - ck.t) / ck.minPerSec, 0.05, () => { st++; const t = ck.t;
+      for (const z of Z) { let k = 0, a = 0; for (const n of P.list) if (!n.hidden && n.level === 0 && n.kind !== 'player' && n.x > z[1].x0 && n.x < z[1].x1 && n.z > z[1].z0 && n.z < z[1].z1) n.kind === 'student' ? (n.act === 'recess' && k++) : a++; if (k && !a) z[2] += 0.015; }
+      for (const n of P.list) { const p = prev.get(n); if (p && !n.hidden && st > 1) { const d = Math.hypot(n.x - p[0], n.z - p[1]); if (d > jump) { jump = d; who = [n.name, n.act || n.ctx, r(t)]; } } prev.set(n, n.hidden ? null : [n.x, n.z]); }
+      if (at480 === null && t >= 480 && t0 < 480) at480 = kids.filter(k => !k.n.tardy && !(k.n.sit > 0.5 && !k.n.hidden && !k.n.path && k.n.dest === k.seat)).length;
+      for (const e of E) { if (e.arr !== null) continue; const T = e.cl.teacher, m = e.cl.room; if (!L.insideBuilding(T.x, T.z, T.level)) e.out = true; else if (e.out && T.level === m.level && T.x > m.x0 - 1 && T.x < m.x1 + 1 && T.z > m.z0 && T.z < m.z1) e.arr = r(t - e.s); } });
+    return { t0, t1, notSeated480: at480, noAdult: Z.map(z => [z[0], r(z[2])]), jump: r(jump), who, duty: E.filter(e => e.s <= t1 - 4 && e.s > t0).map(e => [e.cl.id, e.arr]), left: t0 > 880 ? P.list.filter(n => n.kind === 'student' && !n.hidden).map(n => [n.name, r(n.x), r(n.z)]) : undefined }; }, { t0, t1 });
+  console.log(JSON.stringify(Object.assign({ seed }, res))); } });
