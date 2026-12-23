@@ -15,11 +15,14 @@
 
 <div id="minimap" aria-label="Map">
   <canvas id="mapCanvas" width="320" height="250"></canvas>
-  <div id="mapHint">M: big map</div>
+  <div id="mapHint">M: big map</div>   <!-- hud.js rewrites this for touch -->
 </div>
 
 <div id="hints">
-  <div id="hintLine"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>C</b> sit / play &middot; <b>N</b> sound &middot; <b>H</b> help</div>
+  <div id="hintLine">
+    <span class="only-keys"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>C</b> sit / play &middot; <b>N</b> sound &middot; <b>H</b> help</span>
+    <span class="only-touch"><b>Left thumb</b> walk &middot; <b>right side</b> drag to look &middot; <b>?</b> help</span>
+  </div>
   <div id="credit">&copy; OpenStreetMap contributors</div>
 </div>
 
@@ -37,6 +40,19 @@
 <section id="help" class="panel" hidden role="dialog" aria-label="Help">
   <h2>Help</h2>
   <div class="cols">
+    <div>
+    <ul class="keys only-touch">
+      <li><b>Walk</b>: slide your thumb on the left side of the screen (a joystick appears)</li>
+      <li><b>Run</b>: push the joystick all the way</li>
+      <li><b>Look around</b>: drag on the right side of the screen</li>
+      <li><b>Talk</b> button: talk to someone close by</li>
+      <li><b>Sit</b> button: sit, swing or slide; tap <b>Stand</b> to get up or off</li>
+      <li><b>Kick a ball</b>: just walk or run into it</li>
+      <li><b>Big map</b>: tap the little map; tap it again to close</li>
+      <li><b>Speaker</b> button: sound on / off &middot; <b>?</b>: this help</li>
+      <li class="credit-line">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
+    </ul>
+    <p class="sched-title only-touch">With a keyboard</p>
     <ul class="keys">
       <li><b>W A S D</b> / arrows: walk (relative to the camera)</li>
       <li><b>Shift</b>: run</li>
@@ -45,9 +61,10 @@
       <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
-      <li class="credit-line">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
+      <li class="credit-line only-keys">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
       <li><b>H</b>: this help</li>
     </ul>
+    </div>
     <div>
       <p class="sched-title">Pretend school day (not the real schedule)</p>
       <table class="sched">
@@ -67,7 +84,13 @@
   <div class="card">
     <h1 id="ovTitle">Maple Star Elementary 3D</h1>
     <p class="lead">Walk around the made-up cartoon campus of Maple Star Elementary and watch a pretend school day.</p>
-    <ul class="keys">
+    <ul class="keys only-touch">
+      <li><b>Left thumb</b>: walk (push far to run)</li>
+      <li><b>Drag</b> on the right side to look around</li>
+      <li>Buttons: <b>Talk</b>, <b>Sit</b> (swing, slide), <b>?</b> help</li>
+      <li>Tap the <b>little map</b> to make it big</li>
+    </ul>
+    <ul class="keys only-keys">
       <li><b>W A S D</b> move &middot; <b>Shift</b> run</li>
       <li><b>Drag</b> / <b>Q E</b> look &middot; <b>Wheel</b> zoom &middot; <b>V</b> first person</li>
       <li><b>F</b> talk &middot; <b>C</b> sit, swing, slide &middot; <b>M</b> map &middot; <b>T</b> fast time &middot; <b>H</b> help</li>

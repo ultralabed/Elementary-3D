@@ -11,6 +11,9 @@
 // (speech lines and sound only) is replaced by mulberry32 too. requestAnimationFrame is held back, so the simulation
 // only advances when a test asks for it: window.__frame() runs one frame of 0.05 s.
 //
+// open(seed, { context, start }): `context` holds browser.newContext options (viewport, hasTouch, isMobile ...) for a device
+// profile; `start: false` leaves the start card up (the test clicks the start button itself).
+//
 // Needs Playwright and tools/node_modules/three (see tools/check.js).
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -67,19 +70,21 @@ async function main(body) {
     srv = await serve(path.resolve(root));
     browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     let last = null;
-    const open = async (seed = 0) => {
+    const open = async (seed = 0, opt = {}) => {
       if (last) await last.close();
-      const pg = last = await browser.newPage({ viewport: { width: 640, height: 360 } });
+      last = opt.context ? await browser.newContext(opt.context) : null;
+      const pg = last ? await last.newPage() : await browser.newPage({ viewport: { width: 640, height: 360 } });
+      last = last || pg;
       pg.on('console', m => { if (m.type() === 'error') errors.push('seed ' + seed + ': ' + m.text()); });
       pg.on('pageerror', e => errors.push('seed ' + seed + ': ' + e));
       await pg.addInitScript(prelude, seed);
       await pg.route('**/three.min.js', r => r.fulfill({ path: THREE_MIN }));
       await pg.goto('http://localhost:' + srv.address().port + '/index.html');
       await pg.waitForFunction(() => { const b = document.querySelector('#startBtn'); return b && !b.disabled; }, null, { timeout: 180000, polling: 100 });
-      await pg.evaluate(() => {
+      await pg.evaluate(start => {
         if (window.__seeded !== 1) throw new Error('the people generator L.rng(4242) was not found: seeding does not work');
-        document.querySelector('#startBtn').click(); window.__frame(); window.__frame();
-      });
+        if (start) { document.querySelector('#startBtn').click(); window.__frame(); window.__frame(); }
+      }, opt.start !== false);
       return pg;
     };
     await body({ open, args: process.argv.slice(3) });

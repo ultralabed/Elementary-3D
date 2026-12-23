@@ -9,6 +9,8 @@
   var marker = null, P, Pl, H, nearNpc = null, orbitT = 0, tmpV = null, touchTalk = null, touchSit = null, sitLabel = 'Sit';
   var SKY = 0xCFE8FA, hudInfo = {};
   var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
+  var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if (isTouch) document.body.classList.add('touch');          // picks the touch wording, already while the school is loading
 
   // ---------------------------------------------------------------- automatic render quality
   // Controller without any three.js: step(frameMs) once per rendered frame, returns the level to use.
@@ -192,7 +194,6 @@
   function setupTouchButtons() {
     var mute = document.getElementById('btnMute');
     if (mute) mute.addEventListener('click', function (e) { if (S.audio) S.audio.init(); toggleMute(); if (e.detail > 0) mute.blur(); });   // keyboard activation keeps its focus ring
-    var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var help = document.getElementById('btnHelp'); touchTalk = document.getElementById('btnTalk'); touchSit = document.getElementById('btnSit');
     if (!isTouch || !help || !touchTalk || !touchSit) { touchTalk = touchSit = null; return; }
     Pl.touch = true;          // the player's seat prompts then say "Tap Sit" instead of "Press C"

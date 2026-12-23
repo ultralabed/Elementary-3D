@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Maple Star Elementary 3D</title>
-<meta name="claude:search" content="Maple Star Elementary is a 3D cartoon elementary school to walk around in the browser. You move with WASD, look around by dragging, and watch about five hundred low-poly students and teachers live a school day: arrival by bus and car, classes, lunch, recess and dismissal. Bright colours, a clock, a mini-map and school sounds. A school life simulation, walking sim, virtual campus.">
+<meta name="claude:search" content="Maple Star Elementary is a 3D cartoon elementary school to walk around in the browser. You walk with the keyboard or an on-screen joystick, look around by dragging, and watch about five hundred low-poly students and teachers live a school day: arrival by bus and car, classes, lunch, recess and dismissal. Bright colours, a clock, a mini-map and school sounds. A school life simulation, walking sim, virtual campus.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
 <style>
@@ -29,6 +29,8 @@ body {
 }
 canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 [hidden] { display: none !important; }
+/* two wordings in index.html: main.js puts .touch on <body> on touch devices */
+body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; }
 
 /* top-left: place + clock */
 #hud {
@@ -148,6 +150,19 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
+  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }        /* clear of the minimap */
+}
+/* touch: nothing peeks out from under the start card; the help panel uses the phone's width */
+body.touch:has(#overlay:not([hidden])) :is(#touchBtns, #minimap, #hintLine) { visibility: hidden; }
+body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px)); max-width: none; z-index: 8; }
+/* short landscape phones: a tighter start card, so the Start button shows without scrolling */
+@media (max-height: 460px) {
+  body.touch #overlay { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  body.touch #overlay .card { padding: 8px 16px; }
+  body.touch #overlay h1 { font-size: 1.5rem; margin-bottom: 2px; }
+  body.touch #overlay .lead { font-size: 0.85rem; margin-bottom: 2px; }
+  body.touch #overlay .keys { font-size: 0.85rem; line-height: 1.35; margin: 2px 0 0; }
+  body.touch #overlay .disclaimer { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn.primary { animation: none; }
@@ -164,11 +179,14 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 
 <div id="minimap" aria-label="Map">
   <canvas id="mapCanvas" width="320" height="250"></canvas>
-  <div id="mapHint">M: big map</div>
+  <div id="mapHint">M: big map</div>   
 </div>
 
 <div id="hints">
-  <div id="hintLine"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>C</b> sit / play &middot; <b>N</b> sound &middot; <b>H</b> help</div>
+  <div id="hintLine">
+    <span class="only-keys"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>C</b> sit / play &middot; <b>N</b> sound &middot; <b>H</b> help</span>
+    <span class="only-touch"><b>Left thumb</b> walk &middot; <b>right side</b> drag to look &middot; <b>?</b> help</span>
+  </div>
   <div id="credit">&copy; OpenStreetMap contributors</div>
 </div>
 
@@ -186,6 +204,19 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 <section id="help" class="panel" hidden role="dialog" aria-label="Help">
   <h2>Help</h2>
   <div class="cols">
+    <div>
+    <ul class="keys only-touch">
+      <li><b>Walk</b>: slide your thumb on the left side of the screen (a joystick appears)</li>
+      <li><b>Run</b>: push the joystick all the way</li>
+      <li><b>Look around</b>: drag on the right side of the screen</li>
+      <li><b>Talk</b> button: talk to someone close by</li>
+      <li><b>Sit</b> button: sit, swing or slide; tap <b>Stand</b> to get up or off</li>
+      <li><b>Kick a ball</b>: just walk or run into it</li>
+      <li><b>Big map</b>: tap the little map; tap it again to close</li>
+      <li><b>Speaker</b> button: sound on / off &middot; <b>?</b>: this help</li>
+      <li class="credit-line">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
+    </ul>
+    <p class="sched-title only-touch">With a keyboard</p>
     <ul class="keys">
       <li><b>W A S D</b> / arrows: walk (relative to the camera)</li>
       <li><b>Shift</b>: run</li>
@@ -194,9 +225,10 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
       <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
-      <li class="credit-line">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
+      <li class="credit-line only-keys">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
       <li><b>H</b>: this help</li>
     </ul>
+    </div>
     <div>
       <p class="sched-title">Pretend school day (not the real schedule)</p>
       <table class="sched">
@@ -216,7 +248,13 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
   <div class="card">
     <h1 id="ovTitle">Maple Star Elementary 3D</h1>
     <p class="lead">Walk around the made-up cartoon campus of Maple Star Elementary and watch a pretend school day.</p>
-    <ul class="keys">
+    <ul class="keys only-touch">
+      <li><b>Left thumb</b>: walk (push far to run)</li>
+      <li><b>Drag</b> on the right side to look around</li>
+      <li>Buttons: <b>Talk</b>, <b>Sit</b> (swing, slide), <b>?</b> help</li>
+      <li>Tap the <b>little map</b> to make it big</li>
+    </ul>
+    <ul class="keys only-keys">
       <li><b>W A S D</b> move &middot; <b>Shift</b> run</li>
       <li><b>Drag</b> / <b>Q E</b> look &middot; <b>Wheel</b> zoom &middot; <b>V</b> first person</li>
       <li><b>F</b> talk &middot; <b>C</b> sit, swing, slide &middot; <b>M</b> map &middot; <b>T</b> fast time &middot; <b>H</b> help</li>
@@ -9038,17 +9076,22 @@ window.CAMPUS.site = {
     ['place', 'clock', 'period', 'speedTag', 'minimap', 'mapCanvas', 'mapHint', 'help', 'helpClose', 'talkPrompt', 'bubble', 'toast', 'joy', 'joyKnob', 'overlay', 'startBtn', 'loadMsg']
       .forEach(function (id) { el[id] = $(id); });
     el.ctx = el.mapCanvas.getContext('2d');
+    el.mapHint.textContent = mapHintText();
     el.helpClose.addEventListener('click', function () { H.toggleHelp(false); });
     el.minimap.addEventListener('click', function () { H.toggleMap(); });
     sizeMap();
     window.addEventListener('resize', function () { sizeMap(); layoutButtons(); });
   };
   H.isHelpOpen = function () { return !el.help.hidden; };
-  H.toggleHelp = function (on) { el.help.hidden = on === undefined ? !el.help.hidden : !on; if (!el.help.hidden) el.helpClose.focus(); };
+  H.toggleHelp = function (on) { el.help.hidden = on === undefined ? !el.help.hidden : !on; if (!el.help.hidden) { el.helpClose.focus({ preventScroll: true }); el.help.scrollTop = 0; } };
   H.toggleMap = function (on) {
     H.big = on === undefined ? !H.big : on; el.minimap.classList.toggle('big', H.big);
-    el.mapHint.textContent = H.big ? 'M or click: close map' : 'M: big map'; sizeMap(); lastMap = 0; layoutButtons();
+    el.mapHint.textContent = mapHintText(); sizeMap(); lastMap = 0; layoutButtons();
   };
+  function mapHintText() {
+    if (document.body.classList.contains('touch')) return H.big ? 'Tap the map to close' : 'Tap: big map';
+    return H.big ? 'M or click: close map' : 'M: big map';
+  }
   H.toast = function (text, sec) { el.toast.textContent = text; el.toast.hidden = false; toastUntil = performance.now() + (sec || 2.4) * 1000; };
   H.joy = function (on, ox, oy, jx, jz) {
     el.joy.hidden = !on; if (!on) return;
@@ -9206,7 +9249,7 @@ window.CAMPUS.site = {
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
     // talk prompt
     var near = info.nearNpc;
-    var want = bubbleNpc ? '' : (near ? 'Press F to talk to ' + near.name : (pl.seatHint || ''));
+    var want = bubbleNpc ? '' : (near ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {
@@ -9586,6 +9629,8 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   var marker = null, P, Pl, H, nearNpc = null, orbitT = 0, tmpV = null, touchTalk = null, touchSit = null, sitLabel = 'Sit';
   var SKY = 0xCFE8FA, hudInfo = {};
   var qLevels = [], qLevel = 0, qAuto = false, qCtrl = null, qToastShown = false;
+  var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if (isTouch) document.body.classList.add('touch');          // picks the touch wording, already while the school is loading
 
   // ---------------------------------------------------------------- automatic render quality
   // Controller without any three.js: step(frameMs) once per rendered frame, returns the level to use.
@@ -9769,7 +9814,6 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   function setupTouchButtons() {
     var mute = document.getElementById('btnMute');
     if (mute) mute.addEventListener('click', function (e) { if (S.audio) S.audio.init(); toggleMute(); if (e.detail > 0) mute.blur(); });   // keyboard activation keeps its focus ring
-    var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var help = document.getElementById('btnHelp'); touchTalk = document.getElementById('btnTalk'); touchSit = document.getElementById('btnSit');
     if (!isTouch || !help || !touchTalk || !touchSit) { touchTalk = touchSit = null; return; }
     Pl.touch = true;          // the player's seat prompts then say "Tap Sit" instead of "Press C"
