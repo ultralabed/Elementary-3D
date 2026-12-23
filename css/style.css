@@ -19,6 +19,8 @@ body {
 }
 canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 [hidden] { display: none !important; }
+/* two wordings in index.html: main.js puts .touch on <body> on touch devices */
+body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; }
 
 /* top-left: place + clock */
 #hud {
@@ -138,6 +140,16 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
+  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }        /* clear of the minimap */
+}
+/* short landscape phones: a tighter start card, so the Start button shows without scrolling */
+@media (max-height: 460px) {
+  body.touch #overlay { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  body.touch #overlay .card { padding: 8px 16px; }
+  body.touch #overlay h1 { font-size: 1.5rem; margin-bottom: 2px; }
+  body.touch #overlay .lead { font-size: 0.85rem; margin-bottom: 2px; }
+  body.touch #overlay .keys { font-size: 0.85rem; line-height: 1.35; margin: 2px 0 0; }
+  body.touch #overlay .disclaimer { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn.primary { animation: none; }

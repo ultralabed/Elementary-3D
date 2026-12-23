@@ -25,7 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
 # what the artifact host's search may show about the page (plain sentences, under 600 characters, no names of real places)
 SEARCH = ("Maple Star Elementary is a 3D cartoon elementary school to walk around in the browser. "
-          "You move with WASD, look around by dragging, and watch about five hundred low-poly students and teachers "
+          "You walk with the keyboard or an on-screen joystick, look around by dragging, and watch about five hundred "
+          "low-poly students and teachers "
           "live a school day: arrival by bus and car, classes, lunch, recess and dismissal. "
           "Bright colours, a clock, a mini-map and school sounds. A school life simulation, walking sim, virtual campus.")
 # the base rules the host's old page wrapper carried (kept so the page looks the same as before)

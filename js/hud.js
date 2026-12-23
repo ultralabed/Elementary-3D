@@ -14,6 +14,7 @@
     ['place', 'clock', 'period', 'speedTag', 'minimap', 'mapCanvas', 'mapHint', 'help', 'helpClose', 'talkPrompt', 'bubble', 'toast', 'joy', 'joyKnob', 'overlay', 'startBtn', 'loadMsg']
       .forEach(function (id) { el[id] = $(id); });
     el.ctx = el.mapCanvas.getContext('2d');
+    el.mapHint.textContent = mapHintText();
     el.helpClose.addEventListener('click', function () { H.toggleHelp(false); });
     el.minimap.addEventListener('click', function () { H.toggleMap(); });
     sizeMap();
@@ -23,8 +24,12 @@
   H.toggleHelp = function (on) { el.help.hidden = on === undefined ? !el.help.hidden : !on; if (!el.help.hidden) el.helpClose.focus(); };
   H.toggleMap = function (on) {
     H.big = on === undefined ? !H.big : on; el.minimap.classList.toggle('big', H.big);
-    el.mapHint.textContent = H.big ? 'M or click: close map' : 'M: big map'; sizeMap(); lastMap = 0; layoutButtons();
+    el.mapHint.textContent = mapHintText(); sizeMap(); lastMap = 0; layoutButtons();
   };
+  function mapHintText() {
+    if (S.player.touch) return H.big ? 'Tap the map to close' : 'Tap: big map';
+    return H.big ? 'M or click: close map' : 'M: big map';
+  }
   H.toast = function (text, sec) { el.toast.textContent = text; el.toast.hidden = false; toastUntil = performance.now() + (sec || 2.4) * 1000; };
   H.joy = function (on, ox, oy, jx, jz) {
     el.joy.hidden = !on; if (!on) return;
@@ -182,7 +187,7 @@
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
     // talk prompt
     var near = info.nearNpc;
-    var want = bubbleNpc ? '' : (near ? 'Press F to talk to ' + near.name : (pl.seatHint || ''));
+    var want = bubbleNpc ? '' : (near ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {
