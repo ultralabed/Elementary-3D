@@ -27,6 +27,7 @@ Times are rough, on the software-rendered test machine; where a script takes a r
 | `phoneswing.js <root> [outdir]` | a 390 px phone with real touch events: the joystick walks to the swings, the Swing button gets on, Stand gets off; the prompt above the buttons covers no button, box or mini-map (also with a long name); with `outdir`, three screenshots | no `FAIL` | 30 s |
 | `heading.js <root> [seed]` | the drawn heading when the camera leaves or the time jumps | `wrongInFirstFrame` 0, `stillTurnedAfter1_5s` 0; some one-step snaps remain: compare before and after | 70 s |
 | `fastsame.js <root> [cases] [seed]` | drawing and fast time leave the simulation unchanged | every `diff` 0 | 2.5 min |
+| `packed.js <root>` | the phone picture (only people in view are drawn): turning the camera in five places, everybody on screen is drawn and the drawn copies match their fixed slots | `missing` 0, `wrong` 0 | 1 min |
 | `skip.js <root> [seed]` | skipping unchanged figures gives the same buffers as a full rewrite | `diff` 0, `skipped` above 0 | 5 s |
 
 `lib.js` is not a test: it holds the shared helper (server, seeding, error collection, `fail()` for a check that did not hold).

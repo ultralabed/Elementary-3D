@@ -214,7 +214,74 @@
     parts.head.setColorAt(N, C('#F1EEE2'));
     ['body', 'head', 'hair', 'armL', 'armR', 'legL', 'legR', 'shin', 'forearm', 'pack'].forEach(function (k) { parts[k].instanceColor.needsUpdate = true; });
     makeFaceParts();
+    if (lite) makePacked();
     sig = new Float64Array(N * SG); sig.fill(NaN);
+  }
+
+  // ------------------------------------------------ phone picture: only the people in view are drawn
+  // The matrices are still written to one fixed slot per character (above), but those meshes draw nothing (count 0, never
+  // uploaded again). Each has a child mesh, and every frame the slots of the characters in view are copied to the front of it
+  // and only that many are drawn. Zeroed slots (hidden people, no tray, no backpack) are left out too. No extra draw calls.
+  var VIEW_R = 3, VIEW_FAR = 140;      // metres: margin round a person (arms, tray, a shadow reaching into the picture); beyond VIEW_FAR a person is a few pixels high
+  var packed = null, PACK_PER = { body: 1, head: 1, hair: 1, eyes: 2, armL: 1, armR: 1, legL: 1, legR: 1, shin: 2, forearm: 2, pack: 1, tray: 1, tuft: 0 };
+  var frustum = null, viewM = null, viewS = null, capOwner = null, tuftN = 0, seenList = null, seen = 0;
+  function makePacked() {
+    frustum = new THREE.Frustum(); viewM = new THREE.Matrix4(); viewS = new THREE.Sphere(new THREE.Vector3(), VIEW_R);
+    seenList = new Int32Array(N); capOwner = []; npcs.forEach(function (n) { if (n.cap >= 0) capOwner[n.cap] = n; });
+    packed = Object.keys(PACK_PER).map(function (key) {
+      var src = parts[key], size = src.instanceMatrix.count, m = new THREE.InstancedMesh(src.geometry, src.material, size);
+      m.frustumCulled = false; m.castShadow = src.castShadow; m.receiveShadow = false;
+      for (var i = 0; i < size; i++) m.instanceMatrix.array[i * 16 + 15] = 1;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (src.instanceColor) { m.setColorAt(0, C('#FFFFFF')); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+      m.count = 0; src.count = 0; src.add(m);
+      return { key: key, per: PACK_PER[key], src: src, out: m, from: new Int32Array(size).fill(-1) };
+    });
+  }
+  function setView(camera) {          // false: a stand-in camera (tests that only run the simulation), so everybody counts as in view
+    if (!camera.isCamera) return false;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return true;
+  }
+  function inView(n, cx, cz) {
+    var dx = n.x - cx, dz = n.z - cz; if (dx * dx + dz * dz > VIEW_FAR * VIEW_FAR) return false;
+    viewS.center.set(n.x, n.y + 0.8, n.z); return frustum.intersectsSphere(viewS);
+  }
+  function packDraw() {
+    for (var p = 0; p < packed.length; p++) {
+      var q = packed[p], per = q.per, src = q.src.instanceMatrix.array, col = q.src.instanceColor, from = q.from, k = 0, v, i, e;
+      if (per) {                                        // only the slots of the characters in view are looked at
+        for (v = 0; v < seen; v++) {
+          var c = seenList[v], still = npcs[c].wr === false;
+          for (i = c * per, e = i + per; i < e; i++) {
+            var o = i * 16; if (src[o] === 0 && src[o + 1] === 0 && src[o + 2] === 0) continue;
+            if (still && from[k] === i) k++;            // not rewritten and already in this place: nothing to copy
+            else copySlot(q, i, k++, col);
+          }
+        }
+        for (i = N * per, e = q.src.instanceMatrix.count; i < e; i++) if (src[i * 16] !== 0 || src[i * 16 + 1] !== 0 || src[i * 16 + 2] !== 0) copySlot(q, i, k++, col);      // past the last character: the custodian's cart, always drawn
+      } else {                                          // tuft: two fixed slots per cap, then the near characters' pigtails and buns; colours change in place
+        for (i = 0; i < tuftN; i++) {
+          if (src[i * 16] === 0 && src[i * 16 + 1] === 0 && src[i * 16 + 2] === 0) continue;
+          if (i < 2 * capCount && !capOwner[i >> 1].inView) continue;
+          copySlot(q, i, k++, col);
+        }
+      }
+      for (i = k; i < q.out.count; i++) from[i] = -1;   // places that fall off the end are stale the next time they are used
+      q.out.count = k;
+      q.out.instanceMatrix.updateRange.count = k * 16; q.out.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function copySlot(q, i, k, col) {
+    var a = q.src.instanceMatrix.array, b = q.out.instanceMatrix.array, o = i * 16, t = k * 16;      // (the other four numbers of a matrix never change: 0 0 0 1, set in makePacked)
+    b[t] = a[o]; b[t + 1] = a[o + 1]; b[t + 2] = a[o + 2]; b[t + 4] = a[o + 4]; b[t + 5] = a[o + 5]; b[t + 6] = a[o + 6];
+    b[t + 8] = a[o + 8]; b[t + 9] = a[o + 9]; b[t + 10] = a[o + 10]; b[t + 12] = a[o + 12]; b[t + 13] = a[o + 13]; b[t + 14] = a[o + 14];
+    if (col && (q.from[k] !== i || !q.per)) {
+      var c = col.array, d = q.out.instanceColor.array; d[k * 3] = c[i * 3]; d[k * 3 + 1] = c[i * 3 + 1]; d[k * 3 + 2] = c[i * 3 + 2];
+      q.out.instanceColor.needsUpdate = true;
+    }
+    q.from[k] = i;
   }
 
   // ------------------------------------------------ face details and extra hair
@@ -322,6 +389,7 @@
   function faceBegin() { faceSlot = 0; tuftSlot = 2 * capCount; glassSlot = 0; stripeSlot = 0; }
   function faceEnd() {
     parts.mouth.count = parts.mopen.count = parts.shine.count = parts.cheek.count = faceSlot; parts.tuft.count = tuftSlot; parts.glass.count = glassSlot; parts.stripe.count = stripeSlot;
+    if (packed) { tuftN = tuftSlot; parts.tuft.count = 0; }
     parts.cheek.instanceColor.needsUpdate = true; parts.tuft.instanceColor.needsUpdate = true; parts.stripe.instanceColor.needsUpdate = true;
   }
 
@@ -1627,6 +1695,7 @@
     faceSlot = pSl[0]; tuftSlot = pSl[1]; glassSlot = pSl[2]; stripeSlot = pSl[3];
     renderNPC(pIdx, player, true, camT, true);
     faceSlot = f; tuftSlot = tu; glassSlot = g; stripeSlot = st;
+    if (packed) packDraw();
   };
   // ---- render-only separation (ROFF): people whose true centres are closer than ROFF_D are drawn a little apart (up to ROFF_MAX each); the true x/z never change
   // Worked out per person inside the drawAll loop (once per drawn frame), only for people within ROFF_NEAR of the camera, from the grid that separate() filled in the last step.
@@ -1671,6 +1740,8 @@
     if (B) B.beginRender(px, pz, pl, camT);
     roffK = dt > 0 ? 1 - Math.exp(-dt / ROFF_TAU) : 0;
     faceBegin();
+    var view = packed ? setView(camera) : false;
+    seen = 0;
     for (i = 0; i < npcs.length; i++) {
       var q = npcs[i], ddx = q.x - cx, ddz = q.z - cz, ddy = q.y + 0.8 - cy;
       q.cull = q !== player && ((hideUp && q.level === 1 && !L.stairAt(q.x, q.z)) || (tp && ddx * ddx + ddz * ddz + ddy * ddy < 2.25));
@@ -1679,10 +1750,12 @@
       else if (q.hidden) q.rhOn = false;      // (not posed while hidden: an old drawn turn must not come back with them)
       if (q === player) { pIdx = i; pSl[0] = faceSlot; pSl[1] = tuftSlot; pSl[2] = glassSlot; pSl[3] = stripeSlot; }     // (where the player's face parts start, for P.movePlayer)
       renderOffset(i, q, Math.abs(ddx), Math.abs(ddz));
-      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR || q === player);
+      if (packed && (q.inView = !view || q === player || inView(q, cx, cz)) && (!q.hidden && !q.cull)) seenList[seen++] = i;
+      renderNPC(i, q, Math.abs(ddx) + Math.abs(ddz) < 80 || q === player, camT, (ddx * ddx + ddz * ddz < FACE_NEAR * FACE_NEAR && (!packed || q.inView)) || q === player);
     }
     drawCart(dt);
     faceEnd();
+    if (packed) packDraw();
     P.renderMs = performance.now() - t0;
   }
   P.update = function (dt, camera, px, pz, plevel) {
@@ -1718,7 +1791,7 @@
     lastArgs = [camera, px, pz, plevel];
     if (P.afterSteps) P.afterSteps();      // (the player on a swing or the slide: see player.js rideSync)
     drawAll(dt, camera, px, pz, plevel);
-    for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
+    for (k = 0; k < ALL_KEYS.length; k++) if (!packed || !(ALL_KEYS[k] in PACK_PER)) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);
   };
   // timing aid: re-runs the pose update (B.pose) and the matrix writing (no simulation, camT untouched, dt = 0) and returns the average ms per run
