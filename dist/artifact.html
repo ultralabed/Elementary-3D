@@ -168,7 +168,7 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 </div>
 
 <div id="hints">
-  <div id="hintLine"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>N</b> sound &middot; <b>H</b> help</div>
+  <div id="hintLine"><b>WASD</b> move &middot; <b>Shift</b> run &middot; <b>drag</b> look &middot; <b>F</b> talk &middot; <b>C</b> sit / play &middot; <b>N</b> sound &middot; <b>H</b> help</div>
   <div id="credit">&copy; OpenStreetMap contributors</div>
 </div>
 
@@ -191,7 +191,7 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
       <li><b>Shift</b>: run</li>
       <li><b>Mouse drag</b>, <b>Q E</b> or <b>&larr; &rarr;</b>: look around</li>
       <li><b>Wheel</b>: zoom &middot; <b>V</b>: first person</li>
-      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up</li>
+      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
       <li class="credit-line">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
@@ -219,7 +219,7 @@ canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
     <ul class="keys">
       <li><b>W A S D</b> move &middot; <b>Shift</b> run</li>
       <li><b>Drag</b> / <b>Q E</b> look &middot; <b>Wheel</b> zoom &middot; <b>V</b> first person</li>
-      <li><b>F</b> talk &middot; <b>C</b> sit &middot; <b>M</b> map &middot; <b>T</b> fast time &middot; <b>H</b> help</li>
+      <li><b>F</b> talk &middot; <b>C</b> sit, swing, slide &middot; <b>M</b> map &middot; <b>T</b> fast time &middot; <b>H</b> help</li>
     </ul>
     <button type="button" id="startBtn" class="btn primary" disabled>Start exploring</button>
     <p class="disclaimer">A made-up cartoon school. Ground shapes are based on OpenStreetMap data; the building, rooms and everyone in it are fictional.</p>
@@ -7423,6 +7423,7 @@ window.CAMPUS.site = {
     if (B && B.loose) B.loose(dt * steps, px, pz, plevel || 0);
     camT += dt;
     lastArgs = [camera, px, pz, plevel];
+    if (P.afterSteps) P.afterSteps();      // (the player on a swing or the slide: see player.js rideSync)
     drawAll(dt, camera, px, pz, plevel);
     for (k = 0; k < ALL_KEYS.length; k++) parts[ALL_KEYS[k]].instanceMatrix.needsUpdate = true;
     updateTags(px, pz, plevel || 0);
@@ -7526,6 +7527,7 @@ window.CAMPUS.site = {
     B.reset();
   };
   B.reset = function () {
+    if (S.player && S.player.stopRide) S.player.stopRide();       // a time jump: the player is put off the swing or slide
     qs.length = 0; ov.length = 0; serveT = 0; rush = 1; rushT = 0; pePhase = -1;
     A.arenas.forEach(function (a) { a.members.length = 0; a.it = null; });
     A.hoops.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'hold'; g.ball.holder = null; P.hideBall(g.ball.k); });
@@ -7646,7 +7648,7 @@ window.CAMPUS.site = {
   };
 
   // ================================================================== recess stations
-  var slideN = 0, slideLast = 0;
+  var slideN = 0, slideLast = 0, SLIDE_GAP = 2.6;      // SLIDE_GAP: seconds between two starts up the ladder
   var ZONE_OPTS = { playground: ['swing', 'slide', 'bench', 'tag', 'swing', 'hop', 'bench', 'slide'], field: ['kick', 'tag', 'kick', 'hop'], court: ['hoop', 'tag', 'hoop'] };
   function arenaOf(zone) { for (var i = 0; i < A.arenas.length; i++) if (A.arenas[i].zone === zone) return A.arenas[i]; return null; }
   function claimSlot(arr, n) { for (var i = 0; i < arr.length; i++) if (!arr[i]) { arr[i] = n; return i; } return -1; }
@@ -7753,7 +7755,7 @@ window.CAMPUS.site = {
   B.script = function (n, dt) {
     var sc = n.scr, k;
     if (sc.type === 'swing') {
-      var sd = sc.sd, sp = A.swing[n.stI], th = sd.th; sc.t += dt;
+      var sd = sc.sd, sp = n.from ? (sc.ph === 0 ? n.from : n.back) : A.swing[n.stI], th = sd.th; sc.t += dt;      // (n.from, n.back: the player gets on from where they stand and off outside the swing area)
       n.sit += (1 - n.sit) * Math.min(1, dt * 10); n.moving = false; n.h = 0;
       var sz = sd.z - 2.45 * Math.sin(th), sy = 3.0 - 2.45 * Math.cos(th) + 0.06 - 0.37 * n.s;
       if (sc.ph === 0) {
@@ -7796,7 +7798,7 @@ window.CAMPUS.site = {
         n.x = tx + 1.45 + 3.0 * uu; n.z = tz;
         n.y = 2.107 - 2.14 * uu + 0.12 - 0.37 * s;                // board surface + hip offset (same as a chair seat)
         n.h = PI / 2; sc.yEnd = n.y;
-        if (sc.t >= 1.25) { sc.ph = 4; sc.t = 0; sc.jx = (rnd() - 0.5) * 0.6; sc.jz = (rnd() - 0.5) * 1.2; } break; }
+        if (sc.t >= 1.25) { sc.ph = 4; sc.t = 0; sc.jx = n.from ? 0 : (rnd() - 0.5) * 0.6; sc.jz = n.from ? 0 : (rnd() - 0.5) * 1.2; } break; }      // (no draws for the player)
       default: {                                                   // stand up and step off
         n.sit += (0 - n.sit) * Math.min(1, dt * 8); var u4 = Math.min(1, sc.t / 0.6), e4 = ease3(u4);
         n.x = tx + 4.45 + (A.slideOut.x + sc.jx - tx - 4.45) * e4; n.z = tz + sc.jz * e4; n.y = sc.yEnd * (1 - e4) + L.surfaceY(n.x, n.z, 0) * e4; n.h = PI / 2;
@@ -7807,6 +7809,48 @@ window.CAMPUS.site = {
       }
     }
   }
+
+  // ----- the player on a swing or the slide: a stand-in (r) is run through the children's own script, so the motion, the reservation and the release are theirs
+  // the nearest free swing seat within d of (x, z), or -1; .taken = a seat that close is in use.  The player cannot walk into the area under a swing frame (layout.js, 2 m to each side),
+  // so the distance is measured to the stretch the seat swings through (SWEEP to each side of its rest point), not to the rest point
+  var SWEEP = 1.2, SWING_BACK = 2.4;      // SWING_BACK: where the player gets off, this far in front of / behind the rest point (just outside that area)
+  B.swingNear = function (x, z, d) {
+    var sl = L.swingList || [], best = -1, bd = d * d, taken = false, i, dd;
+    for (i = 0; i < sl.length; i++) {
+      var dz = Math.max(0, Math.abs(sl[i].z - z) - SWEEP); dd = (sl[i].x - x) * (sl[i].x - x) + dz * dz;
+      if (dd >= d * d) continue;
+      if (sl[i].taken) taken = true; else if (dd < bd) { bd = dd; best = i; }
+    }
+    return { i: best, taken: taken };
+  };
+  B.slideNear = function (x, z, d) { return Math.hypot(A.slideFoot.x - x, A.slideFoot.z - z) < d; };
+  B.slideBusy = function () { return clock.now - slideLast < SLIDE_GAP; };
+  // i: the swing seat, or -1 for the slide
+  B.rideStart = function (i, x, z, h) {
+    var p = P.player(), r = { stT: 'slide', stO: null, stI: i, scr: null, x: x, y: 0, z: z, h: h, s: p.s, sit: 0, moving: false, runK: 0, from: { x: x, z: z }, path: null, node: -1, dest: null, wanderAt: 0, rEnd: 0 };
+    if (i >= 0) {
+      var sd = L.swingList[i]; sd.taken = p; sd.target = 0.8; r.stT = 'swing'; r.stO = sd;
+      r.scr = { type: 'swing', ph: 0, t: 0, dur: Infinity, sd: sd };
+      var back = L.resolve(sd.x, sd.z + (z > sd.z ? SWING_BACK : -SWING_BACK), 0.35, false, 0); r.back = { x: back.x, z: back.z };      // off on the side they got on from
+    } else { slideN++; slideLast = clock.now; r.scr = { type: 'slide', ph: 0, t: 0, ending: true }; }
+    return r;
+  };
+  // one step of the ride (dt = 0: only put the stand-in where the seat is now).  false = it is over
+  B.rideStep = function (r, dt) { if (r.scr) B.script(r, clock.fast ? dt * 5 : dt); return !!r.scr; };
+  // where the ride leaves somebody who is taken off it at once; the seat or the place is given back
+  B.rideDrop = function (r) {
+    var sp = r.stI >= 0 ? r.back : A.slideFoot;
+    if (r.stT) releaseRef(r);
+    r.scr = null; return sp;
+  };
+  // the player's pose (B.pose leaves the player alone): the children's swing / slide pose, eased the same way; scr null = back to standing.  false = nothing left to ease
+  B.ridePose = function (n, scr, dt) {
+    clearT(); if (scr) ridePose(scr, clock.now);
+    easePose(n, dt);
+    if (scr || Math.abs(n.hp) + Math.abs(n.ln) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.lL) + Math.abs(n.lR) + Math.abs(n.kL) + Math.abs(n.kR) > 0.01) return true;
+    B.clearPose(n); return false;
+  };
+  B.clearPose = function (n) { n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0; };
 
   // ----- tag: one chaser per arena; runners flee, the chaser swaps when it touches somebody
   function updateArenas(dt) {
@@ -8062,7 +8106,7 @@ window.CAMPUS.site = {
       if (n.lphase === -1 && n.act === 'lunch' && !n.hidden && !n.path && cafeIn && n.node === cafeIn.i) joinLine(n);
       if (n.stT && n.act === 'recess' && !n.hidden) {
         if (!n.arrived && !n.path && !n.scr && n.dest && n.node === n.dest.i) {
-          if (n.stT === 'slide' && now - slideLast < 2.6) {            // one child at a time up the ladder: the next ones queue behind the foot of it
+          if (n.stT === 'slide' && now - slideLast < SLIDE_GAP) {            // one child at a time up the ladder: the next ones queue behind the foot of it
             var qx = A.slideFoot.x + (slideRank % 2 ? 0.4 : -0.4), qz = A.slideFoot.z - 0.8 - 0.7 * slideRank, qdx = qx - n.x, qdz = qz - n.z, qd = Math.hypot(qdx, qdz);
             slideRank++;
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
@@ -8266,23 +8310,34 @@ window.CAMPUS.site = {
     if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
     else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
     if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
+    easePose(n, dt);
+  };
+
+  function easePose(n, dt) {
     var kf = Math.min(1, dt * 18), ks = Math.min(1, dt * 7);
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
     n.wL = ez(n.wL, T.wL, kf); n.wR = ez(n.wR, T.wR, kf);
     if (T.wL > 0.01) n.aL = ez(n.aL, T.aL, kf); if (T.wR > 0.01) n.aR = ez(n.aR, T.aR, kf);
     n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.mo = ez(n.mo || 0, T.mo, Math.min(1, dt * 30)); n.jy = T.jy;
-  };
+  }
 
-  function studentPose(n, t, dt, sit) {
-    var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
-    if (scr && scr.type === 'swing') {                              // hold the chains, pump the legs, lean with the swing
+  function ridePose(scr, t) {
+    var ph, cc;
+    if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;
-    } else if (scr && scr.type === 'slide') {
+    } else {
       ph = scr.ph;
       if (ph === 1) { cc = scr.t * 5.5; armsOut(-2.5 + Math.sin(cc) * 0.5, -2.5 - Math.sin(cc) * 0.5); T.lL = -Math.sin(cc) * 0.7; T.lR = Math.sin(cc) * 0.7; T.kL = 1.2 * Math.max(0, -T.lL); T.kR = 1.2 * Math.max(0, -T.lR); T.hp = -0.2; }
       else if (ph === 2) { T.ln = 0.7; armsOut(-0.6, -0.6); T.hp = 0.3; }
       else if (ph === 3) { armsOut(-2.6, -2.6); T.ln = -0.25; T.zL = 0.25; T.zR = -0.25; T.hp = -0.1; }
+    }
+  }
+
+  function studentPose(n, t, dt, sit) {
+    var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
+    if (scr && (scr.type === 'swing' || scr.type === 'slide')) {
+      ridePose(scr, t);
     } else if (scr && scr.type === 'tag') {
       T.ln = 0.2; T.hp = -0.05;
       if (st && n.stO.it === n && moving) armsOut(-1.6 + Math.sin(t * 9) * 0.3, -1.6 - Math.sin(t * 9) * 0.3);
@@ -8670,7 +8725,8 @@ window.CAMPUS.site = {
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
-    seat: null, seatHint: ''      // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
+    seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
+    ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
   };
   var RADIUS = 0.35, WALK = 5.4, RUN = 12, STAIR_MAX = 8, EYE = 1.12;   // m/s; on a stair flight speed is capped so the climb stays smooth
   var lastWheel = -1e9, ZOOM_LEAD = 6, ZOOM_SPEED = 3;      // target may lead by 6 m; camera moves at most 3 m/s
@@ -8745,6 +8801,7 @@ window.CAMPUS.site = {
 
   // Put the player somewhere (pushed out of anything solid).
   Pl.teleport = function (x, z, level) {
+    Pl.stopRide();
     Pl.seat = null; sitU = 0; Pl.seatHint = '';          // moved from outside: never stay seated
     Pl.level = level ? 1 : 0;
     var r = L.resolve(x, z, RADIUS, false, Pl.level); Pl.x = r.x; Pl.z = r.z; L.surface(Pl);
@@ -8804,8 +8861,76 @@ window.CAMPUS.site = {
     }
   }
   Pl.on.sit = function () {
+    if (Pl.ride) { leaveRide(); return; }
     if (Pl.seat) { standUp(); return; }
-    var sp = findSeat(); if (sp) sitDown(sp);
+    var sp = findSeat(); if (sp) { sitDown(sp); return; }
+    if (Pl.level) return;
+    var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
+    if (sw.i >= 0) startRide(sw.i);
+    else if (S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) { if (S.behavior.slideBusy()) { Pl.ride = { type: 'wait', r: null }; Pl.seatHint = 'Wait for your turn on the slide'; } else startRide(-1); }
+    else if (sw.taken && S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4);
+  };
+  // what C would start where the player stands: the prompt text and the touch button's label
+  function rideHint() {
+    var act = '';
+    if (findSeat()) act = 'sit';
+    else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
+    else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
+    Pl.act = act || 'sit';
+    Pl.seatHint = act ? (Pl.touch ? 'Tap ' + act.charAt(0).toUpperCase() + act.slice(1) : 'Press C to ' + act) : '';
+  }
+
+  // ---------------------------------------------------------------- swing and slide
+  // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
+  var posed = false, anchor = { x: 0, y: 0, z: 0 };
+  function startRide(i) {
+    var r = S.behavior.rideStart(i, Pl.x, Pl.z, Pl.heading);
+    Pl.ride = { type: r.stT, r: r };
+    if (r.stO) { anchor.x = r.stO.x; anchor.z = r.stO.z; anchor.y = 0.61 - 0.37 * r.s; }      // the seat at rest
+    Pl.seatHint = i < 0 ? '' : (Pl.touch ? 'Tap Stand to get off' : 'Press C to get off');
+  }
+  function leaveRide() {
+    if (Pl.ride.type === 'wait') { Pl.ride = null; Pl.seatHint = ''; }
+    else if (Pl.ride.type === 'swing') { Pl.ride.r.scr.ending = true; Pl.seatHint = ''; }        // slows down, then steps off (the slide runs to its end)
+  }
+  // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
+  Pl.stopRide = function () {
+    var k = Pl.ride; Pl.ride = null; Pl.camW = 0;
+    if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
+    if (!k) return;
+    Pl.seatHint = '';
+    if (!k.r) return;
+    var sp = S.behavior.rideDrop(k.r); Pl.x = sp.x; Pl.z = sp.z; Pl.level = 0; L.surface(Pl);
+    S.people.player().sit = 0;
+  };
+  // walking away ends it; forward does not (on the swing it is what one pushes to go higher)
+  function walkOff() { return keys.KeyS || keys.ArrowDown || keys.KeyA || keys.KeyD || (Math.hypot(joy.x, joy.z) > 0.3 && joy.z > -Math.abs(joy.x)); }
+  // false = not riding any more, walk as usual
+  function rideStep(dt) {
+    var k = Pl.ride, r = k.r, speed = 0;
+    if (walkOff() && (k.type === 'wait' || (k.type === 'swing' && !r.scr.ending))) leaveRide();
+    if (!Pl.ride) return false;
+    if (k.type === 'wait') {
+      if (!S.behavior.slideBusy()) { startRide(-1); return rideStep(dt); }
+    } else {
+      var on = S.behavior.rideStep(r, dt);
+      Pl.x = r.x; Pl.z = r.z; Pl.y = r.y; Pl.level = 0;
+      Pl.heading = k.type === 'swing' ? Pl.heading + Math.atan2(Math.sin(r.h - Pl.heading), Math.cos(r.h - Pl.heading)) * Math.min(1, dt * 10) : r.h;
+      if (r.moving) speed = 2.6;
+      S.behavior.ridePose(S.people.player(), r.scr, dt); posed = true;
+      if (!on) { Pl.ride = null; L.surface(Pl); Pl.seatHint = ''; hintT = 0; }
+    }
+    Pl.moving = speed > 0; Pl.speed = speed; Pl.running = false; Pl.inside = false;
+    S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, speed, dt, r ? r.sit : 0);
+    return true;
+  }
+  // after the simulation step (the swings have moved on, and people.js may have nudged the figure): put the player back on the seat / the path of the ride
+  Pl.rideSync = function () {
+    var k = Pl.ride; if (!k || !k.r) return false;
+    var r = k.r, p = S.people.player();
+    if (k.type === 'swing' && r.scr.ph > 0 && r.scr.ph < 3) S.behavior.rideStep(r, 0);
+    p.x = Pl.x = r.x; p.z = Pl.z = r.z; p.y = Pl.y = r.y;
+    return true;
   };
   function seatStep(dt) {
     var sp = Pl.seat;
@@ -8831,6 +8956,11 @@ window.CAMPUS.site = {
     // turning
     var turn = (keys.KeyQ || keys.ArrowLeft ? 1 : 0) - (keys.KeyE || keys.ArrowRight ? 1 : 0);
     Pl.yaw += turn * 1.9 * dt;
+    // the camera eases over to the swing and back, so it does not rock with the player
+    var hold = Pl.ride && Pl.ride.type === 'swing' && Pl.ride.r.scr.ph < 3 ? 1 : 0;
+    Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
+    if (Pl.ride && rideStep(dt)) return;
+    if (posed) posed = S.behavior.ridePose(S.people.player(), null, dt);
     if (Pl.seat && seatStep(dt)) {
       Pl.moving = false; Pl.speed = 0; Pl.running = false;
       lastX = Pl.x; lastZ = Pl.z;
@@ -8863,7 +8993,7 @@ window.CAMPUS.site = {
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
-    if ((hintT -= dt) <= 0) { hintT = 0.2; Pl.seatHint = findSeat() ? (Pl.touch ? 'Tap Sit to sit' : 'Press C to sit') : ''; }
+    if ((hintT -= dt) <= 0) { hintT = 0.2; rideHint(); }
     S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
 
@@ -8882,9 +9012,10 @@ window.CAMPUS.site = {
       camera.lookAt(Pl.x + fx * Math.cos(p), ey - Math.sin(p), Pl.z + fz * Math.cos(p));
       return;
     }
-    var head = Pl.y + 1.25, cd = Pl.camDist, pitch = clamp(Pl.pitch, 0.03, 1.3);
-    camera.position.set(Pl.x + Math.sin(Pl.yaw) * Math.cos(pitch) * cd, Math.max(0.45, head + Math.sin(pitch) * cd), Pl.z + Math.cos(Pl.yaw) * Math.cos(pitch) * cd);
-    tgt.set(Pl.x, head - 0.1, Pl.z); camera.lookAt(tgt);
+    var w = Pl.camW, px = Pl.x + (anchor.x - Pl.x) * w, pz = Pl.z + (anchor.z - Pl.z) * w;
+    var head = Pl.y + (anchor.y - Pl.y) * w + 1.25, cd = Pl.camDist, pitch = clamp(Pl.pitch, 0.03, 1.3);
+    camera.position.set(px + Math.sin(Pl.yaw) * Math.cos(pitch) * cd, Math.max(0.45, head + Math.sin(pitch) * cd), pz + Math.cos(Pl.yaw) * Math.cos(pitch) * cd);
+    tgt.set(px, head - 0.1, pz); camera.lookAt(tgt);
   };
 })();
 
@@ -9608,6 +9739,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
       S.world.build(scene);
       S.nav.build();
       P = S.people; Pl = S.player; H = S.hud; P.stepHook = function (d) { S.world.swingStep(d); };
+      P.afterSteps = function () { Pl.rideSync(); };
       P.init(scene);
       Pl.init(renderer.domElement);
       H.init();
@@ -9714,6 +9846,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (marker) marker.position.set(Pl.x, Pl.y + 1.3, Pl.z);
     applyVisibility(started, dt);
     P.update(dt, camera, Pl.x, Pl.z, Pl.level);
+    if (Pl.ride) { Pl.updateCamera(camera, 0); cut.uCutCam.value.copy(camera.position); cut.uCutTarget.value.set(Pl.x, Pl.y + 1.3, Pl.z); }      // the seat moved with this frame's simulation step
     pushX = Pl.x; pushZ = Pl.z;
     S.world.update(dt, camera, { x: Pl.x, z: Pl.z });
     if (started && (Pl.x !== pushX || Pl.z !== pushZ)) {
@@ -9729,7 +9862,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.seat ? 'Stand' : 'Sit';
+      var sl = Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : 'Sit'));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;
