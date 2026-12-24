@@ -1,0 +1,7 @@
+{"t":795.07,"adults":[["c_1D home",-38.6,-24.9],["c_6D recess",-2.3,-50.8],["PE Coach recess",24,-58.5]],"kids":35,"called":0}
+{"t":796.57,"adults":[["c_1D home",-38.6,-24.9],["c_6D recess",-10,-42],["PE Coach recess",24,-58.5]],"kids":32,"called":0}
+{"t":798.07,"adults":[["c_1D home",-38.6,-24.9],["c_6D recess",-10,-42],["PE Coach recess",26.4,-55.1]],"kids":22,"called":12}
+{"t":799.57,"adults":[["c_1D home",-38.6,-24.9],["c_6D recess",-10,-42],["PE Coach recess",24.7,-46.7],["Counselor home",-20.5,-25]],"kids":6,"called":3}
+{"t":801.07,"adults":[["c_6D escort:door",-12.3,-42.1],["PE Coach recess",24,-44],["Counselor home",-20.5,-25]],"kids":0,"called":0}
+{"t":802.06,"adults":[["c_6D escort:door",-6.9,-34.2],["PE Coach recess",24.2,-44]],"kids":0,"called":0}
+ERRORS []

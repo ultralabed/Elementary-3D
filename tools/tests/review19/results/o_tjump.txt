@@ -1,0 +1,5 @@
+{"seed":0,"start":715,"off":-10,"classes":6,"jump":0.599,"jumpWho":["Pia S.",713.43],"unseated":0,"unseatedWho":[],"wrongDest":0,"wrongDestWho":[],"upAtEnd":0,"outdoors":[],"errors":[]}
+{"seed":0,"start":715,"off":-6,"classes":6,"jump":6.789,"jumpWho":["Silas M.",724.31],"unseated":0,"unseatedWho":[],"wrongDest":0,"wrongDestWho":[],"upAtEnd":0,"outdoors":[],"errors":[]}
+{"seed":0,"start":715,"off":-4.5,"classes":6,"jump":0.591,"jumpWho":["Hugo C.",711.65],"unseated":0,"unseatedWho":[],"wrongDest":0,"wrongDestWho":[],"upAtEnd":0,"outdoors":[],"errors":[]}
+{"seed":0,"start":715,"off":-3,"classes":6,"jump":0.591,"jumpWho":["Hugo C.",713.15],"unseated":0,"unseatedWho":[],"wrongDest":0,"wrongDestWho":[],"upAtEnd":0,"outdoors":[],"errors":[]}
+{"seed":0,"start":715,"off":-1.5,"classes":6,"jump":0.591,"jumpWho":["Hugo C.",714.65],"unseated":0,"unseatedWho":[],"wrongDest":0,"wrongDestWho":[],"upAtEnd":0,"outdoors":[],"errors":[]}

@@ -1,0 +1,13 @@
+beside {"ride":null,"ph":null,"ending":false,"btn":"Swing","dis":false,"prompt":"Tap Swing","hid":false,"rect":[305,566,77,44]}
+on {"ride":"swing","ph":1,"ending":false,"btn":"Stand","dis":false,"prompt":"Tap Stand to get off","hid":false,"rect":[307,566,75,44]}
+joy fwd {"ride":"swing","ph":1,"ending":false,"btn":"Stand","dis":false,"prompt":"Tap Stand to get off","hid":false,"rect":[307,566,75,44]}
+joy fwd-right 45+ {"ride":"swing","ph":1,"ending":false,"btn":"Stand","dis":false,"prompt":"Tap Stand to get off","hid":false,"rect":[307,566,75,44]}
+joy back {"ride":"swing","ph":2,"ending":true,"btn":"Stand","dis":true,"prompt":"Tap Stand to get off","hid":true,"rect":[307,566,75,44]}
+off {"ride":null,"ph":null,"ending":false,"btn":"Swing","dis":false,"prompt":"Tap Swing","hid":false,"rect":[305,566,77,44]}
+ladder {"ride":null,"ph":null,"ending":false,"btn":"Slide","dis":false,"prompt":"Tap Slide","hid":false,"rect":[315,566,67,44]}
+sliding {"ride":null,"ph":null,"ending":false,"btn":"Slide","dis":false,"prompt":"Tap Slide","hid":false,"rect":[315,566,67,44]}
+clicks 0
+second tap {"ride":"slide","ph":1,"ending":true,"btn":"Stand","dis":true,"prompt":"Tap Slide","hid":true,"rect":[307,566,75,44]}
+clicks 1
+slid {"ride":null,"ph":null,"ending":false,"btn":"Sit","dis":true,"prompt":"Tap Slide","hid":true,"rect":[321,566,61,44]}
+ERRORS []

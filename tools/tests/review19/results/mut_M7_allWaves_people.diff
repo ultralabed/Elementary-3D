@@ -1,0 +1,4 @@
+1109c1109
+<           if (noneAfter(cl) && t >= b[nb][0] + HAND_LATE - walk - CALL_MAX) lastWatch(n, cl, nb, lim);
+---
+>           if (t >= b[nb][0] + HAND_LATE - walk - CALL_MAX) lastWatch(n, cl, nb, lim);

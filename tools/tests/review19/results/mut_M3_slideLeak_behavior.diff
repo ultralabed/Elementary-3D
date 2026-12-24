@@ -1,0 +1,4 @@
+328c328
+<           n.wanderAt = clock.now + 0.3; if (sc.ending) releaseRef(n);
+---
+>           n.wanderAt = clock.now + 0.3; if (sc.ending && !n.from) releaseRef(n);

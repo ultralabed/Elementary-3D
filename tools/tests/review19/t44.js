@@ -1,0 +1,3 @@
+// instrument: when is c_6D's limit crossed
+const lib=require('./new/tools/tests/lib');
+lib.main(async({open,args})=>{const pg=await open(+args[0]);console.log((await pg.evaluate(([a,b])=>{const C=CAMPUS,P=C.people,ck=P.clock,L=C.layout;C.debug.setTime(640/60);const T=L.classes.find(c=>c.id==='c_6D').teacher;const o=[];let k=0,prev=0;C.debug.simulate((b-ck.t)/ck.minPerSec,.05,()=>{const c=P.list.filter(n=>n.callB).length;if(ck.t>a&&(k++%10===0||c!==prev))o.push([ck.t.toFixed(2),T.ctx,T.x.toFixed(1),T.z.toFixed(1),'dest',T.dest&&T.dest.key,T.path?T.path.length-T.pi:0,'called',c,'lim',window.__lim&&window.__lim.c_6D].join(' '));prev=c;});return o;},[+args[1],+args[2]])).join('\n'))});

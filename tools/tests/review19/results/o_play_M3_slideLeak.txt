@@ -1,0 +1,14 @@
+{"step":"beside the swing","ride":null,"ph":null,"x":-6.4,"y":0,"z":-68.4,"hint":"Press C to swing","shown":"Press C to swing"}
+{"step":"swinging 6 s","ride":"swing","taken":true,"thMin":-0.786833775101948,"thMax":0.7499001680663152,"yMin":0.15148710831271528,"yMax":0.8712772408619681,"offSeat":0,"sit":1,"arms":1,"aL":-2.1,"hint":"Press C to get off"}
+{"step":"got off with C","secs":1.8,"ride":null,"free":true,"ground":true,"side":0.6500000000000057,"fromRest":2.4000000000000057,"sit":0,"arms":0,"camW":0.0055132238072353994,"target":0.2}
+{"step":"got off with S","secs":1.6500000000000001,"ride":null,"free":true,"ground":true,"side":0.6500000000000057}
+{"step":"foot of the ladder","ride":null,"ph":null,"x":-22,"y":0,"z":-66.3,"hint":"Press C to slide","shown":"Press C to slide"}
+{"step":"slide","halfWayY":1.0614864000000002,"secs":5.6000000000000005,"top":1.78,"move":0.23230560757622565,"camStep":0.23230560757622565,"end":0,"y":0,"ground":true,"sit":0,"pose":0}
+{"step":"setTime while riding","was":"swing","ride":null,"free":true,"ground":true,"later":true}
+{"step":"teleport while riding","was":"swing","ride":null,"free":true,"ground":true,"later":true}
+{"step":"slide + setTime while riding","was":"slide","ride":null,"free":true,"ground":true,"later":true}
+{"step":"seat of a child walking to it","seat":0,"kid":"Theo B.","waited":0.1,"amp":0.21,"hint":"","ride":null,"toast":"Oops — that seat is taken!"}
+{"step":"seat of a child swinging","seat":5,"kid":"Nora N.","waited":5,"amp":0.48,"hint":"","ride":null,"toast":"Oops — that seat is taken!"}
+{"step":"own seat for 40 s of recess","seat":0,"hint":"Press C to swing","lost":0,"others":0,"childrenSwinging":4}
+{"step":"slide at recess","kid":"Lucy E.","hint":"Wait for your turn on the slide","first":"wait","waited":2.6500000000001904,"childRide":5.600000000000861,"playerRide":5.550000000001262,"childStartsAfter":[4.9]}
+ERRORS []

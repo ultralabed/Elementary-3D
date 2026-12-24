@@ -1,0 +1,13 @@
+const lib=require('./new/tools/tests/lib');
+lib.main(async({open})=>{const pg=await open(0);const r=await pg.evaluate(()=>{const C=CAMPUS,P=C.people,Pl=C.player,L=C.layout,B=C.behavior,sw=L.swingList,me=P.player(),ck=P.clock,tw=L.play.tower;C.debug.rendererObj().render=()=>{};const key=(c,d)=>window.dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c}));const tapC=()=>{key('KeyC',1);key('KeyC',0)};const fr=n=>{for(let i=0;i<n;i++)__frame()};const out={};C.debug.setTime(10);
+ for(const [i,nm] of [[1,'set1mid'],[4,'set2']]){let dz=[],dx=[],n=0;for(let x=-2;x<=2;x+=.02)for(let z=2.0;z<=5;z+=.02){const X=sw[i].x+x,Z=sw[i].z+z,q=L.resolve(X,Z,.35,false,0);if(Math.hypot(q.x-X,q.z-Z)>1e-4)continue;if(B.swingNear(X,Z,1.3).i===i){n++;dz.push(z);dx.push(x);}}out[nm]={area:n*.0004,zmin:Math.min(...dz),zmax:Math.max(...dz),xmin:Math.min(...dx),xmax:Math.max(...dx)};}
+ // walking to the seat with S / D held (seat towards that key), then C with key still down
+ for(const [k,yaw] of [['KeyW',Math.PI],['KeyS',0],['KeyD',Math.PI/2*1],['KeyD',-Math.PI/2],['KeyA',Math.PI/2],['KeyA',-Math.PI/2]]){const s=sw[4];C.debug.teleport(s.x,s.z-3.2,0);C.debug.setYaw(yaw,.3,7);fr(3);key(k,1);fr(25);const h=Pl.seatHint,p=[+(Pl.x-s.x).toFixed(2),+(Pl.z-s.z).toFixed(2)];tapC();const began=!!Pl.ride;let i=0,m=0;while(Pl.ride&&i<200){fr(1);i++;m=Math.max(m,Math.abs(s.th));if(i===6)key(k,0);}key(k,0);out[k+' '+yaw.toFixed(1)]={h,p,began,frames:i,amp:+m.toFixed(2)};if(Pl.ride)Pl.stopRide();}
+ // W while waiting for the slide
+ C.debug.setTime(11.5);C.debug.teleport(8,54,0);let i=0;const sl=()=>P.list.filter(n=>n!==me&&n.scr&&n.scr.type==='slide'&&n.scr.ph===0);while(i++<4000&&!sl().length)C.debug.simulate(.05,.05);
+ C.debug.teleport(tw.x,tw.z-2.5,0);C.debug.setYaw(0,.3,7);fr(1);tapC();const t0=Pl.ride&&Pl.ride.type,x0=[Pl.x,Pl.z];key('KeyW',1);fr(10);out.waitW={t0,ride:Pl.ride&&Pl.ride.type,moved:Math.hypot(Pl.x-x0[0],Pl.z-x0[1])};key('KeyW',0);Pl.ride&&fr(150);
+ // pose vs child
+ C.debug.setTime(11.55);C.debug.simulate(20,.05);let k,gg=0;while((k=sw.findIndex(q=>!q.taken))<0&&gg++<4000)C.debug.simulate(.05,.05);C.debug.teleport(sw[k].x,sw[k].z-2.4,0);fr(5);tapC();fr(120);const kid=P.list.find(n=>n!==me&&n.scr&&n.scr.type==='swing'&&n.scr.ph===1);let worst={};
+ const f=['sit','aL','aR','wL','wR','zL','zR','hp','jy','sx','mo'];const g=n=>Object.fromEntries(f.map(q=>[q,+(n[q]||0).toFixed(3)]));fr(1);const rel=(n,sd)=>[+(n.x-sd.x).toFixed(3),+(n.y+.37*n.s-(3.0-2.45*Math.cos(sd.th)+.06)).toFixed(3),+(n.z-(sd.z-2.45*Math.sin(sd.th))).toFixed(3)];
+ out.pose={me:g(me),myOff:rel(me,sw[k]),s:me.s,kid:kid&&g(kid),kidOff:kid&&rel(kid,kid.scr.sd),ks:kid&&kid.s,mh:me.h,kh:kid&&kid.h};
+ return out;});for(const k in r)console.log(k,JSON.stringify(r[k]));});

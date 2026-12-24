@@ -1,0 +1,4 @@
+181c181
+<       for (i = 0; i < sl.length; i++) { var q = (i + k0) % sl.length; if (!sl[q].taken) { sl[q].taken = n; n.stT = 'swing'; n.stO = sl[q]; n.stI = q; return A.swing[q]; } }
+---
+>       for (i = 0; i < sl.length; i++) { var q = (i + k0) % sl.length; if (!sl[q].taken || sl[q].taken.kind === 'player') { sl[q].taken = n; n.stT = 'swing'; n.stO = sl[q]; n.stI = q; return A.swing[q]; } }

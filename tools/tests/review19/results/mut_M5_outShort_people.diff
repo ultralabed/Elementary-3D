@@ -1,0 +1,4 @@
+1260c1260
+<         m = d / (STUDENT_SPD * s.speedMul) * clock.minPerSec * CALL_PAD + (s.scr && (s.scr.type === 'swing' || s.scr.type === 'slide') ? CALL_SCR : 0);
+---
+>         m = 0.2 * d / (STUDENT_SPD * s.speedMul) * clock.minPerSec * CALL_PAD + (s.scr && (s.scr.type === 'swing' || s.scr.type === 'slide') ? CALL_SCR : 0);

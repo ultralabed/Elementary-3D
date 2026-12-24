@@ -1,0 +1,13 @@
+{"seed":2,"zone":"playground","kidMin":4182,"anyMin":0.07,"calledMin":0,"recessMin":0,"passingMin":0.07,"near8Min":0,"noTeacherMin":0.07,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":2,"zone":"field","kidMin":3611,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":2,"zone":"court","kidMin":3064,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"playground","kidMin":4199,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"field","kidMin":3640,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"court","kidMin":3043,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"playground","kidMin":4182,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"field","kidMin":3601,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"court","kidMin":3040,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"playground","kidMin":4169,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"field","kidMin":3590,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"court","kidMin":3051,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+ERRORS []

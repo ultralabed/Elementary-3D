@@ -1,0 +1,13 @@
+{"seed":2,"zone":"playground","kidMin":4166,"anyMin":3.53,"calledMin":3.53,"recessMin":0,"passingMin":3.53,"near8Min":0,"noTeacherMin":3.53,"noTeacherRecessMin":0,"gaps":[[798.1,801.61,0,20,0.11,"Teacher escort:door c_6D",11]]}
+{"seed":2,"zone":"field","kidMin":3612,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":2,"zone":"court","kidMin":3064,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"playground","kidMin":4194,"anyMin":2.28,"calledMin":1.71,"recessMin":0,"passingMin":2.28,"near8Min":0,"noTeacherMin":2.28,"noTeacherRecessMin":0,"gaps":[[799.41,801.67,0,17,0.09,"Teacher escort:door c_6D",3]]}
+{"seed":3,"zone":"field","kidMin":3640,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"court","kidMin":3043,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"playground","kidMin":4160,"anyMin":2.52,"calledMin":2.52,"recessMin":0,"passingMin":2.52,"near8Min":0,"noTeacherMin":2.52,"noTeacherRecessMin":0,"gaps":[[797.61,800.11,0,23,0.09,"Teacher escort:door c_6D",17]]}
+{"seed":4,"zone":"field","kidMin":3601,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"court","kidMin":3041,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"playground","kidMin":4169,"anyMin":0.71,"calledMin":0,"recessMin":0,"passingMin":0.71,"near8Min":0,"noTeacherMin":0.71,"noTeacherRecessMin":0,"gaps":[[800.43,801.12,0,5,0.07,"Teacher escort:door c_6D",0]]}
+{"seed":5,"zone":"field","kidMin":3590,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"court","kidMin":3051,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+ERRORS ["FAIL playground anyMin 3.53 > 1 (seed 2)","FAIL playground anyMin 2.28 > 1 (seed 3)","FAIL playground anyMin 2.52 > 1 (seed 4)"]

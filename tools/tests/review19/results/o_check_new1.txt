@@ -1,0 +1,51 @@
+{
+ "scenes": {
+  "class_close": {
+   "place": "Pre-K A · 1st floor",
+   "clock": "9:30 AM",
+   "calls": 64,
+   "triangles": 654183,
+   "renderMsAvg": 1.78,
+   "renderMsP90": 2.1,
+   "npc": 531,
+   "drawMs": 0.674
+  },
+  "class_wide": {
+   "place": "Pre-K A · 1st floor",
+   "clock": "9:30 AM",
+   "calls": 78,
+   "triangles": 651051,
+   "renderMsAvg": 1.93,
+   "renderMsP90": 2.7,
+   "npc": 531,
+   "drawMs": 0.58
+  },
+  "cafe_close": {
+   "place": "Cafeteria",
+   "clock": "11:12 AM",
+   "calls": 58,
+   "triangles": 642936,
+   "renderMsAvg": 1.57,
+   "renderMsP90": 1.9,
+   "npc": 531,
+   "drawMs": 0.868
+  },
+  "cafe_wide": {
+   "place": "Cafeteria",
+   "clock": "11:12 AM",
+   "calls": 83,
+   "triangles": 678102,
+   "renderMsAvg": 2.07,
+   "renderMsP90": 2.5,
+   "npc": 531,
+   "drawMs": 0.827
+  }
+ },
+ "classroom": {
+  "name": "Pre-K A",
+  "students": 18,
+  "x": -35,
+  "z": 3.5
+ },
+ "errors": []
+}

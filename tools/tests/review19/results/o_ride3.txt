@@ -1,0 +1,11 @@
+set1mid {"area":0.1212,"zmin":2.3600000000000003,"zmax":2.4800000000000004,"xmin":-0.5799999999999987,"xmax":0.5800000000000017}
+set2 {"area":0.1212,"zmin":2.3600000000000003,"zmax":2.4800000000000004,"xmin":-0.5799999999999987,"xmax":0.5800000000000017}
+KeyW 3.1 {"h":"Press C to swing","p":[0,-2.35],"began":true,"frames":200,"amp":0.8}
+KeyS 0.0 {"h":"Press C to swing","p":[0,-2.35],"began":true,"frames":39,"amp":0.42}
+KeyD 1.6 {"h":"","p":[0,-9.95],"began":false,"frames":0,"amp":0}
+KeyD -1.6 {"h":"Press C to swing","p":[0,-2.35],"began":true,"frames":32,"amp":0.35}
+KeyA 1.6 {"h":"Press C to swing","p":[0,-2.35],"began":true,"frames":33,"amp":0.45}
+KeyA -1.6 {"h":"","p":[0,-9.95],"began":false,"frames":0,"amp":0}
+waitW {"t0":"wait","ride":"wait","moved":0}
+pose {"me":{"sit":1,"aL":-2.1,"aR":-2.1,"wL":1,"wR":1,"zL":0.12,"zR":-0.12,"hp":-0.1,"jy":0,"sx":0,"mo":0},"myOff":[0,0,0],"s":1.24,"kid":{"sit":1,"aL":-2.1,"aR":-2.1,"wL":1,"wR":1,"zL":0.12,"zR":-0.12,"hp":-0.1,"jy":0,"sx":0,"mo":0},"kidOff":[0,0,0],"ks":1.2578819357976319,"mh":-1.1817358132684207e-36,"kh":0}
+ERRORS []

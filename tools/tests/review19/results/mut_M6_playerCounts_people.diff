@@ -1,0 +1,4 @@
+1206c1206
+<       o = npcs[i]; if (o === n || o === player || o.kind === 'student' || o.hidden || o.level !== 0 || (o.sup && o.ctx && o.ctx.indexOf('escort:') === 0)) continue;
+---
+>       o = npcs[i]; if (o === n || o.kind === 'student' || o.hidden || o.level !== 0 || (o.sup && o.ctx && o.ctx.indexOf('escort:') === 0)) continue;

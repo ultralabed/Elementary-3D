@@ -1,0 +1,4 @@
+364c364
+<     if (r.stT) releaseRef(r);
+---
+>     if (r.stT && r.stO) releaseRef(r);

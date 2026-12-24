@@ -1,0 +1,4 @@
+1224c1224
+<   var CALL_MAX = 3.5, CALL_MARGIN = 0.3, CALL_PAD = 1.15, CALL_SCR = 1.2, outCache = {};      // CALL_PAD: a line strings out; CALL_SCR: getting off a swing or the slide first
+---
+>   var CALL_MAX = 3.5, CALL_MARGIN = 9, CALL_PAD = 1.15, CALL_SCR = 1.2, outCache = {};      // CALL_PAD: a line strings out; CALL_SCR: getting off a swing or the slide first

@@ -1,0 +1,5 @@
+{"seed":2,"called":0,"maxStep":0,"lostMean":0,"lostMax":0,"waitMean":0,"waitMax":0,"calls":[],"who":[]}
+{"seed":3,"called":3,"maxStep":3,"lostMean":0.7,"lostMax":1.53,"waitMean":1.18,"waitMax":1.84,"calls":[[799.45,"playground",3,"c_6A:2 c_6D:1"]],"who":[["c_6A",799.45,0.09,1.1],["c_6A",799.45,1.53,1.84],["c_6D",799.45,0.47,0.62]]}
+{"seed":4,"called":9,"maxStep":9,"lostMean":0.98,"lostMax":1.48,"waitMean":1.14,"waitMax":1.9,"calls":[[798.37,"playground",9,"c_6A:6 c_6D:3"]],"who":[["c_6A",798.37,0.94,1.65],["c_6A",798.37,0.78,0.44],["c_6A",798.37,1.17,1.44],["c_6A",798.37,1.27,1.02],["c_6A",798.37,0.79,1.9],["c_6A",798.37,0.64,0.84],["c_6D",798.37,1.48,0.81],["c_6D",798.37,0.47,1.05],["c_6D",798.37,1.31,1.15]]}
+{"seed":5,"called":0,"maxStep":0,"lostMean":0,"lostMax":0,"waitMean":0,"waitMax":0,"calls":[],"who":[]}
+ERRORS []

@@ -1,0 +1,3 @@
+const lib=require('./new/tools/tests/lib');
+lib.main(async({open,args})=>{for(const seed of args.map(Number)){const pg=await open(seed);const r=await pg.evaluate(()=>{const C=CAMPUS,P=C.people,ck=P.clock;C.debug.setTime(460/60);let h=2166136261,k=0;const b=new Float64Array(1),u=new Uint32Array(b.buffer),o=[];const mix=v=>{b[0]=v;h=Math.imul(h^u[0],16777619);h=Math.imul(h^u[1],16777619);};
+ C.debug.simulate((940-460)/ck.minPerSec,.05,()=>{if(++k%40)return;for(const n of P.list){if(n.kind==='player')continue;mix(n.x);mix(n.z);mix(n.h);mix(n.y);mix(n.hidden?1:0);}if(k%4000===0)o.push(h>>>0);});return [k,ck.t,...o,h>>>0];});console.log(seed,JSON.stringify(r));}});

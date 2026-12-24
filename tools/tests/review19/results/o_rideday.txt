@@ -1,0 +1,4 @@
+{"seed":3,"mode":"none","rides":0,"kidRides":110,"maxQueueWaitS":5,"unseatedAtStart":[],"overlapFrames":0,"near":[],"release":-5.333703703703704,"noNod":[],"notAll":[]}
+{"seed":3,"mode":"swing","rides":1,"kidRides":109,"maxQueueWaitS":3.8,"unseatedAtStart":[],"overlapFrames":0,"near":[],"release":-5.325185185185185,"noNod":[],"notAll":[["c_3C",-3.67,17,18,1]]}
+{"seed":3,"mode":"slide","rides":47,"kidRides":96,"maxQueueWaitS":6,"unseatedAtStart":[],"overlapFrames":0,"near":[],"release":-5.334814814814816,"noNod":[],"notAll":[["c_3C",-3.67,16,18,1]]}
+ERRORS []

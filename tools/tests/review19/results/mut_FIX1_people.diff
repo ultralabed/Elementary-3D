@@ -1,0 +1,4 @@
+1270c1270
+<     if (clock.t < lim - CALL_MAX) return;
+---
+>     if (n.path || clock.t < lim - CALL_MAX) return;

@@ -1,0 +1,4 @@
+1108c1108
+<         if (n.ctx === 'recess' && n.node >= 0 && !othersIn(n)) {      // the last adult in her yard: she goes only when her children are out of it (lim still holds)
+---
+>         if (false) {      // the last adult in her yard: she goes only when her children are out of it (lim still holds)

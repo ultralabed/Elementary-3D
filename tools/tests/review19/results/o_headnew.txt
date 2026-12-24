@@ -1,0 +1,47 @@
+{
+ "seed": 0,
+ "recess dt 0.050": {
+  "turnedPeople": 32,
+  "worstStepDeg": 19.5,
+  "stepsOver20deg": 0,
+  "stillTurnedAfter1_5s": 0
+ },
+ "recess dt 0.017": {
+  "turnedPeople": 6,
+  "worstStepDeg": 6.5,
+  "stepsOver20deg": 0,
+  "stillTurnedAfter1_5s": 0
+ },
+ "class dt 0.050": {
+  "turnedPeople": 185,
+  "worstStepDeg": 77.8,
+  "stepsOver20deg": 3,
+  "stillTurnedAfter1_5s": 0
+ },
+ "class dt 0.017": {
+  "turnedPeople": 139,
+  "worstStepDeg": 19.5,
+  "stepsOver20deg": 0,
+  "stillTurnedAfter1_5s": 0
+ },
+ "floor change dt 0.050": {
+  "turnedPeople": 229,
+  "worstStepDeg": 53.7,
+  "stepsOver20deg": 2,
+  "stillTurnedAfter1_5s": 0
+ },
+ "floor change dt 0.017": {
+  "turnedPeople": 181,
+  "worstStepDeg": 6.5,
+  "stepsOver20deg": 0,
+  "stillTurnedAfter1_5s": 0
+ },
+ "jump": [
+  "9.5 10.2 turnedBefore 16 staleAfterJump 0 wrongInFirstFrame 0 worstDeg 0",
+  "9.5 9.6 turnedBefore 8 staleAfterJump 0 wrongInFirstFrame 0 worstDeg 0",
+  "11.7 11.8 turnedBefore 0 staleAfterJump 0 wrongInFirstFrame 0 worstDeg 0",
+  "10.2 9.5 turnedBefore 8 staleAfterJump 0 wrongInFirstFrame 0 worstDeg 0",
+  "11.7 13 turnedBefore 0 staleAfterJump 0 wrongInFirstFrame 0 worstDeg 0"
+ ]
+}
+ERRORS []

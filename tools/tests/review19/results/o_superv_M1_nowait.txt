@@ -1,0 +1,13 @@
+{"seed":2,"zone":"playground","kidMin":4179,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":2,"zone":"field","kidMin":3613,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":2,"zone":"court","kidMin":3064,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"playground","kidMin":4197,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"field","kidMin":3641,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":3,"zone":"court","kidMin":3044,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"playground","kidMin":4166,"anyMin":1.39,"calledMin":1.39,"recessMin":0,"passingMin":1.39,"near8Min":0,"noTeacherMin":1.39,"noTeacherRecessMin":0,"gaps":[[798.79,800.17,0,12,0.06,"Teacher escort:door c_6D",7]]}
+{"seed":4,"zone":"field","kidMin":3600,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":4,"zone":"court","kidMin":3040,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"playground","kidMin":4169,"anyMin":0.6,"calledMin":0,"recessMin":0,"passingMin":0.6,"near8Min":0,"noTeacherMin":0.6,"noTeacherRecessMin":0,"gaps":[[800.53,801.12,0,5,0.07,"Teacher escort:door c_6D",0]]}
+{"seed":5,"zone":"field","kidMin":3590,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+{"seed":5,"zone":"court","kidMin":3051,"anyMin":0,"calledMin":0,"recessMin":0,"passingMin":0,"near8Min":0,"noTeacherMin":0,"noTeacherRecessMin":0,"gaps":[]}
+ERRORS ["FAIL playground anyMin 1.39 > 1 (seed 4)"]

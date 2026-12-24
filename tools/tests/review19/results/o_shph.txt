@@ -1,0 +1,10 @@
+beside {"ride":null,"hint":"Tap Swing","btn":"Sit","dis":true,"prompt":"Tap Swing","p":[-5.7,0,-55.1]}
+swing {"ride":"swing","hint":"Tap Stand to get off","btn":"Sit","dis":true,"prompt":"Tap Stand to get off","p":[-5.7,0.81,-55.82]}
+off {"ride":null,"hint":"","btn":"Sit","dis":true,"prompt":"","p":[-5.7,0,-55.1]}
+slideq {"ride":null,"hint":"Tap Slide","btn":"Sit","dis":true,"prompt":"Press F to talk to Wade P.","p":[-21.4,0,-67]}
+pressed {"ride":"wait","hint":"Wait for your turn on the slide","btn":"Sit","dis":true,"prompt":"Press F to talk to Wade P.","p":[-21.4,0,-67]}
+1_climb {"ride":"wait","hint":"Wait for your turn on the slide","btn":"Sit","dis":true,"prompt":"Press F to talk to Wade P.","p":[-21.4,0,-67]}
+2_top {"ride":"slide","hint":"","btn":"Sit","dis":true,"prompt":"Press F to talk to Arlo C.","p":[-20.56,1.78,-64.01]}
+3_board {"ride":"slide","hint":"","btn":"Sit","dis":true,"prompt":"Press F to talk to Sven D.","p":[-19.56,1.06,-64]}
+4_bottom {"ride":"slide","hint":"","btn":"Sit","dis":true,"prompt":"Press F to talk to Hazel H.","p":[-17.27,-0.23,-64]}
+ERRORS []

@@ -1,0 +1,5 @@
+["class",11,"Teacher","c_0A","home","metric",37.3,"drawnTurn",-19.5,"simTurn",17.8,"moving",true]
+["steps",9.5,"max",88.1,["Student","specials",null,false,88.1],"over25",472,"ofWhichSim",472]
+["steps",11.7,"max",159.2,["Student","recess","swing",false,159.2],"over25",1422,"ofWhichSim",1422]
+["steps",13.3,"max",88.5,["Teacher","escort:door",null,false,88.5],"over25",51,"ofWhichSim",51]
+ERRORS []
