@@ -73,7 +73,7 @@ lib.main(async ({ open, args }) => {
 
     // the whole grid
     await tapSit();
-    await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.k === 3 && k.r.scr.air > 0.8) break; T.frames(1); } });
+    await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.hop && k.r.scr.hop.k === 3 && k.r.scr.hop.air > 0.8) break; T.frames(1); } });
     s = await ev(() => T.state());
     log({ step: 'hopping', ...s });
     check(s.ride === 'hopscotch' && s.button === 'Stop' && s.enabled && s.prompt === 'Tap Stop to stop hopping', 'hopping: ' + JSON.stringify(s));
@@ -87,7 +87,7 @@ lib.main(async ({ open, args }) => {
 
     // once more, and Stop half way
     await tapSit();
-    await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.k === 3) break; T.frames(1); } T.frames(5); });
+    await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.hop && k.r.scr.hop.k === 3) break; T.frames(1); } T.frames(5); });
     const mid = await ev(() => T.state());
     await tapSit();
     await ev(() => T.frames(20));

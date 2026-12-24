@@ -182,11 +182,12 @@
   function startHop(g) {
     var r = S.behavior.hopStart(g, Pl.x, Pl.z, Pl.heading);
     Pl.ride = { type: 'hopscotch', r: r };
-    Pl.seatHint = Pl.touch ? 'Tap Stop to stop hopping' : 'Press C to stop hopping';
+    Pl.seatHint = hopHint(r);
   }
+  function hopHint(r) { var sc = r.scr; return sc.hop ? (Pl.touch ? 'Tap Stop to stop hopping' : 'Press C to stop hopping') : (sc.out ? '' : 'Wait your turn'); }
   function leaveRide() {
     if (Pl.ride.type === 'wait') { Pl.ride = null; Pl.seatHint = ''; }
-    else if (Pl.ride.type === 'hopscotch') { Pl.ride = null; Pl.seatHint = ''; hintT = 0; }          // stops where they are
+    else if (Pl.ride.type === 'hopscotch') { S.behavior.rideDrop(Pl.ride.r); Pl.ride = null; Pl.seatHint = ''; hintT = 0; }          // stops where they are, out of the line
     else if (Pl.ride.type === 'swing') { Pl.ride.r.scr.ending = true; Pl.seatHint = ''; }        // slows down, then steps off (the slide runs to its end)
   }
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
@@ -213,6 +214,7 @@
       Pl.x = r.x; Pl.z = r.z; Pl.y = r.y; Pl.level = 0;
       Pl.heading = k.type === 'swing' ? Pl.heading + Math.atan2(Math.sin(r.h - Pl.heading), Math.cos(r.h - Pl.heading)) * Math.min(1, dt * 10) : r.h;
       if (r.moving) speed = 2.6;
+      if (k.type === 'hopscotch' && on) { Pl.seatHint = hopHint(r); if (r.moving) Pl.phase += dt * speed * 2.7; }      // (walking to the line: the legs swing)
       S.behavior.ridePose(S.people.player(), r.scr, dt); posed = true;
       if (!on) { Pl.ride = null; L.surface(Pl); Pl.seatHint = ''; hintT = 0; }
     }

@@ -127,7 +127,7 @@ lib.main(async ({ open, args }) => {
     check((await ev(() => T.P.seatHint)) === 'Tap Hop', 'touch hop hint');
     await ev(() => { T.P.touch = false; T.frames(5); });
     await press();
-    if (!gi) { await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.k === 2 && k.r.scr.air > 0.8) break; T.frames(1); } }); await shot('hop.png'); }
+    if (!gi) { await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.hop && k.r.scr.hop.k === 2 && k.r.scr.hop.air > 0.8) break; T.frames(1); } }); await shot('hop.png'); }
     const h = await ev(gi => {
       const g = T.L.play.hopscotch[gi]; let i = 0, far = 0, side = 0, top = 0, one = 0, both = 0;
       while (T.P.ride && i < 300) { T.frames(1); i++; far = Math.max(far, T.P.x - g.x); side = Math.max(side, Math.abs(T.P.z - g.z)); top = Math.max(top, T.me.jy); if (T.me.kR > 1) one++; if (T.me.jy < 0.05 && T.me.kR < 0.6 && T.me.wL > 0.9) both++; }
@@ -197,6 +197,45 @@ lib.main(async ({ open, args }) => {
   console.log(JSON.stringify({ step: 'children at hopscotch, 40 s of recess', ...e }));
   check(e.spots === 0 && e.standing === 0, 'other children on the hopscotch grids: ' + JSON.stringify(e));
   check(e.most.every(n => n >= 2 && n <= 4) && e.least.every(n => n >= 2) && e.hops.every(n => n >= 3), "children's hopscotch: " + JSON.stringify(e));
+  // taking turns: C at a grid where children are in line puts the player at the back ("Wait your turn"); they wait while the player hops
+  for (let gi = 0; gi < 2; gi++) {
+    e = await ev(gi => {
+      T.C.debug.setTime(11.5); const g = T.L.play.hopscotch[gi], st = T.C.nav.act.scotch[gi]; T.C.debug.teleport(8, 54, 0);
+      let i = 0; while (i++ < 1200 && !(st.q.length >= 2 && st.q[0].scr.hop && st.q[0].scr.hop.k === 3)) T.C.debug.simulate(0.05, 0.05);
+      T.C.debug.teleport(g.x - 0.6, g.z - 0.6, 0); T.C.debug.setYaw(-1.2, 0.55, 6); T.frames(1);
+      return { line: st.q.length, hopping: !!(st.q[0] && st.q[0].scr.hop) };
+    }, gi);
+    await press();
+    const w = await ev(gi => { T.frames(20); const st = T.C.nav.act.scotch[gi]; return { ride: T.P.ride && T.P.ride.type, hint: T.P.seatHint, shown: document.getElementById('talkPrompt').textContent, place: T.P.ride ? st.q.indexOf(T.P.ride.r) : -1 }; }, gi);
+    if (!gi) await shot('hop_wait.png');
+    const t = await ev(gi => {
+      const g = T.L.play.hopscotch[gi], st = T.C.nav.act.scotch[gi], len = T.L.play.hopRows.length * T.L.play.hopSize, me = T.P.ride && T.P.ride.r;
+      // anybody else on the squares
+      const on = () => T.C.people.list.filter(n => n !== T.me && !n.hidden && n.x > g.x && n.x < g.x + len && Math.abs(n.z - g.z) < 0.45).length;
+      let i = 0, begun = null, others = 0, children = 0;
+      while (T.P.ride && i < 900) {
+        T.frames(1); i++; const h = me && me.scr && me.scr.hop;
+        if (h && !begun) begun = { after: i * 0.05, onGrid: on(), hint: T.P.seatHint };
+        if (h && st.q.some(n => n !== me && n.scr.hop)) children++;
+      }
+      T.frames(1);
+      const end = { aside: +(g.z - T.P.z).toFixed(2), left: st.q.indexOf(me) < 0, ground: T.ground() };
+      let j = 0; while (j++ < 300 && !(st.q[0] && st.q[0].scr.hop)) T.frames(1);
+      return { begun, children, ...end, next: j * 0.05 };
+    }, gi);
+    console.log(JSON.stringify({ step: 'taking turns at hopscotch ' + gi, ...e, ...w, ...t }));
+    check(e.hopping && w.ride === 'hopscotch' && w.hint === 'Wait your turn' && w.shown === w.hint && w.place >= 1, 'did not wait in line: ' + JSON.stringify([e, w]));
+    check(t.begun && t.begun.onGrid === 0 && !t.children && t.left && t.ground && t.aside > 0.9 && t.next < 15, 'turns at hopscotch: ' + JSON.stringify(t));
+  }
+  // leaving the line gives the place back
+  e = await ev(() => {
+    T.C.debug.setTime(11.5); const g = T.L.play.hopscotch[0], st = T.C.nav.act.scotch[0]; T.C.debug.teleport(8, 54, 0);
+    let i = 0; while (i++ < 1200 && st.q.length < 2) T.C.debug.simulate(0.05, 0.05);
+    T.C.debug.teleport(g.x - 0.6, g.z - 0.6, 0); T.frames(1); return { line: st.q.length };
+  });
+  await press(); await ev(() => T.frames(5)); await press();
+  const left = await ev(() => { const st = T.C.nav.act.scotch[0]; T.frames(5); return { ride: T.P.ride, inLine: st.q.filter(n => n.scr && n.scr.player).length }; });
+  check(e.line >= 2 && !left.ride && !left.inLine, 'leaving the hopscotch line: ' + JSON.stringify([e, left]));
   // the player's seat stays the player's
   e = await ev(() => {
     T.C.debug.setTime(11.5); T.C.debug.teleport(T.sw[0].x, T.sw[0].z - 2.4, 0); T.frames(2);

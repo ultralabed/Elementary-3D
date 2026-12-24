@@ -370,13 +370,23 @@
   // ----- the children's line at a grid: the first one stands on the start spot and hops, the others wait behind it toward -X.  Back from the far end the
   // child walks round beside the line to the end of it.  Walked straight (no nav): the whole line is on open ground.
   var Q_GAP = 0.7, Q_SIDE = 0.55, Q_SPD = 1.5, Q_REST = 0.8;      // m between children, m beside the line on the way back, m/s, seconds on the start spot
+  var Q_OUT = 1.0;                                                 // m the player steps aside after a turn when children are waiting
   function queueScript(n, sc, dt) {
     var st = sc.st, g = st.g, i = st.q.indexOf(n);
     n.sit = 0;
     if (sc.hop) {
       hopScript(n, sc.hop, dt);
-      if (!n.scr) { n.scr = sc; sc.hop = null; sc.rest = 0; sc.round = true; st.q.splice(i, 1); st.q.push(n); }      // (hopScript ends the script it is given: the child stays in the line)
+      if (!n.scr) {                                              // (hopScript ends the script it is given: the child stays in the line)
+        sc.hop = null; sc.rest = 0; sc.round = true; st.q.splice(i, 1);
+        if (!sc.player) { n.scr = sc; st.q.push(n); }
+        else if (st.q.length) { n.scr = sc; sc.out = true; }     // the player steps off the start spot: the next one is coming
+      }
       return;
+    }
+    if (sc.out) {
+      var oz = g.z - Q_OUT - n.z, om = Math.min(Math.abs(oz), Q_SPD * dt); n.z += oz < 0 ? -om : om; n.h += wrap((oz < 0 ? PI : 0) - n.h) * Math.min(1, dt * 14); n.moving = true;
+      if (Math.abs(g.z - Q_OUT - n.z) < 0.02) { n.scr = null; n.moving = false; n.stT = null; }
+      n.y = L.surfaceY(n.x, n.z, 0); return;
     }
     if (clock.now > sc.until && st.q.length > 2) { n.scr = null; n.moving = false; releaseRef(n); n.wanderAt = clock.now + 0.3; return; }      // (two stay, so that there is a line)
     var tx = g.x - HOP_BACK - Q_GAP * i, tz = g.z;
@@ -396,9 +406,14 @@
     for (var i = 0; i < l.length; i++) if (Math.hypot(l[i].x - HOP_BACK - x, l[i].z - z) < d) return l[i];
     return null;
   };
+  // the player's turn at a grid: a stand-in in the children's own line.  Alone there it hops at once, else it walks to the back and waits its turn
   B.hopStart = function (g, x, z, h) {
-    var p = P.player();
-    return { stT: 'hopscotch', stO: g, stI: 0, scr: { type: 'hopscotch', g: g, k: 0, t: 0, sx: x, sz: z, air: 0, one: false }, x: x, y: L.surfaceY(x, z, 0), z: z, h: h, s: p.s, sit: 0, moving: false, back: { x: g.x - HOP_BACK, z: g.z } };
+    var p = P.player(), st = null, i;
+    for (i = 0; i < A.scotch.length; i++) if (A.scotch[i].g === g) st = A.scotch[i];
+    var hop = st.q.length ? null : { type: 'hopscotch', g: g, k: 0, t: 0, sx: x, sz: z, air: 0, one: false };
+    var r = { stT: 'scotch', stO: st, stI: -1, scr: { type: 'scotch', st: st, player: true, hop: hop, rest: 0, round: true, out: false, until: Infinity }, x: x, y: L.surfaceY(x, z, 0), z: z, h: h, s: p.s, sit: 0, moving: false, runK: 0, back: { x: g.x - HOP_BACK, z: g.z } };
+    st.q.push(r);
+    return r;
   };
 
   // ----- the player on a swing or the slide: a stand-in (r) is run through the children's own script, so the motion, the reservation and the release are theirs
@@ -431,7 +446,7 @@
   B.rideStep = function (r, dt) { if (r.scr) B.script(r, clock.fast ? dt * 5 : dt); return !!r.scr; };
   // where the ride leaves somebody who is taken off it at once; the seat or the place is given back
   B.rideDrop = function (r) {
-    var sp = r.stI >= 0 ? r.back : A.slideFoot;
+    var sp = r.back || A.slideFoot;
     if (r.stT) releaseRef(r);
     r.scr = null; return sp;
   };
@@ -915,7 +930,8 @@
 
   function ridePose(scr, t) {
     var ph, cc;
-    if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
+    if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
+    else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;
     } else if (scr.type === 'hopscotch') {                          // arms out for balance; on a single square the right foot is held up behind
