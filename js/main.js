@@ -87,14 +87,15 @@
     };
     return c;
   }
-  // level list for a device pixel ratio; levels identical to the one before are dropped
-  function buildQualityLevels(dpr) {
-    var defs = [[2, 2048], [1.5, 2048], [1, 1024], [0.75, 1024], [0.6, 0]], out = [], i, d, pr, prev;
+  // level list for a device pixel ratio; levels identical to the one before are dropped.  The phone picture (lite) never
+  // asks for a shadow map above 1024 (a quarter of the desktop's 2048 pixels).
+  function buildQualityLevels(dpr, lite) {
+    var defs = [[2, 2048], [1.5, 2048], [1, 1024], [0.75, 1024], [0.6, 0]], out = [], i, d, pr, sh, prev;
     for (i = 0; i < defs.length; i++) {
-      d = defs[i]; pr = Math.min(dpr, d[0]);
-            prev = out[out.length - 1];
-      if (prev && prev.pr === pr && prev.shadow === d[1]) continue;
-      out.push({ cap: d[0], pr: pr, shadow: d[1] });
+      d = defs[i]; pr = Math.min(dpr, d[0]); sh = lite ? Math.min(d[1], 1024) : d[1];
+      prev = out[out.length - 1];
+      if (prev && prev.pr === pr && prev.shadow === sh) continue;
+      out.push({ cap: d[0], pr: pr, shadow: sh });
     }
     return out;
   }
@@ -136,7 +137,7 @@
     } catch (e) { loadMsg.textContent = 'WebGL is not available in this browser.'; return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    qLevels = buildQualityLevels(window.devicePixelRatio || 1);
+    qLevels = buildQualityLevels(window.devicePixelRatio || 1, S.lite);
     qCtrl = makeQualityController(qLevels.length);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -150,9 +151,11 @@
 
     hemi = new THREE.HemisphereLight(0xE4EEFF, 0x9CB878, 0.55); scene.add(hemi);
     sun = new THREE.DirectionalLight(0xFFF1D0, 0.5);
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = true; sun.shadow.mapSize.set(qLevels[0].shadow, qLevels[0].shadow);
     var sc = sun.shadow.camera; sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    // the phone's shadow pixels are twice as wide: with the desktop numbers, walls turned a little from the sun get stripes
+    if (S.lite) { sun.shadow.bias = -0.001; sun.shadow.normalBias = 0; }
     scene.add(sun); scene.add(sun.target);
     (function () {
       var m = /[?&]q=([^&]*)/.exec(window.location.search), v = m ? decodeURIComponent(m[1]) : '';
