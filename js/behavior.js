@@ -54,6 +54,7 @@
     A.hoops.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'hold'; g.ball.holder = null; P.hideBall(g.ball.k); });
     A.kicks.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.ball.st = 'wait'; g.ball.holder = null; P.hideBall(g.ball.k); });
     A.hops.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; });
+    A.scotch.forEach(function (g) { for (var i = 0; i < g.m.length; i++) g.m[i] = null; g.q.length = 0; });
     if (L.swingList) L.swingList.forEach(function (s) { s.taken = null; s.target = 0.2; });
     A.bench.forEach(function (s) { s.taken = null; });
     slideN = 0; slideLast = 0;
@@ -170,9 +171,12 @@
 
   // ================================================================== recess stations
   var slideN = 0, slideLast = 0, SLIDE_GAP = 2.6;      // SLIDE_GAP: seconds between two starts up the ladder
-  var ZONE_OPTS = { playground: ['swing', 'slide', 'bench', 'tag', 'swing', 'hop', 'bench', 'slide'], field: ['kick', 'tag', 'kick', 'hop'], court: ['hoop', 'tag', 'hoop'] };
+  var ZONE_OPTS = { playground: ['swing', 'slide', 'bench', 'tag', 'swing', 'hop', 'bench', 'slide', 'scotch'], field: ['kick', 'tag', 'kick', 'hop'], court: ['hoop', 'tag', 'hoop'] };
   function arenaOf(zone) { for (var i = 0; i < A.arenas.length; i++) if (A.arenas[i].zone === zone) return A.arenas[i]; return null; }
   function claimSlot(arr, n) { for (var i = 0; i < arr.length; i++) if (!arr[i]) { arr[i] = n; return i; } return -1; }
+  function members(g) { var c = 0; for (var i = 0; i < g.m.length; i++) if (g.m[i]) c++; return c; }
+  // a hopscotch grid with one child or none: the next child of the playground looking for something to do often goes there, so there is a line
+  function scotchShort(n) { return n.recessZone === 'playground' && A.scotch.some(function (g) { return members(g) < 2; }); }
   function tryClaim(n, type) {
     var zone = n.recessZone, i, g;
     if (type === 'swing') {
@@ -186,6 +190,9 @@
       for (i = 0; i < A.bench.length; i++) { var b = A.bench[(i + k1) % A.bench.length]; if (!b.taken && (b.mate.taken || rnd() < 0.6)) { b.taken = n; n.stT = 'bench'; n.stO = b; return b; } }
     } else if (type === 'tag') {
       var a = arenaOf(zone); if (!a || a.members.length >= 6) return null; a.members.push(n); n.stT = 'tag'; n.stO = a; return a.spot;
+    } else if (type === 'scotch') {
+      var st = null; for (i = 0; i < A.scotch.length; i++) if (!st || members(A.scotch[i]) < members(st)) st = A.scotch[i];
+      var s4 = claimSlot(st.m, n); if (s4 >= 0) { n.stT = 'scotch'; n.stO = st; n.stI = s4; return st.spot; }
     } else if (type === 'hop') {
       for (i = 0; i < A.hops.length; i++) { g = A.hops[i]; if (g.zone !== zone) continue; var s = claimSlot(g.m, n); if (s >= 0) { n.stT = 'hop'; n.stO = g; n.stI = s; return g.spots[s]; } }
     } else if (type === 'hoop') {
@@ -202,6 +209,7 @@
       case 'swing': o.taken = null; o.target = 0.2; break;
       case 'slide': slideN = Math.max(0, slideN - 1); break;
       case 'bench': o.taken = null; break;
+      case 'scotch': if (o.m[n.stI] === n) o.m[n.stI] = null; i = o.q.indexOf(n); if (i >= 0) o.q.splice(i, 1); break;
       case 'tag': i = o.members.indexOf(n); if (i >= 0) o.members.splice(i, 1); if (o.it === n) o.it = null; break;
       case 'hop': case 'hoop': case 'kick': if (o.m[n.stI] === n) o.m[n.stI] = null; if (o.ball && o.ball.holder === n) o.ball.holder = null; break;
     }
@@ -226,8 +234,8 @@
     var opts = ZONE_OPTS[n.recessZone];
     if (opts && rnd() < 0.82) {
       var k0 = Math.floor(rnd() * opts.length);
-      for (var i = 0; i < opts.length; i++) {
-        var sp = tryClaim(n, opts[(i + k0) % opts.length]);
+      for (var i = scotchShort(n) && rnd() < 0.6 ? -1 : 0; i < opts.length; i++) {      // (-1: a short line comes first)
+        var sp = tryClaim(n, i < 0 ? 'scotch' : opts[(i + k0) % opts.length]);
         if (sp) {
           n.arrived = false; n.wanderAt = Infinity; n.rDur = 14 + rnd() * 22;
           var far = Math.hypot(n.x - sp.x, n.z - sp.z) > 1.0;           // a finished game can leave the child away from the node they are 'at': then walk there
@@ -267,6 +275,7 @@
       n.scr = { type: 'tag', t: 0, vx: 0, vz: 0, until: now + n.rDur, ang: rnd() * 6.28 }; n.wanderAt = Infinity; n.moving = true;
       var an = rnd() * 6.283; n.x += Math.cos(an) * 0.2; n.z += Math.sin(an) * 0.2;      // (they all arrive at the middle: a tiny nudge, then the chase spreads them out)
     }
+    else if (n.stT === 'scotch') { o.q.push(n); n.scr = { type: 'scotch', st: o, hop: null, rest: 0, round: false, until: now + n.rDur + 15 }; n.wanderAt = Infinity; }
     else if (n.stT === 'hoop' || n.stT === 'kick') { if (!o.ball.holder) o.ball.holder = n; }
   }
 
@@ -296,6 +305,7 @@
     }
     if (sc.type === 'slide') { slideScript(n, sc, dt); return; }
     if (sc.type === 'hopscotch') { hopScript(n, sc, dt); return; }
+    if (sc.type === 'scotch') { queueScript(n, sc, dt); return; }
     if (sc.type === 'tag') { n.moving = true; return; }     // moved by updateArenas
   };
   function slideScript(n, sc, dt) {
@@ -356,6 +366,29 @@
     }
     n.y = L.surfaceY(n.x, n.z, 0);
   }
+  // ----- the children's line at a grid: the first one stands on the start spot and hops, the others wait behind it toward -X.  Back from the far end the
+  // child walks round beside the line to the end of it.  Walked straight (no nav): the whole line is on open ground.
+  var Q_GAP = 0.7, Q_SIDE = 0.55, Q_SPD = 1.5, Q_REST = 0.8;      // m between children, m beside the line on the way back, m/s, seconds on the start spot
+  function queueScript(n, sc, dt) {
+    var st = sc.st, g = st.g, i = st.q.indexOf(n);
+    n.sit = 0;
+    if (sc.hop) {
+      hopScript(n, sc.hop, dt);
+      if (!n.scr) { n.scr = sc; sc.hop = null; sc.rest = 0; sc.round = true; st.q.splice(i, 1); st.q.push(n); }      // (hopScript ends the script it is given: the child stays in the line)
+      return;
+    }
+    if (clock.now > sc.until && st.q.length > 2) { n.scr = null; n.moving = false; releaseRef(n); n.wanderAt = clock.now + 0.3; return; }      // (two stay, so that there is a line)
+    var tx = g.x - HOP_BACK - Q_GAP * i, tz = g.z;
+    if (sc.round && n.x - tx > 0.1) { tz += Q_SIDE; tx = Math.max(tx, n.x - 0.35); }
+    var dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+    if (d > 0.04) {
+      var m = Math.min(d, Q_SPD * dt); n.x += dx / d * m; n.z += dz / d * m; n.h += wrap(Math.atan2(dx, dz) - n.h) * Math.min(1, dt * 10); n.moving = true; n.runK = 0;
+    } else {
+      n.moving = false; sc.round = false; n.h += wrap(PI / 2 - n.h) * Math.min(1, dt * 8);
+      if (i === 0 && (sc.rest += dt) >= Q_REST) sc.hop = { type: 'hopscotch', g: g, k: 1, t: 0, air: 0, one: false };
+    }
+    n.y = L.surfaceY(n.x, n.z, 0);
+  }
   // the grid whose start spot is within d of (x, z), or null
   B.hopNear = function (x, z, d) {
     var l = L.play.hopscotch;
@@ -382,6 +415,7 @@
   };
   B.slideNear = function (x, z, d) { return Math.hypot(A.slideFoot.x - x, A.slideFoot.z - z) < d; };
   B.slideBusy = function () { return clock.now - slideLast < SLIDE_GAP; };
+  function playerWaits() { var r = S.player && S.player.ride; return !!r && r.type === 'wait'; }
   // i: the swing seat, or -1 for the slide
   B.rideStart = function (i, x, z, h) {
     var p = P.player(), r = { stT: 'slide', stO: null, stI: i, scr: null, x: x, y: 0, z: z, h: h, s: p.s, sit: 0, moving: false, runK: 0, from: { x: x, z: z }, path: null, node: -1, dest: null, wanderAt: 0, rEnd: 0 };
@@ -663,7 +697,7 @@
       if (n.lphase === -1 && n.act === 'lunch' && !n.hidden && !n.path && cafeIn && n.node === cafeIn.i) joinLine(n);
       if (n.stT && n.act === 'recess' && !n.hidden) {
         if (!n.arrived && !n.path && !n.scr && n.dest && n.node === n.dest.i) {
-          if (n.stT === 'slide' && now - slideLast < SLIDE_GAP) {            // one child at a time up the ladder: the next ones queue behind the foot of it
+          if (n.stT === 'slide' && (now - slideLast < SLIDE_GAP || playerWaits())) {      // one child at a time up the ladder: the next ones queue behind the foot of it (and let a waiting player go first)
             var qx = A.slideFoot.x + (slideRank % 2 ? 0.4 : -0.4), qz = A.slideFoot.z - 0.8 - 0.7 * slideRank, qdx = qx - n.x, qdz = qz - n.z, qd = Math.hypot(qdx, qdz);
             slideRank++;
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
@@ -897,6 +931,9 @@
     var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
     if (scr && (scr.type === 'swing' || scr.type === 'slide')) {
       ridePose(scr, t);
+    } else if (scr && scr.type === 'scotch') {                      // hopping, or watching the one who hops
+      if (scr.hop) ridePose(scr.hop, t);
+      else if (!moving) { var hp = scr.st.q[0]; if (hp && hp !== n) T.hy = clamp(toward(n, hp.x, hp.z), -0.8, 0.8); T.hp = 0.14; T.sx = 0.02 * Math.sin(t * 1.3 + id); }
     } else if (scr && scr.type === 'tag') {
       T.ln = 0.2; T.hp = -0.05;
       if (st && n.stO.it === n && moving) armsOut(-1.6 + Math.sin(t * 9) * 0.3, -1.6 - Math.sin(t * 9) * 0.3);

@@ -291,8 +291,10 @@
       var g = { zone: c.zone, x: c.x, z: c.z, spots: [spot('act:hop', c.x, c.z, { maxd: 60, h: 0 }), spot('act:hop', c.x - 1.9, c.z, { maxd: 60, h: Math.PI / 2 }), spot('act:hop', c.x + 1.9, c.z, { maxd: 60, h: -Math.PI / 2 })] };
       A.hops.push(g);
     });
+    // hopscotch: the children come to the back of the line behind the start of each grid; the line and the hopping are behavior.js (queueScript)
+    A.scotch = L.play.hopscotch.map(function (h) { return { g: h, m: [null, null, null, null], q: [], spot: spot('act:scotch', h.x - 2.4, h.z, { maxd: 60, h: Math.PI / 2 }) }; });
     // no plain recess spot within 1.4 m of a game station (keeps the idle kids off the players)
-    var stn = [A.slideFoot, A.slideOut].concat(A.swing, A.bench, A.arenas.map(function (q) { return q.spot; }));
+    var stn = [A.slideFoot, A.slideOut].concat(A.swing, A.bench, A.arenas.map(function (q) { return q.spot; }), A.scotch.map(function (q) { return q.spot; }));
     A.hoops.forEach(function (g) { stn = stn.concat(g.spots); }); A.kicks.forEach(function (g) { stn = stn.concat(g.spots); }); A.hops.forEach(function (g) { stn = stn.concat(g.spots); });
     ['rec:playground', 'rec:field', 'rec:court'].forEach(function (k) {
       nav.spots[k] = nav.spots[k].filter(function (q) { return !stn.some(function (t) { return Math.hypot(t.x - q.x, t.z - q.z) < 1.4; }); });

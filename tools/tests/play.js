@@ -2,7 +2,8 @@
 //   node tools/tests/play.js <root> [outdir for screenshots] [seed=0]
 // Quiet playground (game minute 600): get on a swing, swing 6 s, get off by C and by a walk key; ride the slide; time jump and
 // teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
-// the player waits behind a child who has just started up the ladder, and the children wait behind the player.
+// the player waits behind a child who has just started up the ladder, and the children wait behind the player; at each
+// hopscotch grid 2 to 4 children line up and hop in turn.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -173,6 +174,21 @@ lib.main(async ({ open, args }) => {
     console.log(JSON.stringify({ step: 'seat of a child ' + (using ? 'swinging' : 'walking to it'), ...e, ...r }));
     check(e.seat >= 0 && !r.ride && /seat is taken/.test(r.toast) && e.hint !== 'Press C to swing', 'taken seat not refused: ' + JSON.stringify([e, r]));
   }
+  // the children's lines at the two hopscotch grids
+  e = await ev(() => {
+    T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0);
+    const g = T.C.nav.act.scotch, seen = new Set(), most = [0, 0], least = [9, 9], hops = [0, 0];
+    for (let i = 0; i < 800; i++) {             // 40 s: within the first recess wave
+      T.C.debug.simulate(0.05, 0.05);
+      g.forEach((s, k) => {
+        most[k] = Math.max(most[k], s.q.length); if (i >= 400) least[k] = Math.min(least[k], s.q.length);
+        const h = s.q[0] && s.q[0].scr.hop; if (h && !seen.has(h)) { seen.add(h); hops[k]++; }
+      });
+    }
+    return { most, least, hops };
+  });
+  console.log(JSON.stringify({ step: 'children at hopscotch, 40 s of recess', ...e }));
+  check(e.most.every(n => n >= 2 && n <= 4) && e.least.every(n => n >= 2) && e.hops.every(n => n >= 3), "children's hopscotch: " + JSON.stringify(e));
   // the player's seat stays the player's
   e = await ev(() => {
     T.C.debug.setTime(11.5); T.C.debug.teleport(T.sw[0].x, T.sw[0].z - 2.4, 0); T.frames(2);
