@@ -295,6 +295,7 @@
       return;
     }
     if (sc.type === 'slide') { slideScript(n, sc, dt); return; }
+    if (sc.type === 'hopscotch') { hopScript(n, sc, dt); return; }
     if (sc.type === 'tag') { n.moving = true; return; }     // moved by updateArenas
   };
   function slideScript(n, sc, dt) {
@@ -330,6 +331,41 @@
       }
     }
   }
+
+  // ----- hopscotch: from behind the start line square by square to the far end, a jump round, and back
+  var HOP_STEP = 0.45, HOP_WALK = 0.35, HOP_BACK = 0.3;      // seconds per hop / to get behind the line; metres the start spot is behind it
+  // where hop k lands (k = 0: the start spot); row -1 = the start spot
+  function hopSpot(g, k) {
+    var rows = L.play.hopRows.length, row = k <= rows ? k - 1 : 2 * rows - k;      // k = rows + 1 is the jump round, in place
+    return { row: row, x: row < 0 ? g.x - HOP_BACK : g.x + (row + 0.5) * L.play.hopSize };
+  }
+  function hopScript(n, sc, dt) {
+    var g = sc.g, rows = L.play.hopRows.length, total = 2 * rows + 1; sc.t += dt;
+    n.moving = false; n.sit = 0;
+    if (sc.k === 0) {                                              // from wherever we stood to the start spot
+      var u = Math.min(1, sc.t / HOP_WALK), x0 = hopSpot(g, 0).x;
+      n.x = sc.sx + (x0 - sc.sx) * u; n.z = sc.sz + (g.z - sc.sz) * u; n.h += wrap(PI / 2 - n.h) * Math.min(1, dt * 14); n.moving = u < 1;
+      if (u >= 1) { sc.k = 1; sc.t = 0; }
+    } else {
+      var a = hopSpot(g, sc.k - 1), b = hopSpot(g, sc.k), v = Math.min(1, sc.t / HOP_STEP);
+      var w = Math.min(1, v / 0.7);                                // in the air for 0.7 of a step, then a short stand
+      n.x = a.x + (b.x - a.x) * w; n.z = g.z;
+      n.h = sc.k < rows + 1 ? PI / 2 : (sc.k > rows + 1 ? -PI / 2 : PI / 2 + PI * w);
+      sc.air = Math.sin(w * PI); sc.one = b.row >= 0 && L.play.hopRows[b.row] === 1;
+      if (v >= 1) { sc.k++; sc.t = 0; sc.air = 0; if (sc.k > total) n.scr = null; }
+    }
+    n.y = L.surfaceY(n.x, n.z, 0);
+  }
+  // the grid whose start spot is within d of (x, z), or null
+  B.hopNear = function (x, z, d) {
+    var l = L.play.hopscotch;
+    for (var i = 0; i < l.length; i++) if (Math.hypot(l[i].x - HOP_BACK - x, l[i].z - z) < d) return l[i];
+    return null;
+  };
+  B.hopStart = function (g, x, z, h) {
+    var p = P.player();
+    return { stT: 'hopscotch', stO: g, stI: 0, scr: { type: 'hopscotch', g: g, k: 0, t: 0, sx: x, sz: z, air: 0, one: false }, x: x, y: L.surfaceY(x, z, 0), z: z, h: h, s: p.s, sit: 0, moving: false, back: { x: g.x - HOP_BACK, z: g.z } };
+  };
 
   // ----- the player on a swing or the slide: a stand-in (r) is run through the children's own script, so the motion, the reservation and the release are theirs
   // the nearest free swing seat within d of (x, z), or -1; .taken = a seat that close is in use.  The player cannot walk into the area under a swing frame (layout.js, 2 m to each side),
@@ -847,6 +883,8 @@
     if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;
+    } else if (scr.type === 'hopscotch') {                          // arms out for balance; on a single square the right foot is held up behind
+      if (scr.k > 0) { armsOut(-0.25, -0.25); T.zL = 0.55 + 0.35 * scr.air; T.zR = -T.zL; T.jy = 0.26 * scr.air; T.hp = 0.2; if (scr.one) { T.kR = 1.7; T.lR = 0.15; } else T.kL = T.kR = 0.35 * (1 - scr.air); }
     } else {
       ph = scr.ph;
       if (ph === 1) { cc = scr.t * 5.5; armsOut(-2.5 + Math.sin(cc) * 0.5, -2.5 - Math.sin(cc) * 0.5); T.lL = -Math.sin(cc) * 0.7; T.lR = Math.sin(cc) * 0.7; T.kL = 1.2 * Math.max(0, -T.lL); T.kR = 1.2 * Math.max(0, -T.lR); T.hp = -0.2; }

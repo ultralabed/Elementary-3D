@@ -298,7 +298,7 @@
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : 'Sit'));
+      var sl = Pl.ride && Pl.ride.type === 'hopscotch' ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : 'Sit')));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;

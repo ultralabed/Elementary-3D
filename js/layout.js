@@ -438,7 +438,10 @@
     swingSets: [{ x: -4, z: -66, w: 7.2, seats: [-2.4, 0, 2.4] }, { x: -14, z: -60, w: 4.6, seats: [-1.2, 1.2] }, { x: -4.5, z: -57.5, w: 4.6, seats: [-1.2, 1.2] }],
     dome: { x: -13, z: -50, r: 2.2 },   // climbing dome
     riders: [{ x: 3, z: -48 }, { x: 5.5, z: -51.5 }, { x: 3, z: -55 }],
-    benches: [{ x: -26, z: -41, rot: 0 }, { x: 1, z: -40.5, rot: 0 }, { x: 7.5, z: -62, rot: Math.PI / 2 }]
+    benches: [{ x: -26, z: -41, rot: 0 }, { x: 1, z: -40.5, rot: 0 }, { x: 7.5, z: -62, rot: Math.PI / 2 }],
+    // hopscotch: two painted grids by the school side of the playground, hopped along +X.  x = the near edge of square 1;
+    // rows = squares side by side in each row (1: hop on one foot, 2: land with both); size = one square
+    hopscotch: [{ x: -22.6, z: -40.3 }, { x: -11, z: -40.3 }], hopRows: [1, 1, 2, 1, 2, 1], hopSize: 0.65
   };
   var P = L.play;
   L.addBox(P.tower.x - 1.4, P.tower.z - 1.4, P.tower.x + 1.4, P.tower.z + 1.4, true);

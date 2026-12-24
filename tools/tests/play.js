@@ -1,4 +1,4 @@
-// The player on the swings and the slide (key C, or the touch button).
+// The player on the swings, the slide and the hopscotch grids (key C, or the touch button).
 //   node tools/tests/play.js <root> [outdir for screenshots] [seed=0]
 // Quiet playground (game minute 600): get on a swing, swing 6 s, get off by C and by a walk key; ride the slide; time jump and
 // teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
@@ -115,6 +115,32 @@ lib.main(async ({ open, args }) => {
   check(ride.end < 0.05 && ride.ground && ride.sit === 0 && ride.pose === 0, 'slide end: ' + JSON.stringify(ride));
   check(ride.top >= PLATFORM[0] && ride.top <= PLATFORM[1], 'slide top ' + ride.top);
   check(ride.move < 0.3 && ride.camStep < 0.3, 'a jump in the slide ride: player ' + ride.move + ' camera ' + ride.camStep);
+
+  // ------------------------------------------------------------ hopscotch
+  for (let gi = 0; gi < 2; gi++) {
+    await ev(gi => { const g = T.L.play.hopscotch[gi]; T.C.debug.teleport(g.x - 0.6, g.z + 0.3, 0); T.C.debug.setYaw(-1.2, 0.55, 5); T.frames(10); }, gi);
+    s = await ev(() => T.state());
+    console.log(JSON.stringify({ step: 'start of hopscotch ' + gi, ...s }));
+    check(s.hint === 'Press C to hop' && s.shown === s.hint, 'hop hint: ' + JSON.stringify([s.hint, s.shown]));
+    await ev(() => { T.P.touch = true; T.frames(5); });
+    check((await ev(() => T.P.seatHint)) === 'Tap Hop', 'touch hop hint');
+    await ev(() => { T.P.touch = false; T.frames(5); });
+    await press();
+    if (!gi) { await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.k === 2 && k.r.scr.air > 0.8) break; T.frames(1); } }); await shot('hop.png'); }
+    const h = await ev(gi => {
+      const g = T.L.play.hopscotch[gi]; let i = 0, far = 0, side = 0, top = 0, one = 0, both = 0;
+      while (T.P.ride && i < 300) { T.frames(1); i++; far = Math.max(far, T.P.x - g.x); side = Math.max(side, Math.abs(T.P.z - g.z)); top = Math.max(top, T.me.jy); if (T.me.kR > 1) one++; if (T.me.jy < 0.05 && T.me.kR < 0.6 && T.me.wL > 0.9) both++; }
+      T.frames(20);
+      return { secs: i * 0.05, far, side, top, one, both, end: Math.hypot(T.P.x - (g.x - 0.3), T.P.z - g.z), ground: T.ground(), pose: T.me.wL + T.me.kR + T.me.jy };
+    }, gi);
+    console.log(JSON.stringify({ step: 'hopped ' + gi, ...h }));
+    check(h.far > 3.4 && h.top > 0.15 && h.one > 10 && h.both > 0, 'hopscotch motion: ' + JSON.stringify(h));
+    check(h.end < 0.05 && h.ground && h.pose < 0.02 && h.secs < 12, 'hopscotch end: ' + JSON.stringify(h));
+  }
+  // a walk key stops it
+  await press(); await ev(() => T.frames(30)); await pg.keyboard.down('KeyS'); await ev(() => T.frames(3)); await pg.keyboard.up('KeyS');
+  e = await ev(() => { T.frames(20); return { ride: T.P.ride, ground: T.ground(), pose: T.me.wL + T.me.kR + T.me.jy }; });
+  check(!e.ride && e.ground && e.pose < 0.02, 'walk key out of hopscotch: ' + JSON.stringify(e));
 
   // ------------------------------------------------------------ time jump and teleport while riding
   for (const how of ['setTime', 'teleport', 'slide + setTime']) {

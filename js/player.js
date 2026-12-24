@@ -155,6 +155,7 @@
     if (Pl.level) return;
     var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
     if (sw.i >= 0) startRide(sw.i);
+    else if (S.behavior.hopNear(Pl.x, Pl.z, SEAT_R)) startHop(S.behavior.hopNear(Pl.x, Pl.z, SEAT_R));
     else if (S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) { if (S.behavior.slideBusy()) { Pl.ride = { type: 'wait', r: null }; Pl.seatHint = 'Wait for your turn on the slide'; } else startRide(-1); }
     else if (sw.taken && S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4);
   };
@@ -164,11 +165,12 @@
     if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
     else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
+    else if (!Pl.level && S.behavior.hopNear(Pl.x, Pl.z, SEAT_R)) act = 'hop';
     Pl.act = act || 'sit';
     Pl.seatHint = act ? (Pl.touch ? 'Tap ' + act.charAt(0).toUpperCase() + act.slice(1) : 'Press C to ' + act) : '';
   }
 
-  // ---------------------------------------------------------------- swing and slide
+  // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
   var posed = false, anchor = { x: 0, y: 0, z: 0 };
   function startRide(i) {
@@ -177,8 +179,14 @@
     if (r.stO) { anchor.x = r.stO.x; anchor.z = r.stO.z; anchor.y = 0.61 - 0.37 * r.s; }      // the seat at rest
     Pl.seatHint = i < 0 ? '' : (Pl.touch ? 'Tap Stand to get off' : 'Press C to get off');
   }
+  function startHop(g) {
+    var r = S.behavior.hopStart(g, Pl.x, Pl.z, Pl.heading);
+    Pl.ride = { type: 'hopscotch', r: r };
+    Pl.seatHint = Pl.touch ? 'Tap Stop to stop hopping' : 'Press C to stop hopping';
+  }
   function leaveRide() {
     if (Pl.ride.type === 'wait') { Pl.ride = null; Pl.seatHint = ''; }
+    else if (Pl.ride.type === 'hopscotch') { Pl.ride = null; Pl.seatHint = ''; hintT = 0; }          // stops where they are
     else if (Pl.ride.type === 'swing') { Pl.ride.r.scr.ending = true; Pl.seatHint = ''; }        // slows down, then steps off (the slide runs to its end)
   }
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
@@ -196,7 +204,7 @@
   // false = not riding any more, walk as usual
   function rideStep(dt) {
     var k = Pl.ride, r = k.r, speed = 0;
-    if (walkOff() && (k.type === 'wait' || (k.type === 'swing' && !r.scr.ending))) leaveRide();
+    if (walkOff() && (k.type === 'wait' || k.type === 'hopscotch' || (k.type === 'swing' && !r.scr.ending))) leaveRide();
     if (!Pl.ride) return false;
     if (k.type === 'wait') {
       if (!S.behavior.slideBusy()) { startRide(-1); return rideStep(dt); }

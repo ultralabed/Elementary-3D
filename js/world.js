@@ -554,6 +554,7 @@
     flat(g, z.x0, z.z0, z.x1, z.z1, 0.07, '#D2A878');                        // wood chips
     flat(g, z.x0, z.z0, z.x1, z.z0 + 0.3, 0.1, '#8C6B4A'); flat(g, z.x0, z.z1 - 0.3, z.x1, z.z1, 0.1, '#8C6B4A');
     flat(g, z.x0, z.z0, z.x0 + 0.3, z.z1, 0.1, '#8C6B4A'); flat(g, z.x1 - 0.3, z.z0, z.x1, z.z1, 0.1, '#8C6B4A');
+    P.hopscotch.forEach(function (h) { hopscotch(g, h); });
     // slide tower: 4 posts, platform, roof, ladder, slide
     var t = P.tower, red = L.schoolColor;
     [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]].forEach(function (c) { box(ly, t.x + c[0], 1.9, t.z + c[1], 0.2, 3.8, 0.2, '#3E8EDE'); });
@@ -608,6 +609,24 @@
     });
     // benches
     P.benches.forEach(function (b) { bench(ly, b.x, b.z, b.rot); });
+  }
+  // one hopscotch grid: coloured squares with white edges and numbers (flat ground paint, merged with the rest of the ground)
+  // the numbers are read by somebody facing +X: segments in (right = +Z, up = +X), as on a seven-segment clock
+  var SEG = { a: [-0.09, 0.14, 0.09, 0.19], b: [0.07, 0, 0.12, 0.17], c: [0.07, -0.17, 0.12, 0], d: [-0.09, -0.19, 0.09, -0.14], e: [-0.12, -0.17, -0.07, 0], f: [-0.12, 0, -0.07, 0.17], g: [-0.09, -0.025, 0.09, 0.025] };
+  var DIGITS = ['bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg'];
+  function hopscotch(g, h) {
+    var P = L.play, S0 = P.hopSize, num = 0, cols = ['#E8604C', '#3E8EDE', '#4CB86B', '#F2A320'];
+    P.hopRows.forEach(function (cnt, i) {
+      for (var k = 0; k < cnt; k++) {
+        var x0 = h.x + i * S0, z0 = h.z + (k - cnt / 2) * S0;
+        flat(g, x0, z0, x0 + S0, z0 + S0, 0.105, '#FFFFFF');
+        flat(g, x0 + 0.05, z0 + 0.05, x0 + S0 - 0.05, z0 + S0 - 0.05, 0.11, cols[num % 4]);
+        var cx = x0 + S0 / 2, cz = z0 + S0 / 2;
+        DIGITS[num].split('').forEach(function (c) { var q = SEG[c]; flat(g, cx + q[1], cz + q[0], cx + q[3], cz + q[2], 0.115, '#FFFFFF'); });
+        num++;
+      }
+    });
+    flat(g, h.x - 0.62, h.z - 0.33, h.x - 0.54, h.z + 0.33, 0.11, '#FFFFFF');      // the start line
   }
   function bench(ly, x, z, rot) {           // low: never cut away
     var P = yaw(x, z, rot || 0);
