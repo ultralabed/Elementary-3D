@@ -191,7 +191,7 @@
   }
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
   Pl.stopRide = function () {
-    var k = Pl.ride; Pl.ride = null; Pl.camW = 0;
+    var k = Pl.ride; Pl.ride = null; Pl.camW = 0; lift = 0;
     if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
     if (!k) return;
     Pl.seatHint = '';
@@ -293,6 +293,22 @@
     S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
 
+  // Phone held upright: on a swing, the slide or hopscotch the touch buttons (their top is Pl.btnTop, a part of the screen
+  // height, hud.js) must not lie over the player, also with the camera from the side.  The camera tilts down until the
+  // player's feet show above the buttons; on the swing it also stands far enough back that the whole arc is in the picture.
+  // Sideways, and with a keyboard, nothing changes.
+  var lift = 0, FEET = 0.35, CLEAR = 0.02, HIGHEST = 0.3;      // the feet hang this far under Pl.y / the seat; screen parts
+  var SWING_HALF = 2.4;      // m to either side of the swing's rest point that the picture must hold
+  function tanHalf(camera) { return Math.tan(camera.fov * Math.PI / 360); }
+  function liftCamera(camera, feetY, px, pz, dt) {
+    var on = Pl.touch && camera.aspect < 1 && Pl.btnTop && Pl.ride && Pl.ride.type !== 'wait';
+    lift += ((on ? 1 : 0) - lift) * Math.min(1, dt * 3); if (lift < 0.002) { lift = 0; return; }
+    var cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    var down = Math.atan2(cy - tgt.y, Math.hypot(tgt.x - cx, tgt.z - cz)), feet = Math.atan2(cy - feetY + FEET, Math.hypot(px - cx, pz - cz));
+    var at = Math.max(HIGHEST, Pl.btnTop - CLEAR), want = Math.atan((2 * at - 1) * tanHalf(camera));
+    camera.rotateX(-Math.max(0, feet - down - want) * lift);
+  }
+
   var tgt = new THREE.Vector3();
   // Third-person camera at a FIXED distance: walls never shorten it, tilt it or switch the
   // view.  Whatever stands between camera and player is cut away in the shaders instead
@@ -310,7 +326,9 @@
     }
     var w = Pl.camW, px = Pl.x + (anchor.x - Pl.x) * w, pz = Pl.z + (anchor.z - Pl.z) * w;
     var head = Pl.y + (anchor.y - Pl.y) * w + 1.25, cd = Pl.camDist, pitch = clamp(Pl.pitch, 0.03, 1.3);
+    if (lift) cd += Math.max(0, SWING_HALF / (tanHalf(camera) * camera.aspect) - cd) * lift * w;
     camera.position.set(px + Math.sin(Pl.yaw) * Math.cos(pitch) * cd, Math.max(0.45, head + Math.sin(pitch) * cd), pz + Math.cos(Pl.yaw) * Math.cos(pitch) * cd);
     tgt.set(px, head - 0.1, pz); camera.lookAt(tgt);
+    liftCamera(camera, head - 1.25, px, pz, dt);
   };
 })();

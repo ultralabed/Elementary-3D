@@ -171,6 +171,7 @@
     if (H.big) return;
     var r = el.minimap.getBoundingClientRect();
     box.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
+    S.player.btnTop = box.getBoundingClientRect().top / window.innerHeight;      // player.js keeps the player above this on an upright phone
   }
   H.layoutButtons = layoutButtons;
 
