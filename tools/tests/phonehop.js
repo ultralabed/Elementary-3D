@@ -2,7 +2,7 @@
 // the whole grid there and back, then hop again and tap Stop half way. The prompt above the buttons and the Hop / Stop
 // button are also checked: the prompt covers no button, box or mini-map, and a finger on the button reaches the button.
 // Then at recess, with children in line: walk up, tap Hop, wait for the turn ("Wait your turn"), hop; again, and leave the
-// line with Stop while waiting.
+// line with Stop while waiting.  Last, the player's ball: walk up to it, tap Pick up, then Throw.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -148,5 +148,35 @@ lib.main(async ({ open, args }) => {
     log({ step: 'left the line with Stop', ...s, ...after });
     check(!s.ride && s.button !== 'Stop' && s.pose < 0.02 && !/Wait|hopping/.test(s.prompt) && !after.inLine && after.hops >= 1 && after.moved < 0.01, 'leaving the line: ' + JSON.stringify([s, after]));
     await shot('left');
+
+    // ------------------------------------------------ the ball by the basketball court: walk up, Pick up, Throw
+    await ev(back => {
+      T.C.debug.setTime(10); const b = T.ball = T.C.behavior.playerBall();
+      T.C.debug.teleport(b.x, b.z + back, 0); T.C.debug.setYaw(0, 0.55, 6); T.frames(10);
+    }, START_BACK);
+    await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+    await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Pick up') { T.frames(1); i++; } });
+    await touch('touchEnd');
+    await ev(() => T.frames(10));
+    s = await ev(() => T.state());
+    log({ step: 'walked to the ball', ...s });
+    check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the ball: ' + JSON.stringify(s));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    await tapSit();
+    await ev(() => T.frames(10));
+    s = await ev(() => T.state());
+    const held = await ev(() => T.ball.held);
+    log({ step: 'picked up', held, ...s });
+    check(held && s.button === 'Throw' && s.enabled && s.prompt === 'Tap Throw', 'Pick up: ' + JSON.stringify([held, s]));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    await shot('ball-held');
+    await tapSit();
+    const thrown = await ev(() => { T.frames(12); return { held: T.ball.held, mov: T.ball.mov, away: +Math.hypot(T.ball.x - T.P.x, T.ball.z - T.P.z).toFixed(2) }; });
+    await shot('ball-thrown');
+    const rest = await ev(() => { let i = 0; while (T.ball.mov && i < 300) { T.frames(1); i++; } T.frames(10); return { mov: T.ball.mov, away: +Math.hypot(T.ball.x - T.P.x, T.ball.z - T.P.z).toFixed(2) }; });
+    log({ step: 'thrown', ...thrown, rest });
+    check(!thrown.held && thrown.mov && thrown.away > 1.5 && !rest.mov && rest.away > 5, 'Throw: ' + JSON.stringify([thrown, rest]));
   }
 });

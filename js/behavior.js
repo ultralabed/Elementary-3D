@@ -65,6 +65,7 @@
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
+    B.ballReset();
     L.classes.forEach(function (cl) { cl.dl = null; });
     drinkReset(); cuReset();
   };
@@ -698,6 +699,42 @@
       }
     }
     lpx = px; lpz = pz; lpl = plevel;
+    myBallStep(dt, px, pz);
+  };
+
+  // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown, and
+  // bounces and rolls like the loose balls; it uses a spare slot of the shared ball mesh (no extra draw call)
+  var MB_HOME = { x: 34, z: -43 }, MB_SIZE = 1.3, MB_LIFT = 0.07, PICK_R = 1.3, THROW_V = 5, THROW_UP = 3.6, BOUNCE_KEEP = 0.75;      // MB_LIFT: onto the court surface; BOUNCE_KEEP: of the ground speed at each bounce
+  var mine = { k: 16, x: MB_HOME.x, y: LR, z: MB_HOME.z, vx: 0, vy: 0, vz: 0, mov: false, held: false, cool: 0, home: MB_HOME };
+  function myBallDraw() { P.setBall(mine.k, mine.x, mine.y + (mine.held ? 0 : MB_LIFT), mine.z, MB_SIZE); }
+  function myBallStep(dt, px, pz) {
+    var n, h, t, vy;
+    if (mine.held) {                                    // in the player's hands, in front of the chest
+      var p = P.player(), f = 0.14 * p.s + 0.2;
+      mine.x = p.x + Math.sin(p.h) * f; mine.z = p.z + Math.cos(p.h) * f; mine.y = p.y + 0.61 * p.s + p.jy;
+    } else if (mine.mov) {
+      n = Math.min(80, Math.max(Math.ceil(dt / LSTEP), Math.ceil(Math.hypot(mine.vx, mine.vz) * dt / 0.2))); h = dt / n;
+      for (t = 0; t < n && mine.mov; t++) {
+        vy = mine.vy; looseStep(mine, h);
+        if (vy < -1.2 && mine.vy > 0) { mine.vx *= BOUNCE_KEEP; mine.vz *= BOUNCE_KEEP; }
+      }
+    } else if (Math.hypot(mine.x - MB_HOME.x, mine.z - MB_HOME.z) > 60 && Math.hypot(mine.x - px, mine.z - pz) > 40) looseHome(mine);
+    myBallDraw();
+  }
+  B.playerBall = function () { return mine; };
+  B.ballReset = function () { mine.held = false; looseHome(mine); myBallDraw(); };
+  // lying still within reach of (x, z), no wall between
+  B.ballNear = function (x, z) {
+    return !mine.held && !mine.mov && Math.hypot(mine.x - x, mine.z - z) < PICK_R && L.rayWall(x, 0.6, z, mine.x, 0.6, mine.z, 0, 0) >= 1;
+  };
+  B.ballPick = function () { mine.held = true; mine.mov = false; };
+  // thrown the way the player faces; a running throw goes further
+  B.ballThrow = function (x, z, h, speed) {
+    var sx = x + Math.sin(h) * 0.4, sz = z + Math.cos(h) * 0.4, v = THROW_V + 0.3 * speed;
+    if (L.rayWall(x, 0.9, z, sx, 0.9, sz, 0, 0) < 1) { sx = x; sz = z; }      // (nose to a wall: not through it)
+    mine.held = false; mine.x = sx; mine.z = sz; mine.y = 0.9;
+    looseKick(mine, Math.sin(h) * v, Math.cos(h) * v, 0); mine.vy = THROW_UP;      // (vy 0: looseKick leaves the height alone)
+    myBallDraw();
   };
   B.looseBalls = function () { return loose; };
   B.kickLoose = function (i, vx, vz, vy) { var b = loose[i]; if (b) looseKick(b, vx, vz, vy || 0); };
@@ -931,6 +968,8 @@
   function ridePose(scr, t) {
     var ph, cc;
     if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
+    else if (scr.type === 'carry') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }       // both hands on the ball
+    else if (scr.type === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
       armsOut(-2.1, -2.1); T.zL = 0.12; T.zR = -0.12; T.lL = T.lR = 0.55 * vel * (sd.amp > 0.3 ? 1 : 0.2); T.ln = -sd.th * 0.4; T.hp = -0.1;

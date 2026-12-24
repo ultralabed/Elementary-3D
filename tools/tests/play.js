@@ -1,9 +1,10 @@
-// The player on the swings, the slide and the hopscotch grids (key C, or the touch button).
+// The player on the swings, the slide and the hopscotch grids, and with the ball (key C, or the touch button).
 //   node tools/tests/play.js <root> [outdir for screenshots] [seed=0]
 // Quiet playground (game minute 600): get on a swing, swing 6 s, get off by C and by a walk key; ride the slide; time jump and
 // teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
 // the player waits behind a child who has just started up the ladder, and the children wait behind the player; at each
-// hopscotch grid 2 to 4 children line up and hop in turn.
+// hopscotch grid 2 to 4 children line up and hop in turn. The ball: pick up, carry, throw, bounce and stop, back in place
+// after a time jump or when carried indoors.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -157,6 +158,44 @@ lib.main(async ({ open, args }) => {
     console.log(JSON.stringify({ step: how + ' while riding', ...e }));
     check(e.was && !e.ride && e.free && e.ground && e.later, how + ' while riding: ' + JSON.stringify(e));
   }
+
+  // ------------------------------------------------------------ the player's ball by the basketball court
+  await ev(() => { T.C.debug.setTime(10); const b = T.ball = T.C.behavior.playerBall(); T.home = [b.x, b.z]; T.C.debug.teleport(b.x, b.z + 1, 0); T.P.heading = Math.PI; T.C.debug.setYaw(0, 0.4, 5); T.frames(10); });
+  s = await ev(() => T.state());
+  console.log(JSON.stringify({ step: 'beside the ball', ...s }));
+  check(s.hint === 'Press C to pick up' && s.shown === s.hint, 'ball hint: ' + JSON.stringify([s.hint, s.shown]));
+  await ev(() => { T.P.touch = true; T.frames(5); });
+  check((await ev(() => T.P.seatHint)) === 'Tap Pick up', 'touch pick up hint');
+  await ev(() => { T.P.touch = false; T.frames(5); });
+  await press(); await ev(() => T.frames(10));
+  // carried along when walking
+  await pg.keyboard.down('KeyW'); await ev(() => T.frames(10)); await pg.keyboard.up('KeyW');
+  const c = await ev(() => { T.frames(10); const b = T.ball; return { held: b.held, from: +Math.hypot(T.P.x - T.home[0], T.P.z - T.home[1]).toFixed(2), off: +Math.hypot(b.x - T.P.x, b.z - T.P.z).toFixed(2), up: +(b.y - T.P.y).toFixed(2), arms: T.me.wL + T.me.wR, hint: T.P.seatHint }; });
+  console.log(JSON.stringify({ step: 'carrying the ball', ...c }));
+  check(c.held && c.from > 1.5 && c.off < 0.6 && c.up > 0.3 && c.up < 1 && c.arms > 1.9 && c.hint === 'Press C to throw', 'carrying: ' + JSON.stringify(c));
+  await ev(() => { T.C.debug.setYaw(1.2, 0.2, 4); T.frames(20); }); await shot('ball_carry.png');
+  await press();
+  await ev(() => { T.C.debug.setYaw(1.35, 0.3, 9); T.frames(9); }); await shot('ball_fly.png');
+  const f = await ev(() => {
+    const b = T.ball, from = [T.P.x, T.P.z]; let i = 0, top = b.y, bounces = 0, vy = b.vy, offered = 0;
+    while (b.mov && i < 300) { T.frames(1); i++; top = Math.max(top, b.y); if (vy < 0 && b.vy > 0) bounces++; vy = b.vy; if (b.mov && T.P.seatHint === 'Press C to pick up') offered++; }
+    T.frames(20);
+    return { secs: i * 0.05 + 0.45, far: +Math.hypot(b.x - from[0], b.z - from[1]).toFixed(2), ahead: +(from[1] - b.z).toFixed(2), top: +top.toFixed(2), bounces, y: +b.y.toFixed(2), mov: b.mov, held: b.held, arms: T.me.wL + T.me.wR, offered, hint: T.P.seatHint };
+  });
+  console.log(JSON.stringify({ step: 'thrown', ...f }));
+  check(!f.mov && !f.held && f.ahead > 5 && f.far < 20 && f.top > 1.3 && f.bounces >= 2 && f.y < 0.13 && f.arms === 0 && !f.offered && f.secs < 8 && f.hint === '', 'throw: ' + JSON.stringify(f));
+  // picked up where it stopped; a time jump puts it back
+  await ev(() => { const b = T.ball; T.C.debug.teleport(b.x, b.z + 0.9, 0); T.frames(5); });
+  await press();
+  const again = await ev(() => { T.frames(5); const held = T.ball.held; T.C.debug.setTime(10.5); T.frames(5); return { held, after: T.ball.held, home: Math.hypot(T.ball.x - T.home[0], T.ball.z - T.home[1]), arms: T.me.wL + T.me.wR }; });
+  console.log(JSON.stringify({ step: 'picked up again, time jump', ...again }));
+  check(again.held && !again.after && again.home === 0 && again.arms === 0, 'ball after a time jump: ' + JSON.stringify(again));
+  // it does not go indoors
+  await ev(() => { T.C.debug.teleport(T.home[0], T.home[1] + 1, 0); T.frames(5); });
+  await press();
+  const door = await ev(() => { T.frames(5); const held = T.ball.held; T.C.debug.teleport(-35, 3.5, 0); T.frames(5); return { held, inside: T.P.inside, after: T.ball.held, home: Math.hypot(T.ball.x - T.home[0], T.ball.z - T.home[1]), toast: T.toast() }; });
+  console.log(JSON.stringify({ step: 'carried indoors', ...door }));
+  check(door.held && door.inside && !door.after && door.home === 0 && /ball stays outside/.test(door.toast), 'ball indoors: ' + JSON.stringify(door));
 
   // ------------------------------------------------------------ recess
   await ev(() => { T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0); });

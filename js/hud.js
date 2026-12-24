@@ -188,7 +188,7 @@
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
     // talk prompt
     var near = info.nearNpc;
-    var want = bubbleNpc ? '' : (near && !(pl.ride && pl.ride.type === 'hopscotch') ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
+    var want = bubbleNpc ? '' : (near && !(pl.ride && pl.ride.type === 'hopscotch') && !(pl.seatHint && (pl.act === 'throw' || pl.act === 'pick up')) ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {

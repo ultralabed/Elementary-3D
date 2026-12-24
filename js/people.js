@@ -531,7 +531,7 @@
   // balls (props shared by games and PE): written by behavior.js
   var BALLS = 28;
   P.BALLS = BALLS;
-  P.setBall = function (k, x, y, z) { wm(parts.ball.instanceMatrix.array, k * 16, x, y, z, 0, 0, 0, 1, 1, 1, 1); };
+  P.setBall = function (k, x, y, z, sc) { wm(parts.ball.instanceMatrix.array, k * 16, x, y, z, 0, 0, 0, 1, sc || 1, sc || 1, sc || 1); };
   P.hideBall = function (k) { wz0(parts.ball.instanceMatrix.array, k * 16); };
 
   // ---- the custodian's cart (drawing only: nobody collides with it).  Where the cart IS (held by him, or parked at the pose of its place) is worked out in behavior.js (B.cartHeld / B.cartPark);

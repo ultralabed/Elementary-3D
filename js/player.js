@@ -151,6 +151,9 @@
   Pl.on.sit = function () {
     if (Pl.ride) { leaveRide(); return; }
     if (Pl.seat) { standUp(); return; }
+    var B = S.behavior;
+    if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed); throwT = THROW_TIME; hintT = 0; return; }
+    if (!Pl.level && B.ballNear(Pl.x, Pl.z)) { B.ballPick(); hintT = 0; return; }
     var sp = findSeat(); if (sp) { sitDown(sp); return; }
     if (Pl.level) return;
     var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
@@ -162,7 +165,9 @@
   // what C would start where the player stands: the prompt text and the touch button's label
   function rideHint() {
     var act = '';
-    if (findSeat()) act = 'sit';
+    if (S.behavior.playerBall().held) act = 'throw';
+    else if (!Pl.level && S.behavior.ballNear(Pl.x, Pl.z)) act = 'pick up';
+    else if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
     else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
     else if (!Pl.level && S.behavior.hopNear(Pl.x, Pl.z, SEAT_R)) act = 'hop';
@@ -173,6 +178,7 @@
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
   var posed = false, anchor = { x: 0, y: 0, z: 0 };
+  var THROW_TIME = 0.35, throwT = 0, CARRY = { type: 'carry' }, THROW = { type: 'throw' };      // arm poses with the ball
   function startRide(i) {
     var r = S.behavior.rideStart(i, Pl.x, Pl.z, Pl.heading);
     Pl.ride = { type: r.stT, r: r };
@@ -192,7 +198,7 @@
   }
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
   Pl.stopRide = function () {
-    var k = Pl.ride; Pl.ride = null; Pl.camW = 0; lift = 0;
+    var k = Pl.ride; Pl.ride = null; Pl.camW = 0; lift = 0; throwT = 0;
     if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
     if (!k) return;
     Pl.seatHint = '';
@@ -258,7 +264,9 @@
     var hold = Pl.ride && Pl.ride.type === 'swing' && Pl.ride.r.scr.ph < 3 ? 1 : 0;
     Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
     if (Pl.ride && rideStep(dt)) return;
-    if (posed) posed = S.behavior.ridePose(S.people.player(), null, dt);
+    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : null);
+    if (throwT > 0) throwT -= dt;
+    if (arms || posed) posed = S.behavior.ridePose(S.people.player(), arms, dt);
     if (Pl.seat && seatStep(dt)) {
       Pl.moving = false; Pl.speed = 0; Pl.running = false;
       lastX = Pl.x; lastZ = Pl.z;
@@ -291,6 +299,9 @@
     } else { Pl.speed = 0; Pl.moving = false; }
     L.surface(Pl);
     Pl.inside = L.insideBuilding(Pl.x, Pl.z, Pl.level);
+    if (Pl.inside && S.behavior.playerBall().held) {      // the ball is an outdoor ball
+      S.behavior.ballReset(); hintT = 0; if (S.hud) S.hud.toast('The ball stays outside \u2014 it is back by the court', 2.6);
+    }
     if ((hintT -= dt) <= 0) { hintT = 0.2; rideHint(); }
     S.people.setPlayer(Pl.x, Pl.z, Pl.heading, Pl.moving, Pl.running ? 1.2 : 0.9, !(Pl.fp || Pl.hideAvatar), Pl.phase, Pl.y, Pl.level, Pl.speed, dt, 0);
   };
