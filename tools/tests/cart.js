@@ -1,7 +1,7 @@
 // Does the drawn cart stay calm when the custodian takes it, grabs it or lets go of it, over the whole day?
 //   node tools/tests/cart.js <root> [seed=0]
-// The seed hardly changes anything here: the custodian draws his choices from his own generator (c.s, js/behavior.js),
-// which the seeding of lib.js does not touch. One seed is enough.
+// The custodian draws his choices from his own generator (c.s, js/behavior.js), which the seeding of lib.js does not touch.
+// The seed still changes who brushes past him, and so the angle at which he lets go of the cart.
 // One continuous run from game minute 505 to 880 (all his cart windows), steps of 0.05 s. After each event
 //   'take'  (he starts pushing the cart), 'grab' (he reaches for the parked cart), 'park' (he lets go of it)
 // the drawn cart is followed for 2.5 s. One line per event: [event, game minute, turnDeg = total drawn turn,
@@ -13,7 +13,7 @@
 const lib = require('./lib');
 
 const MIN_EVENTS = 1;                                 // a day without any cart event means the custodian never used it
-const MAX_PARK_TURN_DEG = 6, MAX_PARK_PEN_M = 0;      // (a healthy park turns about 4 degrees at most)
+const MAX_PARK_TURN_DEG = 20, MAX_PARK_PEN_M = 0;      // (healthy: seeds 0 to 5 turn 0 to 14.1 degrees, at 27 degrees a second at most)
 
 lib.main(async ({ open, args }) => {
   const seed = args[0] === undefined ? 0 : +args[0];

@@ -222,7 +222,7 @@
   // The matrices are still written to one fixed slot per character (above), but those meshes draw nothing (count 0, never
   // uploaded again). Each has a child mesh, and every frame the slots of the characters in view are copied to the front of it
   // and only that many are drawn. Zeroed slots (hidden people, no tray, no backpack) are left out too. No extra draw calls.
-  var VIEW_R = 3, VIEW_FAR = 140;      // metres: margin round a person (arms, tray, a shadow reaching into the picture); beyond VIEW_FAR a person is a few pixels high
+  var VIEW_R = 3, VIEW_FAR = 140;      // metres: margin round a person (arms, tray, a shadow reaching into the picture); beyond VIEW_FAR people indoors are left out (those outdoors stay: a whole class on the field going away at once shows)
   var packed = null, PACK_PER = { body: 1, head: 1, hair: 1, eyes: 2, armL: 1, armR: 1, legL: 1, legR: 1, shin: 2, forearm: 2, pack: 1, tray: 1, tuft: 0 };
   var frustum = null, viewM = null, viewS = null, capOwner = null, tuftN = 0, seenList = null, seen = 0;
   function makePacked() {
@@ -245,7 +245,7 @@
     return true;
   }
   function inView(n, cx, cz) {
-    var dx = n.x - cx, dz = n.z - cz; if (dx * dx + dz * dz > VIEW_FAR * VIEW_FAR) return false;
+    var dx = n.x - cx, dz = n.z - cz; if (dx * dx + dz * dz > VIEW_FAR * VIEW_FAR && L.insideBuilding(n.x, n.z, n.level)) return false;
     viewS.center.set(n.x, n.y + 0.8, n.z); return frustum.intersectsSphere(viewS);
   }
   function packDraw() {
@@ -1177,7 +1177,7 @@
         var lim = b[nb][0] + HAND_LATE - wn;
         if (t >= lim) return 'escort:door';
         if (n.ctx === 'recess' && n.node >= 0 && !othersIn(n)) {      // the last adult in her yard: she goes only when her children are out of it (lim still holds)
-          if (noneAfter(cl) && t >= b[nb][0] + HAND_LATE - walk - CALL_MAX) lastWatch(n, cl, nb, lim);
+          if (noneAfter(cl) && t >= b[nb][0] + HAND_LATE - walk - CALL_MAX) lastWatch(n, cl, nb, lim, b[nb][0] + HAND_LATE);
           if (!yardClear(cl)) return null;
         }
         return zoneGone(cl, nb) ? 'escort:door' : null;
@@ -1334,10 +1334,14 @@
     }
     return mx;
   }
-  function lastWatch(n, cl, nb, lim) {
-    var post = nav.spots['post:' + cl.students[0].recessZone][0], need;
+  function lastWatch(n, cl, nb, lim, late) {
+    var post = nav.spots['post:' + cl.students[0].recessZone][0], te = nav.dline[cl.id].tspot.i, need;
     if (n.dest !== post) { goTo(n, post, 0); n.spdF = 1; }
     n.wanderAt = clock.now + 2;      // (no new patrol leg)
+    if (n.path) {      // still on her way to the post: from a far corner her own limit comes minutes too soon and grows as she walks, so the children are called by the limit she will have at the post
+      if (lenCache[post.i * 4096 + te] === undefined && routeBudget <= 0) return;
+      lim = Math.max(lim, late - routeLen(post.i, te) / (STAFF_SPD * ESCORT_SPD * n.speedMul) * clock.minPerSec * 1.3);
+    }
     if (clock.t < lim - CALL_MAX) return;
     need = outMinutes(cl, nb);
     if (need >= 0 && clock.t >= lim - Math.min(CALL_MAX, need + CALL_MARGIN)) callIn(n);

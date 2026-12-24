@@ -4,7 +4,7 @@
 const lib = require('./lib');
 lib.main(async ({ open }) => {
   const pg = await open(0, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
-  const scenes = [['classroom', 9.5, -35, 3.5], ['cafeteria', 11.2, -6, 26], ['playground', 11.5, -10, -55], ['front', 7.75, 2, 58], ['afternoon', 15.1, 2, 58]];
+  const scenes = [['classroom', 9.5, -35, 3.5], ['cafeteria', 11.2, -6, 26], ['playground', 11.5, -10, -55], ['front', 7.75, 2, 58], ['afternoon', 15.1, 2, 58], ['far corner', 11.5, 100, -91]];      // (far corner: classes on the big field 140 to 220 m away must not vanish)
   let allSlots = 0, frames = 0;
   for (const [name, time, x, z] of scenes) {
     const r = await pg.evaluate(([time, x, z]) => {
@@ -18,7 +18,7 @@ lib.main(async ({ open }) => {
         const npcs = P.list, parts = P.parts();
         for (const n of npcs) {
           if (n.hidden || n.cull) continue;
-          v.set(n.x, n.y + 0.6, n.z); if (v.distanceTo(cam.position) > 130) continue;
+          v.set(n.x, n.y + 0.6, n.z); if (v.distanceTo(cam.position) > 130 && CAMPUS.layout.insideBuilding(n.x, n.z, n.level)) continue;
           v.project(cam); if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1 || v.z < -1) continue;
           out.onScreen++; if (!n.inView) out.missing++;
         }
