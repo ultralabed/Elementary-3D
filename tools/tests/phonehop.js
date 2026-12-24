@@ -1,6 +1,8 @@
 // Hopscotch on a phone (portrait and landscape, real touch events): walk to the start line with the joystick, tap Hop, hop
 // the whole grid there and back, then hop again and tap Stop half way. The prompt above the buttons and the Hop / Stop
 // button are also checked: the prompt covers no button, box or mini-map, and a finger on the button reaches the button.
+// Then at recess, with children in line: walk up, tap Hop, wait for the turn ("Wait your turn"), hop; again, and leave the
+// line with Stop while waiting.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -95,5 +97,56 @@ lib.main(async ({ open, args }) => {
     log({ step: 'stopped with Stop', at: mid.along, ...s });
     check(mid.ride === 'hopscotch' && mid.along > 0.5 && !s.ride && Math.abs(s.along - mid.along) < 0.1 && s.pose < 0.02 && s.button !== 'Stop' && !/hopping/.test(s.prompt), 'Stop: ' + JSON.stringify([mid, s]));
     await shot('stopped');
+
+    // ------------------------------------------------ recess: waiting in the children's line
+    const queueUp = async () => {
+      await ev(back => {
+        T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0);
+        const st = T.st = T.C.nav.act.scotch[0];
+        let i = 0; while (i++ < 1200 && !(st.q.length >= 2 && st.q[0].scr.hop && st.q[0].scr.hop.k === 1)) T.C.debug.simulate(0.05, 0.05);
+        T.C.debug.teleport(T.g.x - back, T.g.z, 0); T.C.debug.setYaw(-Math.PI / 2, 0.55, 6); T.frames(1);
+      }, START_BACK);
+      await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+      await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Hop') { T.frames(1); i++; } });
+      await touch('touchEnd');
+      await ev(() => T.frames(2));
+      const at = await ev(() => ({ ...T.state(), line: T.st.q.length }));
+      check(at.button === 'Hop' && at.enabled && !at.ride && at.line >= 1, 'recess, walk to the line: ' + JSON.stringify(at));
+      await tapSit();
+      await ev(() => T.frames(20));
+      return ev(() => ({ ...T.state(), line: T.st.q.length, place: T.P.ride ? T.st.q.indexOf(T.P.ride.r) : -1 }));
+    };
+    let w = await queueUp();
+    log({ step: 'waiting in line', ...w });
+    check(w.ride === 'hopscotch' && w.button === 'Stop' && w.enabled && w.prompt === 'Wait your turn' && w.place >= 1, 'did not wait: ' + JSON.stringify(w));
+    bad = await covered();
+    check(!bad.length, '"' + w.prompt + '" covers ' + bad.join(' '));
+    await shot('waiting');
+    const turn = await ev(() => { let i = 0; while (i < 900 && T.P.ride && !T.P.ride.r.scr.hop) { T.frames(1); i++; } T.frames(12); return { secs: i * 0.05 }; });
+    s = await ev(() => T.state());
+    log({ step: 'own turn', ...turn, ...s });
+    check(s.ride === 'hopscotch' && s.button === 'Stop' && s.prompt === 'Tap Stop to stop hopping' && s.along > -0.35, 'own turn: ' + JSON.stringify([turn, s]));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    await shot('turn');
+    const end = await ev(() => { let i = 0, far = 0; while (T.P.ride && i < 400) { T.frames(1); i++; far = Math.max(far, T.P.x - T.g.x); } T.frames(20); return { secs: i * 0.05, far: +far.toFixed(2), inLine: T.st.q.filter(n => n.scr && n.scr.player).length }; });
+    s = await ev(() => T.state());
+    log({ step: 'turn done', ...end, ...s });
+    check(end.far > 3.4 && !s.ride && !end.inLine && s.pose < 0.02 && s.button !== 'Stop', 'end of turn: ' + JSON.stringify([end, s]));
+
+    // Stop while waiting leaves the line
+    w = await queueUp();
+    check(w.prompt === 'Wait your turn' && w.button === 'Stop', 'did not wait the second time: ' + JSON.stringify(w));
+    await tapSit();
+    await ev(() => T.frames(20));
+    s = await ev(() => T.state());
+    const after = await ev(() => {
+      const me = () => T.st.q.filter(n => n.scr && n.scr.player).length, x = T.P.x, z = T.P.z, seen = new Set();
+      for (let i = 0; i < 200; i++) { T.frames(1); const h = T.st.q[0] && T.st.q[0].scr.hop; if (h) seen.add(h); }
+      return { inLine: me(), hops: seen.size, moved: +Math.hypot(T.P.x - x, T.P.z - z).toFixed(2) };
+    });
+    log({ step: 'left the line with Stop', ...s, ...after });
+    check(!s.ride && s.button !== 'Stop' && s.pose < 0.02 && !/Wait|hopping/.test(s.prompt) && !after.inLine && after.hops >= 1 && after.moved < 0.01, 'leaving the line: ' + JSON.stringify([s, after]));
+    await shot('left');
   }
 });
