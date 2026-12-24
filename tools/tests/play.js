@@ -178,16 +178,24 @@ lib.main(async ({ open, args }) => {
   e = await ev(() => {
     T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0);
     const g = T.C.nav.act.scotch, seen = new Set(), most = [0, 0], least = [9, 9], hops = [0, 0];
+    // the grid and the place of its line (x0 to x1, half width 0.65 m); inGrid: distance from a point to that rectangle
+    const P = T.L.play, inGrid = (h, x, z) => Math.hypot(Math.max(h.x - 2.4 - x, 0, x - h.x - P.hopRows.length * P.hopSize), Math.max(Math.abs(z - h.z) - 0.65, 0));
+    const kids = []; for (const cl of T.L.classes) kids.push(...cl.students);
+    // chat and stroll spots near enough for a child (up to 0.9 m off the spot) to stand on it
+    const spots = T.C.nav.spots['rec:playground'].filter(q => P.hopscotch.some(h => inGrid(h, q.x, q.z) < 0.9)).length;
+    let standing = 0;      // child-frames of a child who is not in a line standing there
     for (let i = 0; i < 800; i++) {             // 40 s: within the first recess wave
       T.C.debug.simulate(0.05, 0.05);
+      standing += kids.filter(n => !n.hidden && n.act === 'recess' && !n.moving && !(n.scr && n.scr.type === 'scotch') && P.hopscotch.some(h => inGrid(h, n.x, n.z) === 0 && n.x > h.x)).length;      // (on the squares)
       g.forEach((s, k) => {
-        most[k] = Math.max(most[k], s.q.length); if (i >= 400) least[k] = Math.min(least[k], s.q.length);
+        most[k] = Math.max(most[k], s.q.length); if (i >= 500) least[k] = Math.min(least[k], s.q.length);
         const h = s.q[0] && s.q[0].scr.hop; if (h && !seen.has(h)) { seen.add(h); hops[k]++; }
       });
     }
-    return { most, least, hops };
+    return { most, least, hops, spots, standing };
   });
   console.log(JSON.stringify({ step: 'children at hopscotch, 40 s of recess', ...e }));
+  check(e.spots === 0 && e.standing === 0, 'other children on the hopscotch grids: ' + JSON.stringify(e));
   check(e.most.every(n => n >= 2 && n <= 4) && e.least.every(n => n >= 2) && e.hops.every(n => n >= 3), "children's hopscotch: " + JSON.stringify(e));
   // the player's seat stays the player's
   e = await ev(() => {

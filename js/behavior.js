@@ -60,6 +60,7 @@
     slideN = 0; slideLast = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null; n.ownT = 0;
+      if (n.kind === 'student' && n.wanderAt === Infinity) n.wanderAt = 0;      // (was at a game: else they would stand where the jump puts them and never pick again)
       n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
@@ -175,8 +176,8 @@
   function arenaOf(zone) { for (var i = 0; i < A.arenas.length; i++) if (A.arenas[i].zone === zone) return A.arenas[i]; return null; }
   function claimSlot(arr, n) { for (var i = 0; i < arr.length; i++) if (!arr[i]) { arr[i] = n; return i; } return -1; }
   function members(g) { var c = 0; for (var i = 0; i < g.m.length; i++) if (g.m[i]) c++; return c; }
-  // a hopscotch grid with one child or none: the next child of the playground looking for something to do often goes there, so there is a line
-  function scotchShort(n) { return n.recessZone === 'playground' && A.scotch.some(function (g) { return members(g) < 2; }); }
+  // a hopscotch grid with fewer than three children: the next child of the playground looking for something to do often goes there, so there is a line
+  function scotchShort(n) { return n.recessZone === 'playground' && A.scotch.some(function (g) { return members(g) < 3; }); }
   function tryClaim(n, type) {
     var zone = n.recessZone, i, g;
     if (type === 'swing') {

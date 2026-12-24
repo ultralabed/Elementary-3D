@@ -299,6 +299,10 @@
     ['rec:playground', 'rec:field', 'rec:court'].forEach(function (k) {
       nav.spots[k] = nav.spots[k].filter(function (q) { return !stn.some(function (t) { return Math.hypot(t.x - q.x, t.z - q.z) < 1.4; }); });
     });
+    // and none on a hopscotch grid or where its line waits: children stand up to 0.9 m off their spot, so the spot keeps that much further away
+    nav.spots['rec:playground'] = nav.spots['rec:playground'].filter(function (q) {
+      return !L.play.hopscotch.some(function (g) { return q.x > g.x - 3.4 && q.x < g.x + L.play.hopRows.length * L.play.hopSize + 1.0 && Math.abs(q.z - g.z) < 1.7; });
+    });
     // dismissal posts along the front lawn (enough for every supervising teacher, coach and the principals) and the places teachers wait in the cafeteria
     for (i = 0; i < 24; i++) spot('post:front', -6 + (i % 12) * 2.8, i < 12 ? 52.6 : 54.8, { maxd: 14 });
     for (i = 0; i < 10; i++) {
