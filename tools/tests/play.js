@@ -5,7 +5,8 @@
 // the player waits behind a child who has just started up the ladder, and the children wait behind the player; at each
 // hopscotch grid 2 to 4 children line up and hop in turn. The ball: pick up, carry, throw, bounce and stop, back in place
 // after a time jump or when carried indoors; walking into it leaves it, running into it kicks it;
-// at recess a child brings back a ball thrown beside them (never one the player has not touched).
+// at recess a child brings back a ball thrown beside them (never one the player has not touched), and lets it be when the
+// player gets there first, recess ends or the time jumps.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -252,6 +253,52 @@ lib.main(async ({ open, args }) => {
     console.log(JSON.stringify({ step: 'a child brings the ball back', ...aim, ...went, ...back }));
     check(went.n === 1 && held.most <= 1 && back.most <= 1 && back.dist <= 2.5 && !back.mov && back.childDone && went.after + held.after + back.after <= 30, 'the ball did not come back: ' + JSON.stringify([went, held, back]));
   }
+  await ev(() => T.C.behavior.ballReset());
+
+  // ------------------------------------------------------------ the loose ends of bringing it back
+  // the ball lies 3 m from a child at the hoops and the player stands 10 m off: a child sets off (T.f) and is run on to `phase`
+  const send = phase => ev(phase => {
+    T.C.debug.setTime(11.5); let kid = null, i = 0;
+    const ready = () => T.C.nav.act.hoops[0].m.find(n => n && n.arrived && !n.path && !n.scr);
+    while (!(kid = ready()) && i++ < 1200) T.C.debug.simulate(0.05, 0.05);
+    if (!kid) return { kid: null };
+    const side = kid.z < -51 ? 1 : -1, b = T.ball;
+    T.C.debug.teleport(kid.x, kid.z + side * 10, 0); b.x = kid.x; b.z = kid.z + side * 3; b.mov = false; b.touched = true;
+    for (i = 0; i < 200 && !T.kids('fetch').length; i++) T.frames(1);
+    const f = window.T.f = T.kids('fetch')[0];
+    for (i = 0; f && i < 300 && f.scr && f.scr.ph !== phase; i++) T.frames(1);
+    return { kid: f && f.name, ph: f && f.scr && f.scr.ph, holds: !!f && b.by === f };
+  }, phase);
+  // the player picks it up while the child is on the way: the child goes back and never holds it
+  let sent = await send('go');
+  await ev(() => { T.C.debug.teleport(T.ball.x + 0.5, T.ball.z, 0); T.frames(2); });
+  await press();
+  let r = await ev(() => {
+    let held = false, i = 0; const f = T.f;
+    while (i++ < 300 && f && f.scr && f.scr.type === 'fetch') { T.frames(1); held = held || T.ball.by === f; }
+    return { secs: i * 0.05, mine: T.ball.held, held, done: !!f && !(f.scr && f.scr.type === 'fetch') };
+  });
+  console.log(JSON.stringify({ step: 'the player gets to the ball first', ...sent, ...r }));
+  check(sent.ph === 'go' && r.mine && !r.held && r.done, 'the player got there first: ' + JSON.stringify([sent, r]));
+  // recess ends (the child is called in) on the way to the ball, and with the ball in their hands: the ball is left on the
+  // ground where it can be picked up, and the child walks off to class
+  for (const phase of ['go', 'aim']) {
+    sent = await send(phase);
+    r = await ev(() => {
+      const f = T.f, b = T.ball; if (!f) return {};
+      f.callB = f.blk + 1; let i = 0;
+      while (i++ < 40 && f.act === 'recess') T.frames(1);
+      const x = f.x, z = f.z; T.frames(200);
+      return { act: f.act, fetching: !!f.scr && f.scr.type === 'fetch', by: b.by === f, mov: b.mov, y: +b.y.toFixed(2), walked: +Math.hypot(f.x - x, f.z - z).toFixed(2) };
+    });
+    console.log(JSON.stringify({ step: 'recess ends, child in phase ' + phase, ...sent, ...r }));
+    check(sent.ph === phase && sent.holds === (phase === 'aim') && r.act === 'class' && !r.fetching && !r.by && !r.mov && r.y < 0.5 && r.walked > 3, 'recess ends in phase ' + phase + ': ' + JSON.stringify([sent, r]));
+  }
+  // a time jump while the child holds it: the ball is back in its place and nobody is fetching
+  sent = await send('aim');
+  r = await ev(() => { T.C.debug.setTime(10); T.frames(10); const b = T.ball; return { by: !!b.by, off: +Math.hypot(b.x - T.home[0], b.z - T.home[1]).toFixed(2), fetching: T.kids('fetch').length }; });
+  console.log(JSON.stringify({ step: 'time jump with the ball in a child\'s hands', ...sent, ...r }));
+  check(sent.holds && !r.by && !r.off && !r.fetching, 'time jump while a child holds the ball: ' + JSON.stringify([sent, r]));
   await ev(() => T.C.behavior.ballReset());
 
   // ------------------------------------------------------------ shots at the two court hoops

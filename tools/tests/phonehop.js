@@ -4,7 +4,8 @@
 // Then at recess, with children in line: walk up, tap Hop, wait for the turn ("Wait your turn"), hop; again, and leave the
 // line with Stop while waiting.  Last, the player's ball: walk up to it, tap Pick up, then Throw; carry it
 // towards a hoop and, the thumb still on the joystick, tap Shoot: a goal.  And kicking it: walking into it does not; running
-// into it (Run tapped, or the joystick pushed all the way) does, and it is picked up again where it stops.
+// into it (Run tapped, or the joystick pushed all the way) does, and it is picked up again where it stops.  At recess a ball
+// thrown beside a child is brought back and picked up again.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -247,6 +248,44 @@ lib.main(async ({ open, args }) => {
       const got = await ev(() => T.ball.held);
       log({ step: 'picked up the kicked ball (' + way + ')', held: got });
       check(got, 'the kicked ball was not picked up (' + way + ')');
+    }
+
+    // ------------------------------------------------ at recess a child brings the ball back: Pick up and Throw it to beside a
+    // child at the hoops 8 m off, wait, then walk up and pick it up again, all by touch
+    const kid = await ev(() => {
+      T.C.debug.setTime(11.5); let kid = null, i = 0;
+      const ready = () => T.C.nav.act.hoops[0].m.find(n => n && n.arrived && !n.path && !n.scr);
+      while (!(kid = ready()) && i++ < 1200) T.C.debug.simulate(0.05, 0.05);
+      if (!kid) return null;
+      const x = kid.x, z = kid.z + (kid.z < -51 ? 8 : -8), h = Math.atan2(kid.x - x, kid.z - z), b = T.ball;
+      T.C.debug.teleport(x, z, 0); T.P.heading = h; T.C.debug.setYaw(h + Math.PI, 0.55, 6);
+      b.x = x + Math.sin(h) * 0.6; b.z = z + Math.cos(h) * 0.6; b.mov = false; T.frames(10);
+      return kid.name;
+    });
+    check(kid, 'recess: no child at the hoops');
+    if (kid) {
+      await tapSit();
+      await ev(() => T.frames(3));
+      check(await ev(() => T.ball.held), 'recess: Pick up did not pick the ball up');
+      await tapSit();
+      const fetch = await ev(() => { let i = 0; while (i++ < 600 && !(T.ball.by && T.ball.by.scr.ph === 'aim')) T.frames(1); T.frames(8); return { secs: i * 0.05, child: T.ball.by && T.ball.by.name }; });
+      await shot('ball-child');
+      const back = await ev(() => { let i = 0; const b = T.ball; while (i++ < 600 && (b.by || b.mov)) T.frames(1); return { secs: i * 0.05, by: !!b.by, mov: b.mov, away: +Math.hypot(b.x - T.P.x, b.z - T.P.z).toFixed(2) }; });
+      log({ step: 'a child brings the ball back', kid, fetch, back });
+      check(fetch.child && !back.by && !back.mov && back.away <= 2.5, 'the ball did not come back: ' + JSON.stringify([fetch, back]));
+      await ev(() => { const b = T.ball; T.C.debug.setYaw(Math.atan2(T.P.x - b.x, T.P.z - b.z), 0.55, 6); T.frames(2); });
+      await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+      await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Pick up') { T.frames(1); i++; } });
+      await touch('touchEnd');
+      await ev(() => T.frames(4));
+      s = await ev(() => T.state());
+      check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the returned ball: ' + JSON.stringify(s));
+      bad = await covered();
+      check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+      await tapSit();
+      await ev(() => T.frames(4));
+      check(await ev(() => T.ball.held), 'the returned ball was not picked up');
+      await ev(() => T.C.behavior.ballReset());
     }
   }
 });
