@@ -2,7 +2,9 @@
 //   node tools/tests/talk.js <root> [outdir for screenshots]
 // Quiet playground class time and recess: F 20 times beside one person, then taking turns between two people of the same
 // kind. Beside a free swing with somebody close, the prompt says both (the swing first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line.
-// Then one child in class, at lunch, at recess and at dismissal (4 or more lines each, none shared), every child's line fits two lines on a phone, and the bubble stays whole when the speaker is at the side.
+// Then one child with nothing special to do in class, at lunch, at recess and at dismissal (4 or more lines each, none shared), a child on a
+// swing and one in a hopscotch line (only lines about that), what B.doing says of everybody at recess, lunch and in class,
+// every child's line fits two lines on a phone, and the bubble stays whole when the speaker is at the side.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 const path = require('path'), fs = require('fs');
@@ -106,7 +108,9 @@ lib.main(async ({ open, args }) => {
   for (const [clock, act] of parts) {
     const found = await ev(([clock, act]) => {
       T.C.debug.setTime(clock); T.frames(5);
-      T.who = [T.C.debug.npcs().filter(n => !n.hidden && !n.cull && !n.path && !n.scr && n.kind === 'student' && n.act === act).find(n => T.beside(n))];
+      T.free = () => [T.C.debug.npcs().filter(n => !n.hidden && !n.cull && !n.path && !n.scr && n.kind === 'student' && n.act === act && !T.C.behavior.doing(n)).find(n => T.beside(n))];
+      T.who = [];          // (at lunch most children are eating or in the line: wait for one who is waiting for a place)
+      for (let t = 0; t < 600 && !T.who[0]; t++, T.frames(10)) T.who = T.free();
       T.C.debug.setYaw(0, 0.3, 4);
       return !!T.who[0];
     }, [clock, act]);
@@ -114,6 +118,8 @@ lib.main(async ({ open, args }) => {
     if (!found) continue;
     const lines = [];
     for (let k = 0; k < 10; k++) {
+      // (a child waiting at lunch gets up for the line, or sits down among others: then on with another one who has nothing special to do)
+      await ev(() => { const n = T.who[0]; if (n.path || n.scr || T.C.behavior.doing(n) || !T.beside(n)) for (let t = 0; t < 600; t++, T.frames(10)) { const a = T.free(); if (a[0]) { T.who = a; break; } } });
       const r = await say(0);
       check(r.seen && r.at && r.own, act + ': the bubble of this child did not show');
       lines.push(r.text);
@@ -123,11 +129,64 @@ lib.main(async ({ open, args }) => {
     check(heardAt[act].size >= 4, act + ': only ' + heardAt[act].size + ' different lines');
     for (const other in heardAt) if (other !== act) check(lines.every(t => !heardAt[other].has(t)), act + ' repeats a line of ' + other);
   }
+  // a child on a swing and one in the hopscotch line say only lines about that, not the same one twice in a row
+  await pg.waitForTimeout(3600);
+  for (const [doing, shot] of [['swing', 'swing.png'], ['scotch', 'scotch.png']]) {
+    const found = await ev(doing => {
+      // stand a little way off, as a player would (a seat swings toward and away), the camera behind and to the side
+      T.near = n => {
+        for (const d of [2, 1.4, 2.6]) for (let k = 0; k < 8; k++) {
+          const a = Math.PI / 2 + k * Math.PI / 4;
+          T.C.debug.teleport(n.x + Math.sin(a) * d, n.z + Math.cos(a) * d, n.level);
+          if (T.people.nearestTo(T.P.x, T.P.z, 3.2, T.P.level) !== n) continue;
+          T.C.debug.setYaw(Math.atan2(n.x - T.P.x, n.z - T.P.z) + 0.3, 0.3, 4); T.frames(3);
+          if (T.people.nearestTo(T.P.x, T.P.z, 3.2, T.P.level) === n) return true;
+        }
+        return false;
+      };
+      T.C.debug.setTime(11.5);
+      for (let t = 0; t < 600; t++) {
+        T.frames(5);
+        const n = T.C.debug.npcs().find(n => !n.hidden && !n.cull && n.kind === 'student' && T.C.behavior.doing(n) === doing && (doing !== 'scotch' || !n.scr.hop && !n.moving) && T.near(n));
+        if (n) { T.who = [n]; return true; }
+      }
+      return false;
+    }, doing);
+    check(found, 'no child found: ' + doing);
+    if (!found) continue;
+    const own = await ev(doing => T.people.lines.doing[doing], doing), lines = [];
+    for (let k = 0; k < 4; k++) {
+      // (the child may go on to something else: only the presses while still at it count)
+      if (!await ev(doing => T.near(T.who[0]) && T.C.behavior.doing(T.who[0]) === doing, doing)) break;
+      await pg.keyboard.press('KeyF');
+      const r = await ev(() => { T.frames(1); const b = document.getElementById('bubble'); return { seen: !b.hidden && b.style.visibility !== 'hidden', text: b.textContent, own: T.who[0].lastSpeech }; });
+      check(r.seen && r.text === r.own, doing + ': the bubble of this child did not show ' + JSON.stringify(r));
+      lines.push(r.text);
+      if (out && !k) { await ev(() => T.draw()); await pg.screenshot({ path: path.join(out, shot) }); }
+    }
+    console.log(JSON.stringify({ doing, lines }));
+    check(lines.length >= 2 && lines.every((t, k) => own.includes(t) && t !== lines[k - 1]), doing + ': ' + JSON.stringify(lines));
+  }
+  // every kind of thing to be busy with turns up at recess, lunch or in class, and each has two lines or more, none used twice
+  const seen = await ev(() => {
+    const got = {};
+    for (const [clock, rounds] of [[11.5, 120], [11.2, 120], [9.6, 1], [10.2, 1], [10, 600]]) {
+      T.C.debug.setTime(clock);
+      for (let t = 0; t < rounds; t++) { T.frames(10); for (const n of T.C.debug.npcs()) { const d = !n.hidden && n.kind === 'student' && T.C.behavior.doing(n); if (d) got[d] = (got[d] || 0) + 1; } }
+    }
+    return Object.keys(got).sort();
+  });
+  console.log(JSON.stringify({ step: 'busy with', seen }));
+  const busy = await ev(() => T.people.lines.doing);
+  check(seen.join() === Object.keys(busy).sort().join(), 'some activity never seen: ' + seen);
   // every line a child can say: five or more for each part of the day, none shared, two lines at most in the bubble on a phone
   await pg.waitForTimeout(3600);
   const pools = await ev(() => T.people.lines.student);
   const sets = ['class', 'specials', 'lunch', 'recess', 'arrive', 'dismiss'].map(k => pools[k]), all = [].concat(...sets);
   check(sets.every(a => a.length >= 5) && new Set(all).size === all.length, "children's lines: fewer than five somewhere, or one used twice");
+  const doingSets = Object.values(await ev(() => T.people.lines.doing));
+  all.push(...[].concat(...doingSets));
+  check(doingSets.every(a => a.length >= 2) && new Set(all).size === all.length, 'activity lines: fewer than two somewhere, or one used twice');
   for (const [w, h] of [[320, 568], [390, 844]]) {
     await pg.setViewportSize({ width: w, height: h });
     const tall = await ev(all => {

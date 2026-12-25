@@ -1631,11 +1631,25 @@
     Custodian: ['Keeping things sparkly clean!', 'Careful, the floor is wet!', 'Mind the wet floor.', 'This mop is my best friend.', 'Have a great day!']
   };
 
+  // a child busy with one of these says a line about it (B.doing), else one for the part of the day.  Three each: after leaving out
+  // the line this child said last and the one just heard, there is still one
+  LINES.doing = {
+    swing: ['Look how high I am!', 'Wheee, I am flying!', 'My toes can touch the sky!'],
+    slide: ['Watch me go down the slide!', 'The slide is so fast!', 'I love climbing up here!'],
+    scotch: ['I love hopscotch!', 'Do not step on the line!', 'One foot, then two feet!'],
+    hoop: ['Watch me make a basket!', 'Pass me the ball!', 'So close to the hoop!'],
+    kick: ['Kick it over here!', 'I kicked it really far!', 'My turn to kick!'],
+    tag: ["I'm too fast to tag!", 'Run, run, run!', "You're it! Just kidding!"],
+    eat: ['This is so yummy!', 'I saved my cookie for last.', 'Crunch, crunch, carrots!'],
+    line: ['This line is so long!', 'I hope there is fruit.', 'I am holding my place.'],
+    drink: ['I was so thirsty!', 'Cold water is the best!', 'Just a quick sip!']
+  };
+
   P.lines = LINES;          // test hook
   var heard = '';
   P.speak = function (n) {
     var pool;
-    if (n.kind === 'student') pool = LINES.student[n.act === 'late' ? 'arrive' : n.act] || LINES.student.class;
+    if (n.kind === 'student') pool = LINES.doing[B && B.doing(n)] || LINES.student[n.act === 'late' ? 'arrive' : n.act] || LINES.student.class;
     else pool = LINES[n.role] || LINES.Teacher;
     // never the line this person said last, nor the one the player heard last (from anybody)
     var fresh = pool.filter(function (s) { return s !== n.lastSpeech && s !== heard; });

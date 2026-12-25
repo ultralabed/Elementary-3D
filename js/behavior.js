@@ -229,6 +229,15 @@
     if (n.stT) releaseRef(n);
     n.rEnd = 0; n.arrived = false; n.spdF = 1; n.lL = n.lR = n.kL = n.kR = 0; n.mo = 0;
   }
+  // what a child is busy with, for what they say when talked to (null: nothing with lines of its own)
+  B.doing = function (n) {
+    var sc = n.scr ? n.scr.type : null;
+    if (sc === 'swing' || sc === 'slide' || sc === 'scotch' || sc === 'tag') return sc;
+    if (n.dr) return 'drink';
+    if (n.act === 'lunch') return n.lphase === 1 ? 'line' : n.prop === 1 && n.sit > 0.5 ? 'eat' : null;
+    if ((n.stT === 'hoop' || n.stT === 'kick') && n.act === 'recess' && n.arrived && !n.path) return n.stT;
+    return null;
+  };
   // called when a recess kid has been standing for a while: pick the next thing to do.  true = handled here
   B.recess = function (n) {
     if (n.stT === 'slide' && n.reps > 0) { n.reps--; n.arrived = false; core.goTo(n, A.slideFoot, 0); n.lineUp = false; n.wanderAt = Infinity; return true; }
