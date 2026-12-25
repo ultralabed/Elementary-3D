@@ -2,7 +2,8 @@
 // the whole grid there and back, then hop again and tap Stop half way. The prompt above the buttons and the Hop / Stop
 // button are also checked: the prompt covers no button, box or mini-map, and a finger on the button reaches the button.
 // Then at recess, with children in line: walk up, tap Hop, wait for the turn ("Wait your turn"), hop; again, and leave the
-// line with Stop while waiting.  Last, the player's ball: walk up to it, tap Pick up, then Throw.
+// line with Stop while waiting.  Last, the player's ball: walk up to it, tap Pick up, then Throw; carry it
+// towards a hoop and, the thumb still on the joystick, tap Shoot: a goal.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -178,5 +179,26 @@ lib.main(async ({ open, args }) => {
     const rest = await ev(() => { let i = 0; while (T.ball.mov && i < 300) { T.frames(1); i++; } T.frames(10); return { mov: T.ball.mov, away: +Math.hypot(T.ball.x - T.P.x, T.ball.z - T.P.z).toFixed(2) }; });
     log({ step: 'thrown', ...thrown, rest });
     check(!thrown.held && thrown.mov && thrown.away > 1.5 && !rest.mov && rest.away > 5, 'Throw: ' + JSON.stringify([thrown, rest]));
+
+    // ------------------------------------------------ a basket: carry the ball towards a hoop until the button says Shoot, tap it while still walking
+    await ev(() => {
+      const hp = T.C.layout.courtHoops[0];
+      T.C.behavior.ballPick(); T.C.debug.teleport(hp.x + hp.dir * 10, hp.z + 1, 0); T.C.debug.setYaw(Math.PI / 2, 0.45, 6); T.P.heading = -Math.PI / 2; T.frames(10);
+    });
+    await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+    await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Shoot') { T.frames(1); i++; } T.frames(8); });
+    s = await ev(() => T.state());
+    check(s.button === 'Shoot' && s.enabled && s.prompt === 'Tap Shoot', 'walk towards the hoop: ' + JSON.stringify(s));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    // the walking thumb stays down and a second finger taps Shoot
+    const at = await ev(() => { const r = document.getElementById('btnSit').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: 2 }; });
+    const thumb = { x: p.thumb[0], y: p.thumb[1] - 30, id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb, at] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const goal = await ev(() => { const t = document.getElementById('toast'); let i = 0; while (i < 60 && !T.C.behavior.goals()) { T.frames(1); i++; } return { goals: T.C.behavior.goals(), toast: t.hidden ? '' : t.textContent }; });
+    log({ step: 'shot', ...goal });
+    check(goal.goals === 1 && /Goal!.*Baskets: 1/.test(goal.toast), 'Shoot: ' + JSON.stringify(goal));
+    await shot('ball-goal');
   }
 });

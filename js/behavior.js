@@ -652,6 +652,7 @@
       sp = (sp - FRIC * h) / sp; b.vx *= sp; b.vz *= sp;
     } else {
       b.vy -= GRAV * h; b.y += b.vy * h;
+      if (b.exact) b.y += 0.5 * GRAV * h * h;      // (the player's ball: a shot lands where it was aimed at any frame rate)
       if (b.y < LR) { b.y = LR; if (b.vy < -1.2) b.vy = -b.vy * 0.7; else b.vy = 0; }
     }
     b.x += b.vx * h; b.z += b.vz * h;
@@ -711,7 +712,12 @@
   // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown, and
   // bounces and rolls like the loose balls; it uses a spare slot of the shared ball mesh (no extra draw call)
   var MB_HOME = { x: 34, z: -43 }, MB_SIZE = 1.3, MB_LIFT = 0.07, PICK_R = 1.3, THROW_V = 5, THROW_UP = 3.6, BOUNCE_KEEP = 0.75;      // MB_LIFT: onto the court surface; BOUNCE_KEEP: of the ground speed at each bounce
-  var mine = { k: 16, x: MB_HOME.x, y: LR, z: MB_HOME.z, vx: 0, vy: 0, vz: 0, mov: false, held: false, cool: 0, home: MB_HOME };
+  // Shots at the court hoops.  Holding the ball and facing a hoop from in front, the throw is a high arc; nearly on line it is
+  // corrected to drop through the rim (more forgiving by touch), further off it flies where the player faces, a little long.
+  var RIM_OUT = 0.45, RIM_Y = 2.9, RIM_R = 0.27, BOARD = { half: 0.85, y0: 2.5, y1: 3.5, th: 0.05, keep: 0.6 };
+  var SHOT = { near: 0.9, far: 8.5, aim: 25, aimTouch: 35, wide: 65, from: 1.2, over: 1.0, longBy: 0.6 };      // m, degrees; over: apex above the rim
+  var goals = 0;
+  var mine = { exact: true, k: 16, x: MB_HOME.x, y: LR, z: MB_HOME.z, vx: 0, vy: 0, vz: 0, mov: false, held: false, cool: 0, home: MB_HOME };
   function myBallDraw() { P.setBall(mine.k, mine.x, mine.y + (mine.held ? 0 : MB_LIFT), mine.z, MB_SIZE); }
   function myBallStep(dt, px, pz) {
     var n, h, t, vy;
@@ -721,12 +727,43 @@
     } else if (mine.mov) {
       n = Math.min(80, Math.max(Math.ceil(dt / LSTEP), Math.ceil(Math.hypot(mine.vx, mine.vz) * dt / 0.2))); h = dt / n;
       for (t = 0; t < n && mine.mov; t++) {
-        vy = mine.vy; looseStep(mine, h);
+        var ox = mine.x, oy = mine.y, oz = mine.z;
+        vy = mine.vy; looseStep(mine, h); hoopStep(ox, oy, oz);
         if (vy < -1.2 && mine.vy > 0) { mine.vx *= BOUNCE_KEEP; mine.vz *= BOUNCE_KEEP; }
       }
     } else if (Math.hypot(mine.x - MB_HOME.x, mine.z - MB_HOME.z) > 60 && Math.hypot(mine.x - px, mine.z - pz) > 40) looseHome(mine);
     myBallDraw();
   }
+  // the backboard sends the ball back; coming down through the rim counts
+  function hoopStep(ox, oy, oz) {
+    var i, hp, d, a, b, face, u, rr = LR * MB_SIZE, y = mine.y + MB_LIFT;
+    for (i = 0; i < L.courtHoops.length; i++) {
+      hp = L.courtHoops[i]; d = hp.dir;
+      a = (ox - hp.x) * d; b = (mine.x - hp.x) * d; face = BOARD.th + rr;
+      if (y > BOARD.y0 - rr && y < BOARD.y1 + rr && Math.abs(mine.z - hp.z) < BOARD.half + rr) {
+        if (a >= face && b < face) { mine.x = hp.x + d * face; mine.vx *= -BOARD.keep; }
+        else if (a <= -face && b > -face) { mine.x = hp.x - d * face; mine.vx *= -BOARD.keep; }
+      }
+      if (oy + MB_LIFT > RIM_Y && y <= RIM_Y) {
+        u = (oy + MB_LIFT - RIM_Y) / (oy - mine.y);
+        if (Math.hypot(ox + (mine.x - ox) * u - hp.x - d * RIM_OUT, oz + (mine.z - oz) * u - hp.z) < RIM_R) {
+          goals++; mine.vx *= 0.2; mine.vz *= 0.2;              // the net takes the speed off
+          if (S.hud) S.hud.toast('Goal! \uD83C\uDFC0 Baskets: ' + goals, 3);
+        }
+      }
+    }
+  }
+  B.goals = function () { return goals; };
+  // the hoop a throw from (x, z), facing h, would be a shot at (null: an ordinary throw); sure: it will be corrected to go in
+  B.ballAim = function (x, z, h, touch) {
+    for (var i = 0; i < L.courtHoops.length; i++) {
+      var hp = L.courtHoops[i], rx = hp.x + hp.dir * RIM_OUT, dx = rx - x, dz = hp.z - z, dist = Math.hypot(dx, dz);
+      if ((x - hp.x) * hp.dir < 0.3 || dist < SHOT.near || dist > SHOT.far) continue;
+      var off = Math.abs(wrap(Math.atan2(dx, dz) - h)) * 180 / PI;
+      if (off < SHOT.wide) return { x: rx, z: hp.z, dist: dist, sure: off < (touch ? SHOT.aimTouch : SHOT.aim) };
+    }
+    return null;
+  };
   B.playerBall = function () { return mine; };
   B.ballReset = function () { mine.held = false; looseHome(mine); myBallDraw(); };
   // lying still within reach of (x, z), no wall between
@@ -735,13 +772,24 @@
   };
   B.ballPick = function () { mine.held = true; mine.mov = false; };
   // thrown the way the player faces; a running throw goes further
-  B.ballThrow = function (x, z, h, speed) {
+  B.ballThrow = function (x, z, h, speed, touch) {
+    var shot = B.ballAim(x, z, h, touch);
+    if (shot) { shoot(x, z, h, shot); return; }
     var sx = x + Math.sin(h) * 0.4, sz = z + Math.cos(h) * 0.4, v = THROW_V + 0.3 * speed;
     if (L.rayWall(x, 0.9, z, sx, 0.9, sz, 0, 0) < 1) { sx = x; sz = z; }      // (nose to a wall: not through it)
     mine.held = false; mine.x = sx; mine.z = sz; mine.y = 0.9;
     looseKick(mine, Math.sin(h) * v, Math.cos(h) * v, 0); mine.vy = THROW_UP;      // (vy 0: looseKick leaves the height alone)
     myBallDraw();
   };
+  function shoot(x, z, h, s) {
+    var ty = RIM_Y - MB_LIFT, apex = ty + SHOT.over, up = Math.sqrt(2 * GRAV * (apex - SHOT.from)), t = up / GRAV + Math.sqrt(2 * SHOT.over / GRAV);
+    var dx = s.x - x, dz = s.z - z, d = s.dist;
+    if (!s.sure) { dx = Math.sin(h); dz = Math.cos(h); d = 1; }
+    var v = (s.sure ? s.dist : s.dist + SHOT.longBy) / t;
+    mine.held = false; mine.x = x; mine.z = z; mine.y = SHOT.from;
+    looseKick(mine, dx / d * v, dz / d * v, 0); mine.vy = up;
+    myBallDraw();
+  }
   B.looseBalls = function () { return loose; };
   B.kickLoose = function (i, vx, vz, vy) { var b = loose[i]; if (b) looseKick(b, vx, vz, vy || 0); };
 

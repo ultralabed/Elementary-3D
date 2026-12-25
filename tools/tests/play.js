@@ -197,6 +197,50 @@ lib.main(async ({ open, args }) => {
   console.log(JSON.stringify({ step: 'carried indoors', ...door }));
   check(door.held && door.inside && !door.after && door.home === 0 && /ball stays outside/.test(door.toast), 'ball indoors: ' + JSON.stringify(door));
 
+  // ------------------------------------------------------------ shots at the two court hoops
+  // stand `dist` from the rim, `side` degrees round from straight in front, facing `off` degrees away from it, holding the ball
+  await ev(() => {
+    T.C.debug.setTime(10);
+    T.aim = (hi, dist, side, off) => {
+      const hp = T.L.courtHoops[hi], rx = hp.x + hp.dir * 0.45, a = side * Math.PI / 180;
+      const x = rx + hp.dir * Math.cos(a) * dist, z = hp.z + Math.sin(a) * dist;
+      T.C.debug.teleport(x, z, 0); T.C.behavior.ballPick();
+      T.P.heading = Math.atan2(rx - x, hp.z - z) + off * Math.PI / 180; T.C.debug.setYaw(T.P.heading + Math.PI, 0.25, 7); T.frames(6);
+    };
+    T.fly = () => {      // until the ball lies still
+      const b = T.ball; let i = 0, top = b.y, back = 0, vx = b.vx;
+      const x0 = T.P.x;
+      while (b.mov && i < 300) { T.frames(1); i++; top = Math.max(top, b.y); if (vx * b.vx < 0 && b.y > 2) back++; vx = b.vx; }
+      return { goals: T.C.behavior.goals(), top: +top.toFixed(2), back, mov: b.mov, secs: i * 0.05 };
+    };
+  });
+  const shoot = async (hi, dist, side, off, touch) => {
+    await ev(([hi, dist, side, off, touch]) => { T.P.touch = touch; T.aim(hi, dist, side, off); }, [hi, dist, side, off, !!touch]);
+    const hint = await ev(() => T.P.seatHint), before = await ev(() => T.C.behavior.goals());
+    await press();
+    const r = await ev(() => T.fly());
+    await ev(() => { T.P.touch = false; });
+    return { hi, dist, side, off, touch: !!touch, hint, scored: r.goals - before, ...r };
+  };
+  const shots = [];
+  for (const [hi, dist, side, off] of [[0, 4.2, 0, 0], [0, 1.2, 40, -18], [0, 7.8, -50, 20], [1, 3, 60, -22], [1, 6, -30, 12], [1, 8.3, 0, 0]]) shots.push(await shoot(hi, dist, side, off));
+  shots.push(await shoot(0, 5, 20, 32, true));
+  console.log(JSON.stringify({ step: 'shots on line', shots }));
+  check(shots.every((r, i) => r.scored === 1 && r.goals === i + 1 && !r.mov && r.top > 3.4 && /Shoot|shoot/.test(r.hint)), 'shots that should go in: ' + JSON.stringify(shots));
+  const wide = [];
+  for (const [hi, dist, side, off, touch] of [[0, 4.2, 0, 40], [1, 6, 30, -50], [0, 5, 0, 32, false], [1, 5, 0, 180], [0, 11, 0, 0]]) wide.push(await shoot(hi, dist, side, off, touch));
+  console.log(JSON.stringify({ step: 'shots off line', wide }));
+  check(wide.every(r => !r.scored && !r.mov && r.hint === 'Press C to throw'), 'shots that should miss: ' + JSON.stringify(wide));
+  // long and a little off: off the backboard
+  const bank = await shoot(0, 1.1, 0, 28);
+  console.log(JSON.stringify({ step: 'off the backboard', ...bank }));
+  check(!bank.scored && bank.back > 0, 'backboard: ' + JSON.stringify(bank));
+  await ev(() => { T.aim(0, 4.2, 25, 0); }); await press();
+  await ev(() => { const n = T.C.behavior.goals(); for (let i = 0; i < 60 && T.C.behavior.goals() === n; i++) T.frames(1); });
+  const said = await ev(() => T.toast()); await shot('ball_goal.png');
+  check(/Goal!.*Baskets: 8/.test(said), 'goal message: ' + said);
+  await ev(() => { T.fly(); T.C.behavior.ballReset(); });
+
   // ------------------------------------------------------------ recess
   await ev(() => { T.C.debug.setTime(11.5); T.C.debug.teleport(8, 54, 0); });
   // a seat a child is walking to, then one a child is using

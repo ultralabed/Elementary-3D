@@ -152,7 +152,7 @@
     if (Pl.ride) { leaveRide(); return; }
     if (Pl.seat) { standUp(); return; }
     var B = S.behavior;
-    if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed); throwT = THROW_TIME; hintT = 0; return; }
+    if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed, Pl.touch); throwT = THROW_TIME; hintT = 0; return; }
     if (!Pl.level && B.ballNear(Pl.x, Pl.z)) { B.ballPick(); hintT = 0; return; }
     var sp = findSeat(); if (sp) { sitDown(sp); return; }
     if (Pl.level) return;
@@ -165,7 +165,10 @@
   // what C would start where the player stands: the prompt text and the touch button's label
   function rideHint() {
     var act = '';
-    if (S.behavior.playerBall().held) act = 'throw';
+    if (S.behavior.playerBall().held) {
+      var aim = !Pl.level && S.behavior.ballAim(Pl.x, Pl.z, Pl.heading, Pl.touch);
+      act = aim && aim.sure ? 'shoot' : 'throw';      // "Shoot": lined up with a hoop
+    }
     else if (!Pl.level && S.behavior.ballNear(Pl.x, Pl.z)) act = 'pick up';
     else if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';

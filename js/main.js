@@ -210,7 +210,10 @@
     run.hidden = false;
     run.addEventListener('pointerdown', function (e) { e.preventDefault(); toggleRun(); });
     run.addEventListener('click', function (e) { if (e.detail === 0) toggleRun(); });      // keyboard activation
-    touchSit.addEventListener('click', function () { if (started && Pl.on.sit) Pl.on.sit(); touchSit.blur(); });
+    // Sit / Swing / Shoot ... act on pointerdown too: the finger on the joystick may still be down (and a tap right after it gets no click)
+    var sit = function () { if (started && !touchSit.disabled && Pl.on.sit) Pl.on.sit(); touchSit.blur(); };
+    touchSit.addEventListener('pointerdown', function (e) { e.preventDefault(); sit(); });
+    touchSit.addEventListener('click', function (e) { if (e.detail === 0) sit(); });      // keyboard activation
     touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
   }
@@ -298,7 +301,7 @@
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.ride && Pl.ride.type === 'hopscotch' ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : (Pl.act === 'pick up' ? 'Pick up' : 'Sit')))));
+      var sl = Pl.ride && Pl.ride.type === 'hopscotch' ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : Pl.act === 'shoot' ? 'Shoot' : (Pl.act === 'pick up' ? 'Pick up' : 'Sit')))));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;

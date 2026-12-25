@@ -213,7 +213,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Look around</b>: drag on the right side of the screen</li>
       <li><b>Talk</b> button: talk to someone close by</li>
       <li><b>Sit</b> button: sit, swing, slide or play hopscotch; tap <b>Stand</b> to get up or off</li>
-      <li><b>Your ball</b> (beside the basketball court): walk up to it and tap <b>Pick up</b>, then <b>Throw</b></li>
+      <li><b>Your ball</b> (beside the basketball court): walk up to it and tap <b>Pick up</b>, then <b>Throw</b>. Face a hoop and tap <b>Shoot</b> to score</li>
       <li><b>Kick a ball</b>: just walk or run into it</li>
       <li><b>Big map</b>: tap the little map; tap it again to close</li>
       <li><b>Speaker</b> button: sound on / off &middot; <b>?</b>: this help</li>
@@ -225,7 +225,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Shift</b>: run</li>
       <li><b>Mouse drag</b>, <b>Q E</b> or <b>&larr; &rarr;</b>: look around</li>
       <li><b>Wheel</b>: zoom &middot; <b>V</b>: first person</li>
-      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court</li>
+      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court (face a hoop to shoot)</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
       <li class="credit-line only-keys">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
@@ -8280,6 +8280,7 @@ window.CAMPUS.site = {
       sp = (sp - FRIC * h) / sp; b.vx *= sp; b.vz *= sp;
     } else {
       b.vy -= GRAV * h; b.y += b.vy * h;
+      if (b.exact) b.y += 0.5 * GRAV * h * h;      // (the player's ball: a shot lands where it was aimed at any frame rate)
       if (b.y < LR) { b.y = LR; if (b.vy < -1.2) b.vy = -b.vy * 0.7; else b.vy = 0; }
     }
     b.x += b.vx * h; b.z += b.vz * h;
@@ -8339,7 +8340,12 @@ window.CAMPUS.site = {
   // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown, and
   // bounces and rolls like the loose balls; it uses a spare slot of the shared ball mesh (no extra draw call)
   var MB_HOME = { x: 34, z: -43 }, MB_SIZE = 1.3, MB_LIFT = 0.07, PICK_R = 1.3, THROW_V = 5, THROW_UP = 3.6, BOUNCE_KEEP = 0.75;      // MB_LIFT: onto the court surface; BOUNCE_KEEP: of the ground speed at each bounce
-  var mine = { k: 16, x: MB_HOME.x, y: LR, z: MB_HOME.z, vx: 0, vy: 0, vz: 0, mov: false, held: false, cool: 0, home: MB_HOME };
+  // Shots at the court hoops.  Holding the ball and facing a hoop from in front, the throw is a high arc; nearly on line it is
+  // corrected to drop through the rim (more forgiving by touch), further off it flies where the player faces, a little long.
+  var RIM_OUT = 0.45, RIM_Y = 2.9, RIM_R = 0.27, BOARD = { half: 0.85, y0: 2.5, y1: 3.5, th: 0.05, keep: 0.6 };
+  var SHOT = { near: 0.9, far: 8.5, aim: 25, aimTouch: 35, wide: 65, from: 1.2, over: 1.0, longBy: 0.6 };      // m, degrees; over: apex above the rim
+  var goals = 0;
+  var mine = { exact: true, k: 16, x: MB_HOME.x, y: LR, z: MB_HOME.z, vx: 0, vy: 0, vz: 0, mov: false, held: false, cool: 0, home: MB_HOME };
   function myBallDraw() { P.setBall(mine.k, mine.x, mine.y + (mine.held ? 0 : MB_LIFT), mine.z, MB_SIZE); }
   function myBallStep(dt, px, pz) {
     var n, h, t, vy;
@@ -8349,12 +8355,43 @@ window.CAMPUS.site = {
     } else if (mine.mov) {
       n = Math.min(80, Math.max(Math.ceil(dt / LSTEP), Math.ceil(Math.hypot(mine.vx, mine.vz) * dt / 0.2))); h = dt / n;
       for (t = 0; t < n && mine.mov; t++) {
-        vy = mine.vy; looseStep(mine, h);
+        var ox = mine.x, oy = mine.y, oz = mine.z;
+        vy = mine.vy; looseStep(mine, h); hoopStep(ox, oy, oz);
         if (vy < -1.2 && mine.vy > 0) { mine.vx *= BOUNCE_KEEP; mine.vz *= BOUNCE_KEEP; }
       }
     } else if (Math.hypot(mine.x - MB_HOME.x, mine.z - MB_HOME.z) > 60 && Math.hypot(mine.x - px, mine.z - pz) > 40) looseHome(mine);
     myBallDraw();
   }
+  // the backboard sends the ball back; coming down through the rim counts
+  function hoopStep(ox, oy, oz) {
+    var i, hp, d, a, b, face, u, rr = LR * MB_SIZE, y = mine.y + MB_LIFT;
+    for (i = 0; i < L.courtHoops.length; i++) {
+      hp = L.courtHoops[i]; d = hp.dir;
+      a = (ox - hp.x) * d; b = (mine.x - hp.x) * d; face = BOARD.th + rr;
+      if (y > BOARD.y0 - rr && y < BOARD.y1 + rr && Math.abs(mine.z - hp.z) < BOARD.half + rr) {
+        if (a >= face && b < face) { mine.x = hp.x + d * face; mine.vx *= -BOARD.keep; }
+        else if (a <= -face && b > -face) { mine.x = hp.x - d * face; mine.vx *= -BOARD.keep; }
+      }
+      if (oy + MB_LIFT > RIM_Y && y <= RIM_Y) {
+        u = (oy + MB_LIFT - RIM_Y) / (oy - mine.y);
+        if (Math.hypot(ox + (mine.x - ox) * u - hp.x - d * RIM_OUT, oz + (mine.z - oz) * u - hp.z) < RIM_R) {
+          goals++; mine.vx *= 0.2; mine.vz *= 0.2;              // the net takes the speed off
+          if (S.hud) S.hud.toast('Goal! \uD83C\uDFC0 Baskets: ' + goals, 3);
+        }
+      }
+    }
+  }
+  B.goals = function () { return goals; };
+  // the hoop a throw from (x, z), facing h, would be a shot at (null: an ordinary throw); sure: it will be corrected to go in
+  B.ballAim = function (x, z, h, touch) {
+    for (var i = 0; i < L.courtHoops.length; i++) {
+      var hp = L.courtHoops[i], rx = hp.x + hp.dir * RIM_OUT, dx = rx - x, dz = hp.z - z, dist = Math.hypot(dx, dz);
+      if ((x - hp.x) * hp.dir < 0.3 || dist < SHOT.near || dist > SHOT.far) continue;
+      var off = Math.abs(wrap(Math.atan2(dx, dz) - h)) * 180 / PI;
+      if (off < SHOT.wide) return { x: rx, z: hp.z, dist: dist, sure: off < (touch ? SHOT.aimTouch : SHOT.aim) };
+    }
+    return null;
+  };
   B.playerBall = function () { return mine; };
   B.ballReset = function () { mine.held = false; looseHome(mine); myBallDraw(); };
   // lying still within reach of (x, z), no wall between
@@ -8363,13 +8400,24 @@ window.CAMPUS.site = {
   };
   B.ballPick = function () { mine.held = true; mine.mov = false; };
   // thrown the way the player faces; a running throw goes further
-  B.ballThrow = function (x, z, h, speed) {
+  B.ballThrow = function (x, z, h, speed, touch) {
+    var shot = B.ballAim(x, z, h, touch);
+    if (shot) { shoot(x, z, h, shot); return; }
     var sx = x + Math.sin(h) * 0.4, sz = z + Math.cos(h) * 0.4, v = THROW_V + 0.3 * speed;
     if (L.rayWall(x, 0.9, z, sx, 0.9, sz, 0, 0) < 1) { sx = x; sz = z; }      // (nose to a wall: not through it)
     mine.held = false; mine.x = sx; mine.z = sz; mine.y = 0.9;
     looseKick(mine, Math.sin(h) * v, Math.cos(h) * v, 0); mine.vy = THROW_UP;      // (vy 0: looseKick leaves the height alone)
     myBallDraw();
   };
+  function shoot(x, z, h, s) {
+    var ty = RIM_Y - MB_LIFT, apex = ty + SHOT.over, up = Math.sqrt(2 * GRAV * (apex - SHOT.from)), t = up / GRAV + Math.sqrt(2 * SHOT.over / GRAV);
+    var dx = s.x - x, dz = s.z - z, d = s.dist;
+    if (!s.sure) { dx = Math.sin(h); dz = Math.cos(h); d = 1; }
+    var v = (s.sure ? s.dist : s.dist + SHOT.longBy) / t;
+    mine.held = false; mine.x = x; mine.z = z; mine.y = SHOT.from;
+    looseKick(mine, dx / d * v, dz / d * v, 0); mine.vy = up;
+    myBallDraw();
+  }
   B.looseBalls = function () { return loose; };
   B.kickLoose = function (i, vx, vz, vy) { var b = loose[i]; if (b) looseKick(b, vx, vz, vy || 0); };
 
@@ -9151,7 +9199,7 @@ window.CAMPUS.site = {
     if (Pl.ride) { leaveRide(); return; }
     if (Pl.seat) { standUp(); return; }
     var B = S.behavior;
-    if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed); throwT = THROW_TIME; hintT = 0; return; }
+    if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed, Pl.touch); throwT = THROW_TIME; hintT = 0; return; }
     if (!Pl.level && B.ballNear(Pl.x, Pl.z)) { B.ballPick(); hintT = 0; return; }
     var sp = findSeat(); if (sp) { sitDown(sp); return; }
     if (Pl.level) return;
@@ -9164,7 +9212,10 @@ window.CAMPUS.site = {
   // what C would start where the player stands: the prompt text and the touch button's label
   function rideHint() {
     var act = '';
-    if (S.behavior.playerBall().held) act = 'throw';
+    if (S.behavior.playerBall().held) {
+      var aim = !Pl.level && S.behavior.ballAim(Pl.x, Pl.z, Pl.heading, Pl.touch);
+      act = aim && aim.sure ? 'shoot' : 'throw';      // "Shoot": lined up with a hoop
+    }
     else if (!Pl.level && S.behavior.ballNear(Pl.x, Pl.z)) act = 'pick up';
     else if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
@@ -9538,7 +9589,7 @@ window.CAMPUS.site = {
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
     // talk prompt
     var near = info.nearNpc;
-    var want = bubbleNpc ? '' : (near && !(pl.ride && pl.ride.type === 'hopscotch') && !(pl.seatHint && (pl.act === 'throw' || pl.act === 'pick up')) ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
+    var want = bubbleNpc ? '' : (near && !(pl.ride && pl.ride.type === 'hopscotch') && !(pl.seatHint && (pl.act === 'throw' || pl.act === 'shoot' || pl.act === 'pick up')) ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {
@@ -10119,7 +10170,10 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     run.hidden = false;
     run.addEventListener('pointerdown', function (e) { e.preventDefault(); toggleRun(); });
     run.addEventListener('click', function (e) { if (e.detail === 0) toggleRun(); });      // keyboard activation
-    touchSit.addEventListener('click', function () { if (started && Pl.on.sit) Pl.on.sit(); touchSit.blur(); });
+    // Sit / Swing / Shoot ... act on pointerdown too: the finger on the joystick may still be down (and a tap right after it gets no click)
+    var sit = function () { if (started && !touchSit.disabled && Pl.on.sit) Pl.on.sit(); touchSit.blur(); };
+    touchSit.addEventListener('pointerdown', function (e) { e.preventDefault(); sit(); });
+    touchSit.addEventListener('click', function (e) { if (e.detail === 0) sit(); });      // keyboard activation
     touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
   }
@@ -10207,7 +10261,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.ride && Pl.ride.type === 'hopscotch' ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : (Pl.act === 'pick up' ? 'Pick up' : 'Sit')))));
+      var sl = Pl.ride && Pl.ride.type === 'hopscotch' ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : Pl.act === 'shoot' ? 'Shoot' : (Pl.act === 'pick up' ? 'Pick up' : 'Sit')))));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;
