@@ -223,6 +223,7 @@
     if (n.scr) {
       var t = n.scr.type;
       if (t === 'swing' || t === 'slide') { n.scr.ending = true; n.rEnd = 0; n.arrived = false; return; }
+      if (t === 'fetch') fetchDrop(n);
       n.scr = null; n.moving = false;
     }
     if (n.stT) releaseRef(n);
@@ -309,6 +310,7 @@
     if (sc.type === 'hopscotch') { hopScript(n, sc, dt); return; }
     if (sc.type === 'scotch') { queueScript(n, sc, dt); return; }
     if (sc.type === 'tag') { n.moving = true; return; }     // moved by updateArenas
+    if (sc.type === 'fetch') fetchScript(n, sc, dt);
   };
   function slideScript(n, sc, dt) {
     var tx = TW.x, tz = TW.z, s = n.s; sc.t += dt;
@@ -517,9 +519,9 @@
   function updateHoops(dt) {
     for (var gi = 0; gi < A.hoops.length; gi++) {
       var g = A.hoops[gi], b = g.ball, cnt = 0, i, h = b.holder;
-      for (i = 0; i < 4; i++) if (g.m[i] && g.m[i].stO === g && !g.m[i].path) cnt++;
+      for (i = 0; i < 4; i++) if (g.m[i] && g.m[i].stO === g && !g.m[i].path && !g.m[i].scr) cnt++;
       if (!cnt) { P.hideBall(b.k); b.holder = null; continue; }
-      if (!h || h.stO !== g || h.path) { b.holder = h = null; for (i = 0; i < 4; i++) if (g.m[i] && !g.m[i].path) { h = b.holder = g.m[i]; break; } b.st = 'hold'; b.t = 0; if (!h) continue; }
+      if (!h || h.stO !== g || h.path || h.scr) { b.holder = h = null; for (i = 0; i < 4; i++) if (g.m[i] && !g.m[i].path && !g.m[i].scr) { h = b.holder = g.m[i]; break; } b.st = 'hold'; b.t = 0; if (!h) continue; }
       b.t += dt;
       var r = g.rim;
       if (b.st === 'hold') {                                       // dribble beside the right hand
@@ -535,7 +537,7 @@
         var u2 = Math.min(1, b.t / 0.55); ballAt(g, r.x, 0.14 + (r.y - 0.14) * (1 - u2 * u2), r.z);
         if (u2 >= 1) {
           var nx = null, k0 = Math.floor(rnd() * 4);
-          for (i = 0; i < 4; i++) { var c = g.m[(i + k0) % 4]; if (c && c !== h && !c.path) { nx = c; break; } }
+          for (i = 0; i < 4; i++) { var c = g.m[(i + k0) % 4]; if (c && c !== h && !c.path && !c.scr) { nx = c; break; } }
           b.to = nx || h; b.st = 'pass'; b.t = 0; b.fx = r.x; b.fz = r.z;
         }
       } else {                                                     // pass: a chest pass in a low arc
@@ -548,15 +550,15 @@
   function updateKicks(dt) {
     for (var gi = 0; gi < A.kicks.length; gi++) {
       var g = A.kicks[gi], b = g.ball, cnt = 0, i, h = b.holder;
-      for (i = 0; i < 5; i++) if (g.m[i] && g.m[i].stO === g && !g.m[i].path) cnt++;
+      for (i = 0; i < 5; i++) if (g.m[i] && g.m[i].stO === g && !g.m[i].path && !g.m[i].scr) cnt++;
       if (cnt < 2) { P.hideBall(b.k); b.holder = null; b.st = 'wait'; continue; }
-      if (!h || h.stO !== g || h.path) { b.holder = h = null; for (i = 0; i < 5; i++) if (g.m[i] && !g.m[i].path) { h = b.holder = g.m[i]; break; } b.st = 'wait'; b.t = 0; if (!h) continue; }
+      if (!h || h.stO !== g || h.path || h.scr) { b.holder = h = null; for (i = 0; i < 5; i++) if (g.m[i] && !g.m[i].path && !g.m[i].scr) { h = b.holder = g.m[i]; break; } b.st = 'wait'; b.t = 0; if (!h) continue; }
       b.t += dt;
       if (b.st === 'wait') {
         ballAt(g, h.x + Math.sin(h.h) * 0.5, 0.12, h.z + Math.cos(h.h) * 0.5);
         if (b.t > 1.4 + (h.id % 4) * 0.2) {
           var k0 = Math.floor(rnd() * 5), nx = null;
-          for (i = 0; i < 5; i++) { var c = g.m[(i + k0) % 5]; if (c && c !== h && !c.path && c.stO === g) { nx = c; break; } }
+          for (i = 0; i < 5; i++) { var c = g.m[(i + k0) % 5]; if (c && c !== h && !c.path && !c.scr && c.stO === g) { nx = c; break; } }
           if (!nx) { b.t = 0; continue; }
           b.to = nx; b.st = 'kick'; b.t = 0; b.fx = b.x; b.fz = b.z; h.kickT = 0; h.faceTo = Math.atan2(nx.x - h.x, nx.z - h.z);
           b.dur = 0.7 + Math.hypot(nx.x - h.x, nx.z - h.z) * 0.12;
@@ -581,7 +583,7 @@
     for (gi = 0; gi < A.hoops.length; gi++) {
       g = A.hoops[gi]; b = g.ball; h = b.holder; if (!h) continue;
       for (i = 0; i < 4; i++) {
-        m = g.m[i]; if (!m || m.stO !== g || !m.arrived || m.path) continue;
+        m = g.m[i]; if (!m || m.stO !== g || !m.arrived || m.path || m.scr) continue;
         if (m !== h) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
         else if (b.st === 'hold') m.faceTo = Math.atan2(g.rim.x - m.x, g.rim.z - m.z);
         else if (b.st !== 'shot') m.faceTo = Math.atan2(b.x - m.x, b.z - m.z);
@@ -589,7 +591,7 @@
     }
     for (gi = 0; gi < A.kicks.length; gi++) {
       g = A.kicks[gi]; b = g.ball; h = b.holder; if (!h) continue;
-      for (i = 0; i < 5; i++) { m = g.m[i]; if (m && m !== h && m.stO === g && m.arrived && !m.path) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z); }
+      for (i = 0; i < 5; i++) { m = g.m[i]; if (m && m !== h && m.stO === g && m.arrived && !m.path && !m.scr) m.faceTo = Math.atan2(b.x - m.x, b.z - m.z); }
     }
   }
 
@@ -708,9 +710,10 @@
     }
     // the player's own ball is kicked only at a run: walking up to it is for picking it up
     if (mine.cool > 0) mine.cool -= dt;
-    if (can && pl.running && !mine.held && mine.cool <= 0) footKick(mine, pl, px, pz, sdx, sdz, seg);
+    if (can && pl.running && !mine.held && !mine.by && mine.cool <= 0) { footKick(mine, pl, px, pz, sdx, sdz, seg); if (mine.cool > 0) { mine.touched = true; mine.soft = false; } }
     lpx = px; lpz = pz; lpl = plevel;
     myBallStep(dt, px, pz);
+    fetchSend(dt, px, pz, plevel);
   };
 
   // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown,
@@ -725,15 +728,22 @@
   function myBallDraw() { P.setBall(mine.k, mine.x, mine.y + (mine.held ? 0 : MB_LIFT), mine.z, MB_SIZE); }
   function myBallStep(dt, px, pz) {
     var n, h, t, vy;
-    if (mine.held) {                                    // in the player's hands, in front of the chest
+    if (mine.by) {                                      // in a child's hands
+      var c = mine.by, cf = 0.14 * c.s + 0.2;
+      mine.x = c.x + Math.sin(c.h) * cf; mine.z = c.z + Math.cos(c.h) * cf; mine.y = c.y + 0.61 * c.s;
+    } else if (mine.held) {                                    // in the player's hands, in front of the chest
       var p = P.player(), f = 0.14 * p.s + 0.2;
       mine.x = p.x + Math.sin(p.h) * f; mine.z = p.z + Math.cos(p.h) * f; mine.y = p.y + 0.61 * p.s + p.jy;
     } else if (mine.mov) {
       n = Math.min(80, Math.max(Math.ceil(dt / LSTEP), Math.ceil(Math.hypot(mine.vx, mine.vz) * dt / 0.2))); h = dt / n;
       for (t = 0; t < n && mine.mov; t++) {
         var ox = mine.x, oy = mine.y, oz = mine.z;
-        vy = mine.vy; looseStep(mine, h); hoopStep(ox, oy, oz);
-        if (vy < -1.2 && mine.vy > 0) { mine.vx *= BOUNCE_KEEP; mine.vz *= BOUNCE_KEEP; }
+        vy = mine.vy; looseStep(mine, h); if (!mine.soft) hoopStep(ox, oy, oz);      // (a child's throw back is not a shot)
+        if (vy < -1.2 && mine.vy > 0) {
+          var keep = BOUNCE_KEEP;
+          if (mine.soft) { keep = Math.min(1, FETCH.roll / Math.max(0.1, Math.hypot(mine.vx, mine.vz))); mine.vy *= 0.5; }      // a soft pass: it stops close to where it comes down
+          mine.vx *= keep; mine.vz *= keep;
+        }
       }
     } else if (Math.hypot(mine.x - MB_HOME.x, mine.z - MB_HOME.z) > 60 && Math.hypot(mine.x - px, mine.z - pz) > 40) looseHome(mine);
     myBallDraw();
@@ -769,14 +779,15 @@
     return null;
   };
   B.playerBall = function () { return mine; };
-  B.ballReset = function () { mine.held = false; looseHome(mine); myBallDraw(); };
+  B.ballReset = function () { mine.held = false; mine.by = null; mine.touched = mine.soft = false; fetcher = null; looseHome(mine); myBallDraw(); };
   // lying still within reach of (x, z), no wall between
   B.ballNear = function (x, z) {
-    return !mine.held && !mine.mov && Math.hypot(mine.x - x, mine.z - z) < PICK_R && L.rayWall(x, 0.6, z, mine.x, 0.6, mine.z, 0, 0) >= 1;
+    return !mine.held && !mine.by && !mine.mov && Math.hypot(mine.x - x, mine.z - z) < PICK_R && L.rayWall(x, 0.6, z, mine.x, 0.6, mine.z, 0, 0) >= 1;
   };
-  B.ballPick = function () { mine.held = true; mine.mov = false; };
+  B.ballPick = function () { mine.held = true; mine.mov = false; mine.touched = true; mine.soft = false; };
   // thrown the way the player faces; a running throw goes further
   B.ballThrow = function (x, z, h, speed, touch) {
+    mine.touched = true; mine.soft = false;
     var shot = B.ballAim(x, z, h, touch);
     if (shot) { shoot(x, z, h, shot); return; }
     var sx = x + Math.sin(h) * 0.4, sz = z + Math.cos(h) * 0.4, v = THROW_V + 0.3 * speed;
@@ -792,6 +803,68 @@
     var v = (s.sure ? s.dist : s.dist + SHOT.longBy) / t;
     mine.held = false; mine.x = x; mine.z = z; mine.y = SHOT.from;
     looseKick(mine, dx / d * v, dz / d * v, 0); mine.vy = up;
+    myBallDraw();
+  }
+  // ----- a child brings the ball back.  When the player's ball (one the player has played with) lies beside a child at recess and away from the player,
+  // the nearest child who is playing ball or just standing about walks over, picks it up, throws it to the player and walks back.  No random numbers are drawn
+  var FETCH = { near: 6, away: 3, far: 20, reach: 0.55, rest: 0.6, pick: 0.45, aim: 0.6, hold: 0.35, short: 1.3, roll: 1.2, give: 7 };      // m and s; short: it comes down this far before the player; give: s before a child gives up a walk
+  var fetcher = null, restT = 0;
+  function fetching(n) { return !!n && !!n.scr && n.scr.type === 'fetch'; }
+  function fetchSend(dt, px, pz, plevel) {
+    if (fetcher && !fetching(fetcher)) fetcher = null;
+    if (fetcher || !mine.touched || mine.held || mine.by || mine.mov) { restT = 0; return; }
+    var d = Math.hypot(mine.x - px, mine.z - pz);
+    if (plevel || d < FETCH.away || d > FETCH.far || L.insideBuilding(px, pz, 0) || L.insideBuilding(mine.x, mine.z, 0)) { restT = 0; return; }
+    if ((restT += dt) < FETCH.rest) return;
+    var best = null, bd = FETCH.near, i, n, nd;
+    for (i = 0; i < npcs.length; i++) {
+      n = npcs[i];
+      if (n.kind !== 'student' || n.act !== 'recess' || n.hidden || n.level || n.path || n.scr || n.talkUntil > clock.now) continue;
+      if (n.stT && !((n.stT === 'hoop' || n.stT === 'kick') && n.arrived)) continue;
+      nd = Math.hypot(n.x - mine.x, n.z - mine.z);
+      if (nd < bd && L.rayWall(n.x, 0.6, n.z, mine.x, 0.6, mine.z, 0, 0) >= 1) { bd = nd; best = n; }
+    }
+    if (!best) return;
+    fetcher = best; best.scr = { type: 'fetch', ph: 'go', t: 0, hx: best.x, hz: best.z, face: best.faceTo };
+  }
+  function fetchDrop(n) { if (mine.by === n) { mine.by = null; mine.y = LR; mine.touched = false; myBallDraw(); } }
+  // one step of the child's walk towards (x, z); true = there (or given up)
+  function fetchWalk(n, sc, dt, x, z, reach) {
+    var dx = x - n.x, dz = z - n.z, d = Math.hypot(dx, dz), step = Math.min(d, core.STUDENT_SPD * n.speedMul * dt);
+    if (d <= reach || sc.t > FETCH.give) { n.moving = false; n.runK = 0; return true; }
+    var r = L.resolve(n.x + dx / d * step, n.z + dz / d * step, 0.26, true, 0); n.x = r.x; n.z = r.z; L.surface(n); n.y += n.yo;
+    n.h += wrap(Math.atan2(dx, dz) - n.h) * Math.min(1, dt * 10); n.moving = true; n.runK = 0;
+    return false;
+  }
+  function fetchPhase(sc, ph) { sc.ph = ph; sc.t = 0; }
+  function fetchScript(n, sc, dt) {
+    var pl = S.player, ok;
+    sc.t += dt; n.sit = 0;
+    if ((sc.ph === 'go' || sc.ph === 'pick') && (mine.held || mine.mov)) fetchPhase(sc, 'back');      // the player got there first
+    if (sc.ph === 'go') {
+      if (fetchWalk(n, sc, dt, mine.x, mine.z, FETCH.reach)) fetchPhase(sc, Math.hypot(mine.x - n.x, mine.z - n.z) <= FETCH.reach ? 'pick' : 'back');
+    } else if (sc.ph === 'pick') {
+      n.moving = false;
+      if (sc.t >= FETCH.pick) { mine.by = n; fetchPhase(sc, 'aim'); }
+    } else if (sc.ph === 'aim') {
+      n.moving = false; n.h += wrap(Math.atan2(pl.x - n.x, pl.z - n.z) - n.h) * Math.min(1, dt * 8);
+      if (sc.t >= FETCH.aim) {
+        ok = !pl.level && !pl.inside && Math.hypot(pl.x - n.x, pl.z - n.z) <= FETCH.far + FETCH.near && L.rayWall(n.x, 0.9, n.z, pl.x, 0.9, pl.z, 0, 0) >= 1;
+        if (ok) { fetchThrow(n, pl.x, pl.z); fetchPhase(sc, 'throw'); }
+        else { fetchDrop(n); fetchPhase(sc, 'back'); }      // the player has gone: put it down
+      }
+    } else if (sc.ph === 'throw') {
+      n.moving = false;
+      if (sc.t >= FETCH.hold) fetchPhase(sc, 'back');
+    } else if (fetchWalk(n, sc, dt, sc.hx, sc.hz, 0.05)) { n.scr = null; n.faceTo = sc.face; }
+  }
+  // a lob that comes down just before the player
+  function fetchThrow(n, px, pz) {
+    var dx = px - n.x, dz = pz - n.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    var tx = px - ux * Math.min(FETCH.short, d * 0.5), tz = pz - uz * Math.min(FETCH.short, d * 0.5);
+    var from = 0.9, apex = from + 0.7 + Math.min(1.5, d * 0.08), up = Math.sqrt(2 * GRAV * (apex - from)), t = up / GRAV + Math.sqrt(2 * (apex - LR) / GRAV);
+    mine.by = null; mine.x = n.x; mine.z = n.z; mine.y = from; mine.touched = false; mine.soft = true;
+    looseKick(mine, (tx - n.x) / t, (tz - n.z) / t, 0); mine.vy = up;
     myBallDraw();
   }
   B.looseBalls = function () { return loose; };
@@ -1045,6 +1118,10 @@
     var id = n.id, act = n.act, moving = n.moving, scr = n.scr, st = n.stT, ph, g, cc, ef;
     if (scr && (scr.type === 'swing' || scr.type === 'slide')) {
       ridePose(scr, t);
+    } else if (scr && scr.type === 'fetch') {                       // gone for the player's ball: bend down, hold it, throw it
+      if (scr.ph === 'pick') { armsOut(-0.9, -0.9); T.ln = 0.55; T.hp = 0.25; T.kL = T.kR = 0.5; }
+      else if (scr.ph === 'aim') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }
+      else if (scr.ph === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     } else if (scr && scr.type === 'scotch') {                      // hopping, or watching the one who hops
       if (scr.hop) ridePose(scr.hop, t);
       else if (!moving) { var hp = scr.st.q[0]; if (hp && hp !== n) T.hy = clamp(toward(n, hp.x, hp.z), -0.8, 0.8); T.hp = 0.14; T.sx = 0.02 * Math.sin(t * 1.3 + id); }

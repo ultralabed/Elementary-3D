@@ -4,7 +4,8 @@
 // teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
 // the player waits behind a child who has just started up the ladder, and the children wait behind the player; at each
 // hopscotch grid 2 to 4 children line up and hop in turn. The ball: pick up, carry, throw, bounce and stop, back in place
-// after a time jump or when carried indoors; walking into it leaves it, running into it kicks it.
+// after a time jump or when carried indoors; walking into it leaves it, running into it kicks it;
+// at recess a child brings back a ball thrown beside them (never one the player has not touched).
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -217,6 +218,41 @@ lib.main(async ({ open, args }) => {
   await press();
   const got = await ev(() => { T.frames(5); const held = T.ball.held; T.C.behavior.ballReset(); return held; });
   check(got, 'the kicked ball could not be picked up');
+
+  // ------------------------------------------------------------ a child brings the ball back
+  // a ball the player has not touched stays where it is, however long the player is away
+  const untouched = await ev(() => {
+    T.C.debug.setTime(11.5); T.C.debug.teleport(T.home[0], T.home[1] + 9, 0); let n = 0;
+    for (let i = 0; i < 600; i++) { T.frames(1); n = Math.max(n, T.kids('fetch').length); }
+    return { n, moved: +Math.hypot(T.ball.x - T.home[0], T.ball.z - T.home[1]).toFixed(2) };
+  });
+  console.log(JSON.stringify({ step: 'untouched ball, 30 s of recess', ...untouched }));
+  check(!untouched.n && !untouched.moved, 'a child took a ball the player never touched: ' + JSON.stringify(untouched));
+  // throw the ball to beside a child at the hoops from 8 m away: within 30 s it is back beside the player, and the child goes back
+  const aim = await ev(() => {
+    T.C.debug.setTime(11.5); let kid = null, i = 0;
+    const ready = () => T.C.nav.act.hoops[0].m.find(n => n && n.arrived && !n.path && !n.scr);
+    while (!(kid = ready()) && i++ < 1200) T.C.debug.simulate(0.05, 0.05);
+    if (!kid) return { kid: null };
+    const c = T.L.courtHoops[0], dx = -c.dir * 0, x = kid.x, z = kid.z + (kid.z < -51 ? 8 : -8);
+    T.C.debug.teleport(x + dx, z, 0); T.C.behavior.ballPick(); T.P.heading = Math.atan2(kid.x - T.P.x, kid.z - T.P.z); T.C.debug.setYaw(T.P.heading + Math.PI, 0.45, 9); T.frames(3);
+    window.T.kid = kid; return { kid: kid.name, at: [+kid.x.toFixed(2), +kid.z.toFixed(2)] };
+  });
+  check(aim.kid, 'no child at the hoops');
+  if (aim.kid) {
+    await press();
+    const went = await ev(() => { let i = 0; while (i++ < 300 && !T.kids('fetch').length) T.frames(1); const k = T.kids('fetch'); window.T.f = k[0]; return { after: i * 0.05, n: k.length, from: +Math.hypot(T.ball.x - T.P.x, T.ball.z - T.P.z).toFixed(2), child: k[0] && k[0].name }; });
+    const held = await ev(() => { let i = 0, most = 0; while (i++ < 200 && !(T.f && T.f.scr && T.f.scr.ph === 'aim')) { T.frames(1); most = Math.max(most, T.kids('fetch').length); } T.frames(8); return { after: i * 0.05, most }; });
+    await shot('ball_child.png');
+    const back = await ev(() => {
+      let i = 0, most = 0; const b = T.ball, d = () => Math.hypot(b.x - T.P.x, b.z - T.P.z);
+      while (i++ < 600 && !(!b.by && !b.mov && d() <= 2.5 && T.f && !T.f.scr)) { T.frames(1); most = Math.max(most, T.kids('fetch').length); }
+      return { after: i * 0.05, most, dist: +d().toFixed(2), mov: b.mov, childDone: !!T.f && !T.f.scr, goals: T.C.behavior.goals() };
+    });
+    console.log(JSON.stringify({ step: 'a child brings the ball back', ...aim, ...went, ...back }));
+    check(went.n === 1 && held.most <= 1 && back.most <= 1 && back.dist <= 2.5 && !back.mov && back.childDone && went.after + held.after + back.after <= 30, 'the ball did not come back: ' + JSON.stringify([went, held, back]));
+  }
+  await ev(() => T.C.behavior.ballReset());
 
   // ------------------------------------------------------------ shots at the two court hoops
   // stand `dist` from the rim, `side` degrees round from straight in front, facing `off` degrees away from it, holding the ball
