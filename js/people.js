@@ -1630,12 +1630,16 @@
     Custodian: ['Keeping things sparkly clean!', 'Careful, the floor is wet!', 'Mind the wet floor.', 'This mop is my best friend.', 'Have a great day!']
   };
 
+  var heard = '';
   P.speak = function (n) {
     var pool;
     if (n.kind === 'student') pool = LINES.student[n.act] || LINES.student.class;
     else pool = LINES[n.role] || LINES.Teacher;
+    // never the line this person said last, nor the one the player heard last (from anybody)
+    var fresh = pool.filter(function (s) { return s !== n.lastSpeech && s !== heard; });
+    if (fresh.length) pool = fresh;
     var base = pool[Math.floor(Math.random() * pool.length)];
-    n.talkUntil = clock.now + 3 * (clock.fast ? 5 : 1); n.lastSpeech = base;
+    n.talkUntil = clock.now + 3 * (clock.fast ? 5 : 1); n.lastSpeech = heard = base;
     return base;
   };
   // closest visible character within maxD that is not behind a wall (ray at chest height)
