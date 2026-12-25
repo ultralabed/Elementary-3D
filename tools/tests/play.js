@@ -266,6 +266,14 @@ lib.main(async ({ open, args }) => {
     check(e.hopping && w.ride === 'hopscotch' && w.hint === 'Wait your turn' && w.shown === w.hint && w.place >= 1, 'did not wait in line: ' + JSON.stringify([e, w]));
     check(t.begun && t.begun.onGrid === 0 && !t.children && t.left && t.ground && t.aside > 0.9 && t.next < 15, 'turns at hopscotch: ' + JSON.stringify(t));
   }
+  // a player who only stands on the start spot (where a hop alone ends) does not stop the children's line
+  e = await ev(() => {
+    T.C.debug.setTime(11.5); const g = T.L.play.hopscotch[0], st = T.C.nav.act.scotch[0], seen = new Set(); T.C.debug.teleport(g.x - 0.3, g.z, 0);
+    for (let i = 0; i < 800; i++) { T.frames(1); const h = st.q[0] && st.q[0].scr.hop; if (h) seen.add(h); }
+    return { hops: seen.size, line: st.q.length };
+  });
+  console.log(JSON.stringify({ step: 'standing on the start spot for 40 s', ...e }));
+  check(e.hops >= 3, 'children do not hop while the player stands on the start spot: ' + JSON.stringify(e));
   // leaving the line gives the place back
   e = await ev(() => {
     T.C.debug.setTime(11.5); const g = T.L.play.hopscotch[0], st = T.C.nav.act.scotch[0]; T.C.debug.teleport(8, 54, 0);
@@ -278,8 +286,17 @@ lib.main(async ({ open, args }) => {
   // the player's seat stays the player's
   e = await ev(() => {
     T.C.debug.setTime(11.5); T.C.debug.teleport(T.sw[0].x, T.sw[0].z - 2.4, 0); T.frames(2);
-    let k = T.sw.findIndex(sd => !sd.taken); const sd = T.sw[k]; T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.frames(10); return { seat: k, hint: T.P.seatHint };
+    // right after the time jump the children may have taken all seven seats: then wait for one to come free
+    let k = -1, i = 0;
+    while (i++ < 1200) {
+      k = T.sw.findIndex(sd => !sd.taken);
+      if (k >= 0) { const sd = T.sw[k]; T.C.debug.teleport(sd.x, sd.z - 2.4, 0); T.frames(10); if (!sd.taken) break; k = -1; }
+      T.frames(1);
+    }
+    return { seat: k, waited: +(i * 0.05).toFixed(2), hint: T.P.seatHint };
   });
+  check(e.seat >= 0, 'no free swing seat in 60 s of recess');
+  if (e.seat >= 0) {
   await press();
   const own = await ev(k => {
     const sd = T.sw[k]; let lost = 0, others = 0, used = 0;
@@ -289,6 +306,7 @@ lib.main(async ({ open, args }) => {
   console.log(JSON.stringify({ step: 'own seat for 40 s of recess', ...e, ...own }));
   check(e.hint === 'Press C to swing' && !own.lost && !own.others, 'own seat: ' + JSON.stringify([e, own]));
   await press(); await offSwing();
+  }
   // the slide at recess: wait behind a child who has just started, and children wait behind the player. A child's ride is timed here too.
   e = await ev(() => {
     T.C.debug.setTime(11.5); const tw = T.L.play.tower; T.C.debug.teleport(8, 54, 0);

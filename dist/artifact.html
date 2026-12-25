@@ -8000,6 +8000,12 @@ window.CAMPUS.site = {
   // child walks round beside the line to the end of it.  Walked straight (no nav): the whole line is on open ground.
   var Q_GAP = 0.7, Q_SIDE = 0.55, Q_SPD = 1.5, Q_REST = 0.8;      // m between children, m beside the line on the way back, m/s, seconds on the start spot
   var Q_OUT = 1.0;                                                 // m the player steps aside after a turn when children are waiting
+  // the player just stands on the start spot (as after a hop alone): the child in front cannot get onto it, so it starts from beside the player
+  var Q_NEAR = 0.6;                                                // m from the start spot
+  function startBlocked(n, g) {
+    var pl = S.player, x = g.x - HOP_BACK;
+    return !!pl && !pl.ride && pl.level === 0 && Math.hypot(pl.x - x, pl.z - g.z) < Q_NEAR && Math.hypot(n.x - x, n.z - g.z) < Q_NEAR;
+  }
   function queueScript(n, sc, dt) {
     var st = sc.st, g = st.g, i = st.q.indexOf(n);
     n.sit = 0;
@@ -8020,12 +8026,12 @@ window.CAMPUS.site = {
     if (clock.now > sc.until && st.q.length > 2) { n.scr = null; n.moving = false; releaseRef(n); n.wanderAt = clock.now + 0.3; return; }      // (two stay, so that there is a line)
     var tx = g.x - HOP_BACK - Q_GAP * i, tz = g.z;
     if (sc.round && n.x - tx > 0.1) { tz += Q_SIDE; tx = Math.max(tx, n.x - 0.35); }
-    var dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
-    if (d > 0.04) {
+    var dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz), blocked = i === 0 && !sc.player && d > 0.04 && startBlocked(n, g);
+    if (d > 0.04 && !blocked) {
       var m = Math.min(d, Q_SPD * dt); n.x += dx / d * m; n.z += dz / d * m; n.h += wrap(Math.atan2(dx, dz) - n.h) * Math.min(1, dt * 10); n.moving = true; n.runK = 0;
     } else {
       n.moving = false; sc.round = false; n.h += wrap(PI / 2 - n.h) * Math.min(1, dt * 8);
-      if (i === 0 && (sc.rest += dt) >= Q_REST) sc.hop = { type: 'hopscotch', g: g, k: 1, t: 0, air: 0, one: false };
+      if (i === 0 && (sc.rest += dt) >= Q_REST) sc.hop = { type: 'hopscotch', g: g, k: blocked ? 0 : 1, t: 0, sx: n.x, sz: n.z, air: 0, one: false };
     }
     n.y = L.surfaceY(n.x, n.z, 0);
   }
