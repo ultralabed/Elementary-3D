@@ -4,7 +4,7 @@
 // teleport while riding. Recess (minute 690): a seat a child is walking to or using is refused, no child takes the player's seat,
 // the player waits behind a child who has just started up the ladder, and the children wait behind the player; at each
 // hopscotch grid 2 to 4 children line up and hop in turn. The ball: pick up, carry, throw, bounce and stop, back in place
-// after a time jump or when carried indoors.
+// after a time jump or when carried indoors; walking into it leaves it, running into it kicks it.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -196,6 +196,27 @@ lib.main(async ({ open, args }) => {
   const door = await ev(() => { T.frames(5); const held = T.ball.held; T.C.debug.teleport(-35, 3.5, 0); T.frames(5); return { held, inside: T.P.inside, after: T.ball.held, home: Math.hypot(T.ball.x - T.home[0], T.ball.z - T.home[1]), toast: T.toast() }; });
   console.log(JSON.stringify({ step: 'carried indoors', ...door }));
   check(door.held && door.inside && !door.after && door.home === 0 && /ball stays outside/.test(door.toast), 'ball indoors: ' + JSON.stringify(door));
+
+  // ------------------------------------------------------------ kicking the player's ball: walking into it does not, running does
+  await ev(() => { T.C.debug.setTime(10); T.C.behavior.ballReset(); T.C.debug.teleport(T.home[0], T.home[1] + 3, 0); T.P.heading = Math.PI; T.C.debug.setYaw(0, 0.4, 7); T.frames(10); });
+  await pg.keyboard.down('KeyW');
+  const walked = await ev(() => { let i = 0; while (T.P.z > T.home[1] - 1 && i++ < 40) T.frames(1); return { past: +(T.home[1] - T.P.z).toFixed(2), moved: +Math.hypot(T.ball.x - T.home[0], T.ball.z - T.home[1]).toFixed(2), mov: T.ball.mov }; });
+  await pg.keyboard.up('KeyW');
+  console.log(JSON.stringify({ step: 'walked over the ball', ...walked }));
+  check(walked.past >= 1 && !walked.moved && !walked.mov, 'walking kicked the ball: ' + JSON.stringify(walked));
+  await ev(() => { T.C.debug.teleport(T.home[0], T.home[1] + 3, 0); T.P.heading = Math.PI; T.frames(10); });
+  await pg.keyboard.down('ShiftLeft'); await pg.keyboard.down('KeyW');
+  const hit = await ev(() => { let i = 0; while (!T.ball.mov && i++ < 30) T.frames(1); return { mov: T.ball.mov, held: T.ball.held, speed: +Math.hypot(T.ball.vx, T.ball.vz).toFixed(2), from: +(T.P.z - T.home[1]).toFixed(2) }; });
+  await pg.keyboard.up('KeyW'); await pg.keyboard.up('ShiftLeft');
+  await ev(() => T.frames(6)); await shot('ball_kick.png');
+  const rolled = await ev(() => { const b = T.ball; let i = 0; while (b.mov && i < 300) { T.frames(1); i++; } T.frames(10); return { secs: i * 0.05, mov: b.mov, far: +Math.hypot(b.x - T.home[0], b.z - T.home[1]).toFixed(2), ahead: +(T.home[1] - b.z).toFixed(2), y: +b.y.toFixed(2), x: b.x, z: b.z }; });
+  console.log(JSON.stringify({ step: 'ran into the ball', ...hit, ...rolled }));
+  check(hit.mov && !hit.held && hit.speed > 8 && !rolled.mov && rolled.ahead > 3 && rolled.y < 0.13 && rolled.secs < 10, 'kick: ' + JSON.stringify([hit, rolled]));
+  // it can be picked up where it stopped
+  await ev(() => { const b = T.ball; T.C.debug.teleport(b.x, b.z + 0.9, 0); T.frames(5); });
+  await press();
+  const got = await ev(() => { T.frames(5); const held = T.ball.held; T.C.behavior.ballReset(); return held; });
+  check(got, 'the kicked ball could not be picked up');
 
   // ------------------------------------------------------------ shots at the two court hoops
   // stand `dist` from the rim, `side` degrees round from straight in front, facing `off` degrees away from it, holding the ball

@@ -674,27 +674,28 @@
     if (b.z < wb.z0 + 1) { b.z = wb.z0 + 1; b.vz = Math.abs(b.vz) * 0.55; } else if (b.z > wb.z1 - 1) { b.z = wb.z1 - 1; b.vz = -Math.abs(b.vz) * 0.55; }
   }
   function looseKick(b, vx, vz, vy) { b.vx = vx; b.vz = vz; b.vy = vy; b.cool = 0.25; b.mov = true; if (vy > 0) b.y = LR + 0.01; }
+  // the player runs or walks into a lying or rolling ball: off it goes.  (sdx, sdz, seg): the way the player came this frame
+  function footKick(b, pl, px, pz, sdx, sdz, seg) {
+    var dx = b.x - px, dz = b.z - pz, d2 = dx * dx + dz * dz, t, d, hx, hz, v;
+    if (d2 >= KICK_R2 && seg > 1e-6 && seg < 9) {          // the player moved this frame: test the swept path as well, so a run cannot skip over a ball
+      t = ((b.x - lpx) * sdx + (b.z - lpz) * sdz) / seg; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      dx = b.x - (lpx + sdx * t); dz = b.z - (lpz + sdz * t); d2 = dx * dx + dz * dz;
+    }
+    if (d2 >= KICK_R2 || b.y >= 0.6) return;
+    hx = Math.sin(pl.heading); hz = Math.cos(pl.heading); d = Math.sqrt(d2);
+    if (d > 0.02 && dx * hx + dz * hz > 0) { dx = dx / d + hx; dz = dz / d + hz; d = Math.hypot(dx, dz); }
+    else { dx = hx; dz = hz; d = 1; }
+    v = Math.min(14, 1 + 1.3 * pl.speed);                  // a little faster than the player, so the ball rolls ahead instead of staying under the feet
+    looseKick(b, dx / d * v, dz / d * v, pl.running && pl.speed > 7 ? 2.2 : 0);
+  }
   // called once per frame with the game time that passed (fast mode: five times the frame time)
   B.loose = function (dt, px, pz, plevel) {
-    var pl = S.player, can = !!pl && plevel === 0 && !pl.seat && pl.moving, i, b, dx, dz, d2, d, hx, hz, v, n, h, t, sp;
+    var pl = S.player, can = !!pl && plevel === 0 && !pl.seat && pl.moving, i, b, dx, dz, n, h, t, sp;
     var sdx = px - lpx, sdz = pz - lpz, seg = sdx * sdx + sdz * sdz; if (lpl !== plevel) seg = 0;
     for (i = 0; i < loose.length; i++) {
       b = loose[i];
       if (b.cool > 0) b.cool -= dt;
-      if (can && b.cool <= 0) {
-        dx = b.x - px; dz = b.z - pz; d2 = dx * dx + dz * dz;
-        if (d2 >= KICK_R2 && seg > 1e-6 && seg < 9) {          // the player moved this frame: test the swept path as well, so a run cannot skip over a ball
-          t = ((b.x - lpx) * sdx + (b.z - lpz) * sdz) / seg; t = t < 0 ? 0 : t > 1 ? 1 : t;
-          dx = b.x - (lpx + sdx * t); dz = b.z - (lpz + sdz * t); d2 = dx * dx + dz * dz;
-        }
-        if (d2 < KICK_R2 && b.y < 0.6) {
-          hx = Math.sin(pl.heading); hz = Math.cos(pl.heading); d = Math.sqrt(d2);
-          if (d > 0.02 && dx * hx + dz * hz > 0) { dx = dx / d + hx; dz = dz / d + hz; d = Math.hypot(dx, dz); }
-          else { dx = hx; dz = hz; d = 1; }
-          v = Math.min(14, 1 + 1.3 * pl.speed);                  // a little faster than the player, so the ball rolls ahead instead of staying under the feet
-          looseKick(b, dx / d * v, dz / d * v, pl.running && pl.speed > 7 ? 2.2 : 0);
-        }
-      }
+      if (can && b.cool <= 0) footKick(b, pl, px, pz, sdx, sdz, seg);
       if (b.mov) {
         sp = Math.hypot(b.vx, b.vz);
         n = Math.max(Math.ceil(dt / LSTEP), Math.ceil(sp * dt / 0.2)); if (n > 80) n = 80; h = dt / n;
@@ -705,12 +706,15 @@
         if (dx * dx + dz * dz > 1600) looseHome(b);
       }
     }
+    // the player's own ball is kicked only at a run: walking up to it is for picking it up
+    if (mine.cool > 0) mine.cool -= dt;
+    if (can && pl.running && !mine.held && mine.cool <= 0) footKick(mine, pl, px, pz, sdx, sdz, seg);
     lpx = px; lpz = pz; lpl = plevel;
     myBallStep(dt, px, pz);
   };
 
-  // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown, and
-  // bounces and rolls like the loose balls; it uses a spare slot of the shared ball mesh (no extra draw call)
+  // ----- the player's own ball, beside the basketball court (the children leave it alone).  It is carried, thrown,
+  // kicked at a run, and bounces and rolls like the loose balls; it uses a spare slot of the shared ball mesh (no extra draw call)
   var MB_HOME = { x: 34, z: -43 }, MB_SIZE = 1.3, MB_LIFT = 0.07, PICK_R = 1.3, THROW_V = 5, THROW_UP = 3.6, BOUNCE_KEEP = 0.75;      // MB_LIFT: onto the court surface; BOUNCE_KEEP: of the ground speed at each bounce
   // Shots at the court hoops.  Holding the ball and facing a hoop from in front, the throw is a high arc; nearly on line it is
   // corrected to drop through the rim (more forgiving by touch), further off it flies where the player faces, a little long.
