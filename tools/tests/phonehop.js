@@ -18,6 +18,9 @@ const PROFILES = [
 const START_BACK = 5;        // m the walk starts in front of the start line
 const SLACK = 0.5;           // px: rounding
 
+// the play hint alone, or (somebody is close by) its short form and then who to talk to
+const says = (prompt, alone, short) => prompt === alone || prompt.startsWith(short + ' \u00b7 Talk to ');
+
 lib.main(async ({ open, args }) => {
   const out = args[0] ? path.resolve(args[0]) : null;
   if (out) fs.mkdirSync(out, { recursive: true });
@@ -71,7 +74,7 @@ lib.main(async ({ open, args }) => {
     await ev(() => T.frames(10));
     let s = await ev(() => T.state());
     log({ step: 'walked to the start line', ...walk, ...s });
-    check(walk.joy && walk.secs > 0.5 && s.button === 'Hop' && s.enabled && !s.ride && s.prompt === 'Tap Hop', 'walk to the start line: ' + JSON.stringify([walk, s]));
+    check(walk.joy && walk.secs > 0.5 && s.button === 'Hop' && s.enabled && !s.ride && says(s.prompt, 'Tap Hop', 'Hop'), 'walk to the start line: ' + JSON.stringify([walk, s]));
     let bad = await covered();
     check(!bad.length, '"Tap Hop" covers ' + bad.join(' '));
     await shot('beside');
@@ -81,7 +84,7 @@ lib.main(async ({ open, args }) => {
     await ev(() => { let i = 0; while (i++ < 200) { const k = T.P.ride; if (k && k.r.scr.hop && k.r.scr.hop.k === 3 && k.r.scr.hop.air > 0.8) break; T.frames(1); } });
     s = await ev(() => T.state());
     log({ step: 'hopping', ...s });
-    check(s.ride === 'hopscotch' && s.button === 'Stop' && s.enabled && s.prompt === 'Tap Stop to stop hopping', 'hopping: ' + JSON.stringify(s));
+    check(s.ride === 'hopscotch' && s.button === 'Stop' && s.enabled && says(s.prompt, 'Tap Stop to stop hopping', 'Stop'), 'hopping: ' + JSON.stringify(s));
     bad = await covered();
     check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
     await shot('hopping');
@@ -121,14 +124,14 @@ lib.main(async ({ open, args }) => {
     };
     let w = await queueUp();
     log({ step: 'waiting in line', ...w });
-    check(w.ride === 'hopscotch' && w.button === 'Stop' && w.enabled && w.prompt === 'Wait your turn' && w.place >= 1, 'did not wait: ' + JSON.stringify(w));
+    check(w.ride === 'hopscotch' && w.button === 'Stop' && w.enabled && says(w.prompt, 'Wait your turn', 'Wait your turn') && w.place >= 1, 'did not wait: ' + JSON.stringify(w));
     bad = await covered();
     check(!bad.length, '"' + w.prompt + '" covers ' + bad.join(' '));
     await shot('waiting');
     const turn = await ev(() => { let i = 0; while (i < 900 && T.P.ride && !T.P.ride.r.scr.hop) { T.frames(1); i++; } T.frames(12); return { secs: i * 0.05 }; });
     s = await ev(() => T.state());
     log({ step: 'own turn', ...turn, ...s });
-    check(s.ride === 'hopscotch' && s.button === 'Stop' && s.prompt === 'Tap Stop to stop hopping' && s.along > -0.35, 'own turn: ' + JSON.stringify([turn, s]));
+    check(s.ride === 'hopscotch' && s.button === 'Stop' && says(s.prompt, 'Tap Stop to stop hopping', 'Stop') && s.along > -0.35, 'own turn: ' + JSON.stringify([turn, s]));
     bad = await covered();
     check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
     await shot('turn');
@@ -139,7 +142,7 @@ lib.main(async ({ open, args }) => {
 
     // Stop while waiting leaves the line
     w = await queueUp();
-    check(w.prompt === 'Wait your turn' && w.button === 'Stop', 'did not wait the second time: ' + JSON.stringify(w));
+    check(says(w.prompt, 'Wait your turn', 'Wait your turn') && w.button === 'Stop', 'did not wait the second time: ' + JSON.stringify(w));
     await tapSit();
     await ev(() => T.frames(20));
     s = await ev(() => T.state());
@@ -163,7 +166,7 @@ lib.main(async ({ open, args }) => {
     await ev(() => T.frames(10));
     s = await ev(() => T.state());
     log({ step: 'walked to the ball', ...s });
-    check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the ball: ' + JSON.stringify(s));
+    check(s.button === 'Pick up' && s.enabled && says(s.prompt, 'Tap Pick up', 'Pick up'), 'walk to the ball: ' + JSON.stringify(s));
     bad = await covered();
     check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
     await tapSit();
@@ -171,7 +174,7 @@ lib.main(async ({ open, args }) => {
     s = await ev(() => T.state());
     const held = await ev(() => T.ball.held);
     log({ step: 'picked up', held, ...s });
-    check(held && s.button === 'Throw' && s.enabled && s.prompt === 'Tap Throw', 'Pick up: ' + JSON.stringify([held, s]));
+    check(held && s.button === 'Throw' && s.enabled && says(s.prompt, 'Tap Throw', 'Throw'), 'Pick up: ' + JSON.stringify([held, s]));
     bad = await covered();
     check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
     await shot('ball-held');
@@ -190,7 +193,7 @@ lib.main(async ({ open, args }) => {
     await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
     await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Shoot') { T.frames(1); i++; } T.frames(8); });
     s = await ev(() => T.state());
-    check(s.button === 'Shoot' && s.enabled && s.prompt === 'Tap Shoot', 'walk towards the hoop: ' + JSON.stringify(s));
+    check(s.button === 'Shoot' && s.enabled && says(s.prompt, 'Tap Shoot', 'Shoot'), 'walk towards the hoop: ' + JSON.stringify(s));
     bad = await covered();
     check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
     // the walking thumb stays down and a second finger taps Shoot
@@ -240,7 +243,7 @@ lib.main(async ({ open, args }) => {
       await touch('touchEnd');
       await ev(() => T.frames(6));
       s = await ev(() => T.state());
-      check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the kicked ball (' + way + '): ' + JSON.stringify(s));
+      check(s.button === 'Pick up' && s.enabled && says(s.prompt, 'Tap Pick up', 'Pick up'), 'walk to the kicked ball (' + way + '): ' + JSON.stringify(s));
       bad = await covered();
       check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
       await tapSit();
@@ -279,7 +282,7 @@ lib.main(async ({ open, args }) => {
       await touch('touchEnd');
       await ev(() => T.frames(4));
       s = await ev(() => T.state());
-      check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the returned ball: ' + JSON.stringify(s));
+      check(s.button === 'Pick up' && s.enabled && says(s.prompt, 'Tap Pick up', 'Pick up'), 'walk to the returned ball: ' + JSON.stringify(s));
       bad = await covered();
       check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
       await tapSit();

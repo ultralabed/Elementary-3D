@@ -175,6 +175,14 @@
   }
   H.layoutButtons = layoutButtons;
 
+  // "Press C to swing" -> "C: Swing", "Tap Stand to get off" -> "Stand" (the button's name); other hints stay as they are
+  function shortHint(h) {
+    var m = /^Press C to (.+)$/.exec(h);
+    if (m) return 'C: ' + m[1].charAt(0).toUpperCase() + m[1].slice(1);
+    m = /^Tap (.+?)(?: to .+)?$/.exec(h);
+    return m ? m[1] : h;
+  }
+
   // called each frame
   H.update = function (info) {
     if (performance.now() - lastLayout > 300) { lastLayout = performance.now(); layoutButtons(); }
@@ -186,9 +194,10 @@
     if (P.clock.fast !== last.fast) { el.speedTag.hidden = !P.clock.fast; last.fast = P.clock.fast; }
     if (now - lastMap > (H.big ? 250 : 120)) { lastMap = now; drawMap(pl, P.list); }
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
-    // talk prompt
-    var near = info.nearNpc;
-    var want = bubbleNpc ? '' : (near && !(pl.ride && pl.ride.type === 'hopscotch') && !(pl.seatHint && (pl.act === 'throw' || pl.act === 'shoot' || pl.act === 'pick up')) ? (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name : (pl.seatHint || ''));
+    // talk prompt: beside somebody it is added after the play hint ("C: Swing \u00b7 F: talk to Ava"), never instead of it
+    var near = info.nearNpc, hint = pl.seatHint || '';
+    var want = hint;
+    if (near && !bubbleNpc) want = hint ? shortHint(hint) + ' \u00b7 ' + (pl.touch ? 'Talk to ' : 'F: talk to ') + near.name : (pl.touch ? 'Tap Talk to talk to ' : 'Press F to talk to ') + near.name;
     if (want !== last.prompt) { last.prompt = want; el.talkPrompt.hidden = !want; if (want) el.talkPrompt.textContent = want; }
     // speech bubble follows its speaker
     if (bubbleNpc) {

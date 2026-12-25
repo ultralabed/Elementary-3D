@@ -1,7 +1,7 @@
 // Talking to people (key F): the speech bubble and what is said.
 //   node tools/tests/talk.js <root> [outdir for screenshots]
 // Quiet playground class time and recess: F 20 times beside one person, then taking turns between two people of the same
-// kind. Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line.
+// kind. Beside a free swing with somebody close, the prompt says both (the swing first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 const path = require('path'), fs = require('fs');
@@ -72,6 +72,33 @@ lib.main(async ({ open, args }) => {
       console.log(JSON.stringify(res));
       check(!hidden && !elsewhere && !res.heardTwice && !res.saidTwice && res.different >= 2, 'talking: ' + JSON.stringify(res));
     }
+  }
+  // beside a free swing with a child close by: the prompt says both, the swing first; after F the swing hint stays
+  await pg.waitForTimeout(3600);          // the last bubble is gone (it runs on real time)
+  const both = await ev(() => {
+    T.C.debug.setTime(11.5);
+    const talk = () => document.getElementById('talkPrompt'), swings = T.C.layout.swingList;
+    for (let t = 0; t < 1200; t++) {
+      T.frames(5);
+      for (const sd of swings) {
+        if (sd.taken) continue;
+        T.C.debug.teleport(sd.x, sd.z - 0.8, 0); T.frames(5);
+        const n = T.people.nearestTo(T.P.x, T.P.z, 3.2, 0);
+        if (!n || T.P.seatHint !== 'Press C to swing') continue;
+        T.C.debug.setYaw(Math.PI, 0.45, 6); T.frames(1);
+        const m = T.people.nearestTo(T.P.x, T.P.z, 3.2, 0);
+        if (m && T.P.seatHint === 'Press C to swing') return { found: true, name: m.name, shown: talk().hidden ? '' : talk().textContent };
+      }
+    }
+    return { found: false };
+  });
+  console.log(JSON.stringify({ step: 'swing and somebody', ...both }));
+  check(both.found && both.shown === 'C: Swing \u00b7 F: talk to ' + both.name, 'prompt beside a swing and a person: ' + JSON.stringify(both));
+  if (both.found) {
+    if (out) { await ev(() => T.draw()); await pg.screenshot({ path: path.join(out, 'both.png') }); }
+    await pg.keyboard.press('KeyF');
+    const after = await ev(() => { T.frames(1); return { bubble: !document.getElementById('bubble').hidden, shown: document.getElementById('talkPrompt').textContent }; });
+    check(after.bubble && after.shown === 'Press C to swing', 'prompt while talking: ' + JSON.stringify(after));
   }
   if (out) {
     await ev(() => { T.C.debug.setTime(11.5); T.frames(5); T.who = [T.pick('student')]; const n = T.who[0]; T.beside(n); T.C.debug.setYaw(Math.atan2(n.x - T.P.x, n.z - T.P.z) + 0.6, 0.25, 3.5); T.frames(10); });

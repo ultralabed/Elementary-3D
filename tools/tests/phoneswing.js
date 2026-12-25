@@ -125,10 +125,10 @@ lib.main(async ({ open, args }) => {
   await ev(() => { T.C.debug.teleport(T.sd.x, T.sd.z - 1, 0); T.frames(10); });
 
   // the longest prompt: talking to someone with a long name
-  for (const name of NAMES) {
-    await ev(name => { const t = document.getElementById('talkPrompt'); t.hidden = false; t.textContent = 'Tap Talk to talk to ' + name; }, name);
+  for (const name of NAMES) for (const before of ['Tap Talk to talk to ', 'Swing \u00b7 Talk to ', 'Wait for your turn on the slide \u00b7 Talk to ']) {
+    await ev(text => { const t = document.getElementById('talkPrompt'); t.hidden = false; t.textContent = text; }, before + name);
     bad = await covered();
-    check(!bad.length, 'the talk prompt for ' + name + ' covers ' + bad.join(' '));
-    if (name === NAMES[0]) await shot('talk.png');
+    check(!bad.length, 'the talk prompt "' + before + name + '" covers ' + bad.join(' '));
+    if (name === NAMES[0]) await shot(before.startsWith('Wait') ? 'talk-long.png' : 'talk.png');
   }
 });

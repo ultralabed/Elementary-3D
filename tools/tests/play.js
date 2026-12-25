@@ -411,7 +411,7 @@ lib.main(async ({ open, args }) => {
       return { begun, children, ...end, next: j * 0.05 };
     }, gi);
     console.log(JSON.stringify({ step: 'taking turns at hopscotch ' + gi, ...e, ...w, ...t }));
-    check(e.hopping && w.ride === 'hopscotch' && w.hint === 'Wait your turn' && w.shown === w.hint && w.place >= 1, 'did not wait in line: ' + JSON.stringify([e, w]));
+    check(e.hopping && w.ride === 'hopscotch' && w.hint === 'Wait your turn' && /^Wait your turn( \u00b7 F: talk to .+)?$/.test(w.shown) && w.place >= 1, 'did not wait in line: ' + JSON.stringify([e, w]));
     check(t.begun && t.begun.onGrid === 0 && !t.children && t.left && t.ground && t.aside > 0.9 && t.next < 15, 'turns at hopscotch: ' + JSON.stringify(t));
   }
   // a player who only stands on the start spot (where a hop alone ends) does not stop the children's line
