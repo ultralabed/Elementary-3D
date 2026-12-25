@@ -67,7 +67,7 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
 #toast { top: calc(60px + env(safe-area-inset-top, 0px)); }
 #bubble {
   position: fixed; transform: translate(-50%, -100%); background: #fff; color: var(--hud-ink); padding: 8px 12px; border-radius: 16px;
-  font-weight: 700; font-size: 0.95rem; box-shadow: var(--panel-shadow); max-width: min(260px, 70vw); text-align: center; pointer-events: none; border: 2px solid var(--accent);
+  font-weight: 700; font-size: 0.95rem; box-shadow: var(--panel-shadow); width: max-content; max-width: min(260px, 70vw); text-align: center; pointer-events: none; border: 2px solid var(--accent);
 }
 #bubble::after { content: ""; position: absolute; left: 50%; bottom: -9px; margin-left: -8px; border: 8px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
 

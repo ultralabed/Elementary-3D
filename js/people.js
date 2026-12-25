@@ -1605,12 +1605,13 @@
 
   var LINES = {
     student: {
-      class: ['I love learning new things!', "We're doing math today!", 'Shh, I am reading.', 'Can I borrow a pencil?', 'I drew a dinosaur!'],
-      specials: ['Today is specials, hooray!', 'I love this room!', 'Are we doing something fun today?'],
-      lunch: ['Lunch is my favorite!', 'Want to trade snacks?', 'Yum, it is pizza day!'],
-      recess: ['Recess is the best!', 'Want to play tag?', 'I can swing so high!', 'Race you to the slide!'],
-      arrive: ['Good morning!', 'My bus was so bumpy!', 'I hope we have art today.'],
-      dismiss: ['See you tomorrow!', 'Time to go home!', 'Bye, bye!'], hidden: ['Hi!']
+      // children: one set for each part of the day, at least five each, none shared between sets; short enough for two lines on a phone
+      class: ['I love learning new things!', "We're doing math today!", 'Shh, I am reading.', 'Can I borrow a pencil?', 'I drew a dinosaur!', 'I know the answer!', 'My pencil broke again.'],
+      specials: ['Today is specials, hooray!', 'I love this room!', 'Are we doing something fun today?', 'This is my favorite class!', 'Can we do this every day?'],
+      lunch: ['Lunch is my favorite!', 'Want to trade snacks?', 'Yum, it is pizza day!', 'I am so hungry!', 'My milk is nice and cold.', 'Save me a seat!'],
+      recess: ['Recess is the best!', 'Want to play tag?', 'I can swing so high!', 'Race you to the slide!', "You can't catch me!", 'I found a cool rock!'],
+      arrive: ['Good morning!', 'My bus was so bumpy!', 'I hope we have art today.', 'I brought my library book.', 'I am still a little sleepy.'],
+      dismiss: ['See you tomorrow!', 'Time to go home!', 'Bye, bye!', 'What a fun day!', 'Do not forget your backpack!'], hidden: ['Hi!']
     },
     Teacher: ['Good job, everyone!', 'Walking feet, please.', 'Wonderful question!', 'Eyes on the board, friends.'],
     'PE Coach': ['Let us get moving!', 'Great teamwork out there!', 'Water break, everyone!'],
@@ -1630,10 +1631,11 @@
     Custodian: ['Keeping things sparkly clean!', 'Careful, the floor is wet!', 'Mind the wet floor.', 'This mop is my best friend.', 'Have a great day!']
   };
 
+  P.lines = LINES;          // test hook
   var heard = '';
   P.speak = function (n) {
     var pool;
-    if (n.kind === 'student') pool = LINES.student[n.act] || LINES.student.class;
+    if (n.kind === 'student') pool = LINES.student[n.act === 'late' ? 'arrive' : n.act] || LINES.student.class;
     else pool = LINES[n.role] || LINES.Teacher;
     // never the line this person said last, nor the one the player heard last (from anybody)
     var fresh = pool.filter(function (s) { return s !== n.lastSpeech && s !== heard; });
