@@ -3,7 +3,8 @@
 // button are also checked: the prompt covers no button, box or mini-map, and a finger on the button reaches the button.
 // Then at recess, with children in line: walk up, tap Hop, wait for the turn ("Wait your turn"), hop; again, and leave the
 // line with Stop while waiting.  Last, the player's ball: walk up to it, tap Pick up, then Throw; carry it
-// towards a hoop and, the thumb still on the joystick, tap Shoot: a goal.
+// towards a hoop and, the thumb still on the joystick, tap Shoot: a goal.  And kicking it: walking into it does not; running
+// into it (Run tapped, or the joystick pushed all the way) does, and it is picked up again where it stops.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -200,5 +201,52 @@ lib.main(async ({ open, args }) => {
     log({ step: 'shot', ...goal });
     check(goal.goals === 1 && /Goal!.*Baskets: 1/.test(goal.toast), 'Shoot: ' + JSON.stringify(goal));
     await shot('ball-goal');
+
+    // ------------------------------------------------ kicking the ball by touch: walking into it leaves it; running into it
+    // (the Run button, or the joystick pushed all the way) kicks it, and it can be walked up to and picked up again
+    for (const way of ['walk', 'run-button', 'full-push']) {
+      await ev(() => { T.C.debug.setTime(10); T.C.behavior.ballReset(); const b = T.ball; T.C.debug.teleport(b.x, b.z + 3, 0); T.P.heading = Math.PI; T.C.debug.setYaw(0, 0.55, 6); T.frames(10); });
+      const tapRun = async () => {
+        const r = await ev(() => { const r = document.getElementById('btnRun').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y); return { x, y, top: !!e && e.id === 'btnRun' }; });
+        check(r.top, 'something lies over the Run button');
+        await touch('touchStart', r.x, r.y); await touch('touchEnd');
+        return ev(() => T.P.runOn);
+      };
+      if (way === 'run-button') check(await tapRun(), 'Run did not switch on');
+      const push = way === 'full-push' ? 70 : 30;      // px: the joystick's full travel is 55
+      await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - push);
+      const go = await ev(way => {
+        const b = T.ball, x = b.x, z = b.z; let i = 0, run = false;
+        while (i < 60 && (way === 'walk' ? T.P.z > z - 1 : !b.mov)) { T.frames(1); i++; run = run || T.P.running; }
+        return { run, past: +(z - T.P.z).toFixed(2), mov: b.mov, moved: +Math.hypot(b.x - x, b.z - z).toFixed(2), x, z };
+      }, way);
+      await touch('touchEnd');
+      if (way === 'walk') {
+        log({ step: 'walked over the ball', ...go });
+        check(!go.run && go.past >= 1 && !go.mov && !go.moved, 'walking kicked the ball: ' + JSON.stringify(go));
+        continue;
+      }
+      await ev(() => T.frames(6));
+      await shot('ball-kicked-' + way);
+      const rest = await ev(([x, z]) => { const b = T.ball; let i = 0; while (b.mov && i < 300) { T.frames(1); i++; } T.frames(10); return { mov: b.mov, held: b.held, ahead: +(z - b.z).toFixed(2), away: +Math.hypot(b.x - T.P.x, b.z - T.P.z).toFixed(2) }; }, [go.x, go.z]);
+      log({ step: 'kicked (' + way + ')', ...go, rest });
+      check(go.run && go.mov && !rest.mov && !rest.held && rest.ahead > 3 && rest.away > 2, 'kick by ' + way + ': ' + JSON.stringify([go, rest]));
+      if (way === 'run-button') check(!await tapRun(), 'Run did not switch off');
+      // walk up to it (the camera turned so that pushing up goes there) and pick it up
+      await ev(() => { const b = T.ball; T.C.debug.setYaw(Math.atan2(T.P.x - b.x, T.P.z - b.z), 0.55, 6); T.frames(2); });
+      await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+      await ev(() => { let i = 0; while (i < 300 && document.getElementById('btnSit').textContent !== 'Pick up') { T.frames(1); i++; } });
+      await touch('touchEnd');
+      await ev(() => T.frames(6));
+      s = await ev(() => T.state());
+      check(s.button === 'Pick up' && s.enabled && s.prompt === 'Tap Pick up', 'walk to the kicked ball (' + way + '): ' + JSON.stringify(s));
+      bad = await covered();
+      check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+      await tapSit();
+      await ev(() => T.frames(6));
+      const got = await ev(() => T.ball.held);
+      log({ step: 'picked up the kicked ball (' + way + ')', held: got });
+      check(got, 'the kicked ball was not picked up (' + way + ')');
+    }
   }
 });
