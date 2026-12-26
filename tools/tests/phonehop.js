@@ -9,6 +9,8 @@
 // Tag at recess: tap Run, run into a child to be "it", catch one; the words and the mark over the head are not covered.
 //
 // Talk is tapped with a second finger, too: the bubble shows and covers no button.
+// Last, the slide with three children waiting: Slide (a second finger, the thumb still walking) puts the player behind all
+// three ("Wait your turn"), the ride comes after theirs; again, and Stop leaves the line.
 //
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
@@ -384,5 +386,85 @@ lib.main(async ({ open, args }) => {
     bad = await tagCovered();
     check(!bad.length, 'just caught one: ' + bad.join(', '));
     await shot('tag-passed');
+
+    // ------------------------------------------------ the slide, by touch, with three children waiting (the most there can
+    // be: the slide takes three).  The ladder is held shut (a turn started and dropped every step) until they are all there.
+    const slideUp = async () => {
+      const n = await ev(back => {
+        const C = T.C, B = C.behavior; T.hold = () => B.rideDrop(B.rideStart(-1, 0, 0, 0));
+        C.debug.setTime(11.5); C.debug.teleport(8, 54, 0);
+        let i = 0; while (i++ < 6000 && B.slideLine().length < 3) { T.hold(); C.debug.simulate(0.05, 0.05); }
+        for (let k = 0; k < 30; k++) { T.hold(); T.frames(1); }
+        const q = B.slideSpot(B.slideLine().length); C.debug.teleport(q.x, q.z - back, 0); T.P.heading = 0; C.debug.setYaw(Math.PI, 0.55, 6); T.hold(); T.frames(1);
+        T.onSlide = () => C.debug.npcs().filter(m => m.scr && m.scr.type === 'slide');
+        return B.slideLine().length;
+      }, START_BACK);
+      await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+      await ev(() => { let i = 0; while (i < 100 && document.getElementById('btnSit').textContent !== 'Slide') { T.hold(); T.frames(1); i++; } });
+      return n;
+    };
+    let ahead = await slideUp();
+    s = await ev(() => T.state());
+    check(ahead === 3 && s.button === 'Slide' && s.enabled && !s.ride && says(s.prompt, 'Tap Slide', 'Slide'), 'walk to the end of the slide line: ' + JSON.stringify([ahead, s]));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    // the walking thumb stays down and a second finger taps Slide
+    await ev(() => { T.follow = { line: T.C.behavior.slideLine(), old: new Set(T.onSlide().map(m => m.scr)) }; T.hold(); });
+    const sl = await ev(() => { const r = document.getElementById('btnSit').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: 2 }; });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.thumb[0], y: p.thumb[1] - 30, id: 1 }, sl] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await ev(() => T.frames(16));
+    s = await ev(() => T.state());
+    log({ step: 'in the slide line', ahead, ...s });
+    check(s.ride === 'wait' && s.button === 'Stop' && s.enabled && says(s.prompt, 'Wait your turn', 'Wait your turn'), 'no place in the slide line: ' + JSON.stringify(s));
+    bad = await covered();
+    check(!bad.length, '"' + s.prompt + '" covers ' + bad.join(' '));
+    await shot('slide-waiting');
+    const mine = await ev(() => {
+      const B = T.C.behavior, f = T.follow, line = f.line.slice(), up = new Set();
+      let i = 0, cut = 0, behind = 0, front = 0, near = 9, missed = null;
+      while (i++ < 600) {
+        T.frames(1);
+        T.onSlide().forEach(m => { if (!f.old.has(m.scr)) { f.old.add(m.scr); if (line.indexOf(m) >= 0) up.add(m); else cut++; } });
+        if (T.P.ride && T.P.ride.type === 'slide') { missed = line.length - up.size; break; }
+        const spot = B.slideSpot(T.P.ride && T.P.ride.line ? T.P.ride.line.length : 0);
+        if (Math.hypot(T.P.x - spot.x, T.P.z - spot.z) > 0.05) continue;
+        for (const m of B.slideLine()) {
+          if (m.moving) continue;
+          near = Math.min(near, Math.hypot(m.x - T.P.x, m.z - T.P.z));
+          if (line.indexOf(m) < 0) { behind++; if (m.z > T.P.z) front++; }
+        }
+      }
+      return { secs: i * 0.05, wentUp: up.size, missed, cut, behind, front, near: +near.toFixed(2) };
+    });
+    s = await ev(() => T.state());
+    log({ step: 'own turn at the slide', ...mine, ...s });
+    check(mine.missed === 0 && mine.wentUp === 3 && !mine.cut && !mine.front && mine.near > 0.4 && s.ride === 'slide' && s.button === 'Stand', 'the slide line was not kept: ' + JSON.stringify([mine, s]));
+    await ev(() => T.frames(56));
+    await shot('slide-turn');
+    const down = await ev(() => { let i = 0; while (T.P.ride && i < 300) { T.frames(1); i++; } T.frames(20); return { secs: i * 0.05 }; });
+    s = await ev(() => T.state());
+    log({ step: 'down the slide', ...down, ...s });
+    check(!s.ride && s.button !== 'Stop' && s.button !== 'Stand' && s.pose < 0.02, 'end of the slide: ' + JSON.stringify([down, s]));
+
+    // and again: Stop while waiting leaves the line, and the children go on
+    ahead = await slideUp();
+    await touch('touchEnd');
+    await ev(() => { T.hold(); T.frames(1); });
+    await tapSit();
+    await ev(() => T.frames(16));
+    w = await ev(() => T.state());
+    check(ahead === 3 && w.ride === 'wait' && w.button === 'Stop', 'did not wait at the slide the second time: ' + JSON.stringify([ahead, w]));
+    await tapSit();
+    await ev(() => T.frames(4));
+    s = await ev(() => T.state());
+    const gone = await ev(() => {
+      const line = T.C.behavior.slideLine(), old = new Set(T.onSlide().map(m => m.scr)), up = new Set(), x = T.P.x, z = T.P.z;
+      for (let i = 0; i < 300; i++) { T.frames(1); T.onSlide().forEach(m => { if (!old.has(m.scr) && line.indexOf(m) >= 0) up.add(m); }); }
+      return { waited: line.length, wentUp: up.size, moved: +Math.hypot(T.P.x - x, T.P.z - z).toFixed(2), ride: T.P.ride && T.P.ride.type };
+    });
+    log({ step: 'left the slide line with Stop', ...s, ...gone });
+    check(!s.ride && s.button !== 'Stop' && !/Wait/.test(s.prompt) && !gone.ride && gone.moved < 0.01 && gone.wentUp === gone.waited, 'leaving the slide line: ' + JSON.stringify([s, gone]));
+    await shot('slide-left');
   }
 });
