@@ -1,7 +1,7 @@
 // Talking to people (key F): the speech bubble and what is said.
 //   node tools/tests/talk.js <root> [outdir for screenshots]
 // Quiet playground class time and recess: F 20 times beside one person, then taking turns between two people of the same
-// kind. Beside a free swing with somebody close, the prompt says both (the swing first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line,
+// kind. Beside a free swing and at the slide with somebody close, the prompt says both (the play first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line,
 // and the bubble does not cover the speaker's name tag.
 // Then one child with nothing special to do in class, at lunch, at recess and at dismissal (4 or more lines each, none shared), a child on a
 // swing and one in a hopscotch line (only lines about that), what B.doing says of everybody at recess, lunch and in class,
@@ -112,6 +112,21 @@ lib.main(async ({ open, args }) => {
     const after = await ev(() => { T.frames(1); return { bubble: !document.getElementById('bubble').hidden, shown: document.getElementById('talkPrompt').textContent }; });
     check(after.bubble && after.shown === 'Press C to swing', 'prompt while talking: ' + JSON.stringify(after));
   }
+  // the same at the foot of the slide (hopscotch is in phonehop.js)
+  await pg.waitForTimeout(3600);
+  const slide = await ev(() => {
+    T.C.debug.setTime(11.5);
+    const tw = T.C.layout.play.tower;
+    for (let t = 0; t < 1200; t++) {
+      T.frames(5);
+      T.C.debug.teleport(tw.x, tw.z - 2.3, 0); T.frames(1);
+      const n = T.people.nearestTo(T.P.x, T.P.z, 3.2, 0);
+      if (n && T.P.seatHint === 'Press C to slide') { T.frames(1); return { found: true, name: n.name, shown: document.getElementById('talkPrompt').textContent }; }
+    }
+    return { found: false };
+  });
+  console.log(JSON.stringify({ step: 'slide and somebody', ...slide }));
+  check(slide.found && slide.shown === 'C: Slide \u00b7 F: talk to ' + slide.name, 'prompt at the slide with a person: ' + JSON.stringify(slide));
   // one child in each part of the day, F 10 times: at least 4 different lines, and no line heard in two parts of the day
   const parts = [[10, 'class'], [11.2, 'lunch'], [11.5, 'recess'], [15, 'dismiss']], heardAt = {};
   for (const [clock, act] of parts) {
