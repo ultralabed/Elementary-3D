@@ -489,6 +489,50 @@ lib.main(async ({ open, args }) => {
     check(q.playerRide && Math.abs(q.playerRide - q.childRide) <= TIME_SLACK, 'ride time ' + q.playerRide + ' s, a child ' + q.childRide + ' s');
   }
 
+  // the line: the children who wait at the foot of the ladder go up first, those who come later stand behind the player
+  const lineUp = () => ev(() => {
+    T.C.debug.setTime(11.5); const B = T.C.behavior; T.C.debug.teleport(8, 54, 0);
+    let i = 0, one = 0;
+    while (i++ < 6000) { T.C.debug.simulate(0.05, 0.05); const n = B.slideLine().length; if (n >= 2 || (n === 1 && ++one > 200)) break; }
+    // walk-up spot: behind the last child in the line
+    const q = B.slideSpot(B.slideLine().length); T.C.debug.teleport(q.x, q.z - 0.6, 0); T.P.heading = 0; T.frames(6);
+    return { waiting: B.slideLine().length, hint: T.P.seatHint.split(' \u00b7 ')[0] };
+  });
+  e = await lineUp();
+  check(e.waiting >= 1 && e.hint === 'Press C to slide', 'at the end of the slide line: ' + JSON.stringify(e));
+  if (e.waiting) {
+    await ev(() => { window.T.follow = { line: T.C.behavior.slideLine(), old: new Set(T.kids('slide').map(n => n.scr)) }; });
+    await press(); await ev(() => T.frames(10));
+    await ev(() => { T.C.debug.setYaw(-1.2, 0.45, 8); T.frames(2); }); await shot('slide_line.png');
+    const w = await ev(() => {
+      const C = T.C, f = T.follow, line = f.line.slice(), first = T.state(), up = [];
+      let i = 0, cut = 0, late = 0, front = 0, atStart = null;
+      while (i++ < 600) {
+        const at = { x: T.P.x, z: T.P.z }; T.frames(1);
+        T.kids('slide').forEach(n => { if (!f.old.has(n.scr)) { f.old.add(n.scr); if (line.indexOf(n) >= 0) up.push(n); else cut++; } });
+        if (T.P.ride && T.P.ride.type === 'slide') { atStart = line.filter(n => up.indexOf(n) < 0 && n.stT === 'slide').length; break; }
+        // a child who came after the player and now stands in the line: behind the player, once the player is in place
+        const s = C.behavior.slideSpot(T.P.ride && T.P.ride.line ? T.P.ride.line.length : 0);
+        if (Math.hypot(T.P.x - s.x, T.P.z - s.z) < 0.05) C.behavior.slideLine().forEach(n => { if (line.indexOf(n) < 0) { late++; if (!n.moving && n.z > at.z) front++; } });
+      }
+      return { first: first.ride, hint: first.hint.split(' \u00b7 ')[0], inLine: line.length, wentUp: up.length, cut, late, front, atStart, secs: +(i * 0.05).toFixed(2) };
+    });
+    console.log(JSON.stringify({ step: 'in the slide line', ...w }));
+    check(w.first === 'wait' && w.hint === 'Wait your turn', 'no place in the slide line: ' + JSON.stringify(w));
+    check(w.atStart === 0 && !w.cut && !w.front, 'the slide line was not kept: ' + JSON.stringify(w));
+    await ev(() => T.frames(200));
+  }
+  // leaving the line
+  e = await lineUp();
+  if (e.waiting) {
+    await press(); await ev(() => T.frames(4));
+    const was = await ev(() => T.P.ride && T.P.ride.type);
+    await pg.keyboard.down('KeyS'); await ev(() => T.frames(6)); await pg.keyboard.up('KeyS');
+    const left = await ev(() => ({ ride: T.P.ride, hint: T.P.seatHint }));
+    console.log(JSON.stringify({ step: 'left the slide line', was, ...left }));
+    check(was === 'wait' && !left.ride && left.hint !== 'Wait your turn', 'leaving the slide line: ' + JSON.stringify([was, left]));
+  } else check(false, 'no line at the slide the second time');
+
   // ------------------------------------------------------------ tag: running into a child of the game makes the player "it"
   await ev(() => {
     T.C.debug.setTime(11.5); const a = T.arena = T.C.nav.act.arenas[0];

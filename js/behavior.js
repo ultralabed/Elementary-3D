@@ -447,9 +447,22 @@
     }
     return { i: best, taken: taken };
   };
-  B.slideNear = function (x, z, d) { return Math.hypot(A.slideFoot.x - x, A.slideFoot.z - z) < d; };
+  // ----- the line at the foot of the ladder.  Who waits there now is ahead of a player who asks for a turn (player.js: ride.line);
+  // children who come later stand behind the player
+  function slideWaits(n) { return n.stT === 'slide' && n.act === 'recess' && !n.hidden && !n.arrived && !n.path && !n.scr && !!n.dest && n.node === n.dest.i; }
+  B.slideSpot = function (rank) { return { x: A.slideFoot.x + (rank % 2 ? 0.4 : -0.4), z: A.slideFoot.z - 0.8 - 0.7 * rank }; };
+  B.slideLine = function () { return npcs.filter(slideWaits); };
+  // drops those who have gone up the ladder (or left); returns how many are still ahead
+  B.slideAhead = function (line) { for (var i = line.length - 1; i >= 0; i--) if (!slideWaits(line[i])) line.splice(i, 1); return line.length; };
+  // beside the foot of the ladder, or beside the end of the line
+  B.slideNear = function (x, z, d) {
+    if (Math.hypot(A.slideFoot.x - x, A.slideFoot.z - z) < d) return true;
+    if (Math.abs(A.slideFoot.x - x) > 3 || Math.abs(A.slideFoot.z - z) > 5) return false;
+    var n = B.slideLine().length; if (!n) return false;
+    var q = B.slideSpot(n); return Math.hypot(q.x - x, q.z - z) < d;
+  };
   B.slideBusy = function () { return clock.now - slideLast < SLIDE_GAP; };
-  function playerWaits() { var r = S.player && S.player.ride; return !!r && r.type === 'wait'; }
+  function playerWaits() { var r = S.player && S.player.ride; return r && r.type === 'wait' ? r : null; }
   // i: the swing seat, or -1 for the slide
   B.rideStart = function (i, x, z, h) {
     var p = P.player(), r = { stT: 'slide', stO: null, stI: i, scr: null, x: x, y: 0, z: z, h: h, s: p.s, sit: 0, moving: false, runK: 0, from: { x: x, z: z }, path: null, node: -1, dest: null, wanderAt: 0, rEnd: 0 };
@@ -925,15 +938,15 @@
   B.update = function (dt) {
     updateLunch(dt);
     // stations: start once the kid has arrived on its spot, end when the time is up
-    var now = clock.now, slideRank = 0;
+    var now = clock.now, slideRank = 0, backRank = 0;
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i];
       if (n.lphase === -1 && n.act === 'lunch' && !n.hidden && !n.path && cafeIn && n.node === cafeIn.i) joinLine(n);
       if (n.stT && n.act === 'recess' && !n.hidden) {
         if (!n.arrived && !n.path && !n.scr && n.dest && n.node === n.dest.i) {
-          if (n.stT === 'slide' && (now - slideLast < SLIDE_GAP || playerWaits())) {      // one child at a time up the ladder: the next ones queue behind the foot of it (and let a waiting player go first)
-            var qx = A.slideFoot.x + (slideRank % 2 ? 0.4 : -0.4), qz = A.slideFoot.z - 0.8 - 0.7 * slideRank, qdx = qx - n.x, qdz = qz - n.z, qd = Math.hypot(qdx, qdz);
-            slideRank++;
+          var pw = n.stT === 'slide' ? playerWaits() : null, behind = !!pw && !(pw.line && pw.line.indexOf(n) >= 0);
+          if (n.stT === 'slide' && (now - slideLast < SLIDE_GAP || behind)) {      // one child at a time up the ladder: the next ones queue behind the foot of it (those who came after a waiting player behind the player)
+            var q = B.slideSpot(behind && pw.line ? pw.line.length + 1 + backRank++ : slideRank++), qdx = q.x - n.x, qdz = q.z - n.z, qd = Math.hypot(qdx, qdz);
             if (qd > 0.06) {                                           // walk to the place in the queue (never jump)
               var qs2 = Math.min(qd, 2.2 * dt); n.x += qdx / qd * qs2; n.z += qdz / qd * qs2; n.h += wrap(Math.atan2(qdx, qdz) - n.h) * Math.min(1, dt * 10);
               n.moving = true; n.runK = 0;

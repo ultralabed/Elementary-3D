@@ -159,7 +159,7 @@
     var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
     if (sw.i >= 0) startRide(sw.i);
     else if (S.behavior.hopNear(Pl.x, Pl.z, SEAT_R)) startHop(S.behavior.hopNear(Pl.x, Pl.z, SEAT_R));
-    else if (S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) { if (S.behavior.slideBusy()) { Pl.ride = { type: 'wait', r: null }; Pl.seatHint = 'Wait for your turn on the slide'; } else startRide(-1); }
+    else if (S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) slideAsk();
     else if (sw.taken && S.hud) S.hud.toast('Oops \u2014 that seat is taken!', 2.4);
   };
   // what C would start where the player stands: the prompt text and the touch button's label
@@ -181,12 +181,30 @@
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
   var posed = false, anchor = { x: 0, y: 0, z: 0 };
+  var LINE_SPD = 2.2;      // m/s, moving up in the line at the slide
   var THROW_TIME = 0.35, throwT = 0, CARRY = { type: 'carry' }, THROW = { type: 'throw' };      // arm poses with the ball
   function startRide(i) {
     var r = S.behavior.rideStart(i, Pl.x, Pl.z, Pl.heading);
     Pl.ride = { type: r.stT, r: r };
     if (r.stO) { anchor.x = r.stO.x; anchor.z = r.stO.z; anchor.y = 0.61 - 0.37 * r.s; }      // the seat at rest
     Pl.seatHint = i < 0 ? '' : (Pl.touch ? 'Tap Stand to get off' : 'Press C to get off');
+  }
+  // the slide: behind the children who wait at the foot of the ladder, or (nobody waits) after the child who has just started, or at once
+  function slideAsk() {
+    var line = S.behavior.slideLine();
+    if (line.length) { Pl.ride = { type: 'wait', r: null, line: line }; Pl.seatHint = 'Wait your turn'; }
+    else if (S.behavior.slideBusy()) { Pl.ride = { type: 'wait', r: null }; Pl.seatHint = 'Wait for your turn on the slide'; }
+    else startRide(-1);
+  }
+  // a step to the player's place in the line; returns the walking speed
+  function lineStep(rank, dt) {
+    var q = S.behavior.slideSpot(rank), dx = q.x - Pl.x, dz = q.z - Pl.z, d = Math.hypot(dx, dz), m = Math.min(d, LINE_SPD * dt), moving = d > 0.04;
+    var turn = moving ? Math.atan2(dx, dz) : 0;      // (standing: facing the ladder)
+    Pl.heading += Math.atan2(Math.sin(turn - Pl.heading), Math.cos(turn - Pl.heading)) * Math.min(1, dt * 10);
+    if (!moving) return 0;
+    var p = L.resolve(Pl.x + dx / d * m, Pl.z + dz / d * m, RADIUS, false, 0); Pl.x = p.x; Pl.z = p.z; L.surface(Pl);
+    Pl.phase += dt * LINE_SPD * 2.7;
+    return LINE_SPD;
   }
   function startHop(g) {
     var r = S.behavior.hopStart(g, Pl.x, Pl.z, Pl.heading);
@@ -217,7 +235,9 @@
     if (walkOff() && (k.type === 'wait' || k.type === 'hopscotch' || (k.type === 'swing' && !r.scr.ending))) leaveRide();
     if (!Pl.ride) return false;
     if (k.type === 'wait') {
-      if (!S.behavior.slideBusy()) { startRide(-1); return rideStep(dt); }
+      var ahead = k.line ? S.behavior.slideAhead(k.line) : 0;
+      if (!ahead && !S.behavior.slideBusy()) { startRide(-1); return rideStep(dt); }
+      if (k.line) speed = lineStep(ahead, dt);
     } else {
       var on = S.behavior.rideStep(r, dt);
       Pl.x = r.x; Pl.z = r.z; Pl.y = r.y; Pl.level = 0;
