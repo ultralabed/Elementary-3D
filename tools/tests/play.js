@@ -8,7 +8,7 @@
 // at recess a child brings back a ball thrown beside them (never one the player has not touched), and lets it be when the
 // player gets there first, recess ends or the time jumps. Tag: walking into a child of the game does nothing, running
 // into one makes the player "it" (the children flee), touching one then passes "it" on (only that child can give it back),
-// until the player leaves the arena, recess ends or the time jumps.
+// until the player leaves the arena, recess ends or the time jumps; a player who has passed "it" on and stands still is come for.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -555,6 +555,20 @@ lib.main(async ({ open, args }) => {
     await pg.keyboard.up('KeyW'); await pg.keyboard.up('ShiftLeft');
     return it;
   };
+  // the player stays in the game: tag a child, stand still in the corner farthest from them, and be caught again
+  const joined = await rejoin();
+  const hunted = await ev(() => {
+    const a = T.arena; a.cool = 0; const k = T.tagKids()[0]; T.C.debug.teleport(k.x, k.z + 0.5, 0); T.frames(1);
+    const was = a.it; if (was === T.P) return { passed: false };
+    T.C.debug.teleport(was.x < a.cx ? a.x1 - 0.5 : a.x0 + 0.5, was.z < a.cz ? a.z1 - 0.5 : a.z0 + 0.5, 0);
+    const from = Math.hypot(was.x - T.P.x, was.z - T.P.z);
+    let i = 0; while (!T.C.behavior.playerIt() && i < 600) { T.frames(1); i++; }
+    return { passed: true, from: +from.toFixed(1), secs: +(i * 0.05).toFixed(2), it: T.C.behavior.playerIt(), toast: T.toast() };
+  });
+  console.log(JSON.stringify({ step: 'stood still after tagging', ...hunted }));
+  check(joined && hunted.passed && hunted.from > 3 && hunted.it && hunted.toast === 'You\u2019re it!', 'the child who is it did not come for the player: ' + JSON.stringify(hunted));
+  await shot('tag_hunted.png');
+  await ev(() => { const a = T.arena; T.C.debug.teleport(a.x1 + 5, a.cz, 0); T.frames(30); });
   let again2 = await rejoin();
   const over = await ev(() => { let i = 0; while (T.tagKids().length && i++ < 40000) T.C.debug.simulate(0.05, 0.05); T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), joined: T.arena.joined, kids: T.tagKids().length, inside: T.P.inside }; });
   console.log(JSON.stringify({ step: 'recess ends while the player is it', again: again2, ...over }));

@@ -480,8 +480,11 @@
   // ----- tag: one chaser per arena; runners flee, the chaser swaps when it touches somebody
   // The player joins by running into a child of a game (walking does not count): a.it is then S.player and that game's
   // children flee the player.  Touching one of them passes "it" to that child.  a.joined: the player is in that game until they
-  // leave the arena or the children are gone (recess over, time jump); meanwhile only the child who is "it" can make them "it".
+  // leave the arena or the children are gone (recess over, time jump); meanwhile only the child who is "it" can make them "it",
+  // and that child chases the player too while the player stands inside the arena: whoever is nearest, and TAG_HUNT seconds
+  // after the player passed "it" on (a.hunt), the player only.
   var TAG_TOUCH = 1.0, TAG_RUN = 5.6, TAG_LEAVE = 3;      // m; m/s (above walking pace); m outside the arena
+  var TAG_HUNT = 8;                                        // s
   B.playerIt = function () { for (var i = 0; i < A.arenas.length; i++) if (S.player && A.arenas[i].it === S.player) return true; return false; };
   function touching(m) { var pl = S.player; return !!m.scr && m.scr.type === 'tag' && Math.hypot(m.x - pl.x, m.z - pl.z) < TAG_TOUCH; }
   function playerJoins(a, now) {
@@ -499,9 +502,13 @@
     if (now < a.cool || pl.ride || pl.seat) return;
     for (var i = 0; i < mem.length; i++) {
       if (!touching(mem[i])) continue;
-      a.it = mem[i]; a.cool = now + 1.4; if (S.hud) S.hud.toast('Tagged! ' + mem[i].name.split(' ')[0] + ' is it', 2.4);
+      a.it = mem[i]; a.cool = now + 1.4; a.hunt = now + TAG_HUNT; if (S.hud) S.hud.toast('Tagged! ' + mem[i].name.split(' ')[0] + ' is it', 2.4);
       return;
     }
+  }
+  function chaseable(a) {                                   // a player in the game whom the child who is "it" can run to
+    var pl = S.player;
+    return a.joined && !!pl && !pl.level && !pl.inside && !pl.ride && !pl.seat && pl.x > a.x0 && pl.x < a.x1 && pl.z > a.z0 && pl.z < a.z1;
   }
   function playerGone(a) {
     var pl = S.player;
@@ -520,13 +527,14 @@
       if (!mine && (!a.it || a.it.stO !== a || !a.it.scr)) { a.it = null; for (i = 0; i < mem.length; i++) if (mem[i].scr) { a.it = mem[i]; break; } a.cool = now + 1.0; }
       for (i = 0; i < mem.length; i++) {
         m = mem[i]; var sc = m.scr; if (!sc || sc.type !== 'tag') continue;
-        var tx = 0, tz = 0, spd = 0, dx, dz, d;
+        var tx = 0, tz = 0, spd = 0, dx, dz, d, after = false;      // after: chasing the player
         if (m === a.it) {
           var best = 1e9, tgt = null;
           for (j = 0; j < mem.length; j++) { o = mem[j]; if (o === m || !o.scr) continue; d = Math.hypot(o.x - m.x, o.z - m.z); if (d < best) { best = d; tgt = o; } }
+          if (chaseable(a)) { d = Math.hypot(S.player.x - m.x, S.player.z - m.z); if (d < best || now >= a.hunt) { best = d; tgt = S.player; after = true; } }
           if (tgt) {
             dx = tgt.x - m.x; dz = tgt.z - m.z; d = Math.max(0.01, best); tx = dx / d; tz = dz / d; spd = now < a.cool ? 0.4 : 4.6;
-            if (d < 0.85 && now >= a.cool) { a.it = tgt; a.cool = now + 1.4; }
+            if (!after && d < 0.85 && now >= a.cool) { a.it = tgt; a.cool = now + 1.4; }      // (the player: playerJoins)
           }
         } else if (a.it) {
           dx = m.x - a.it.x; dz = m.z - a.it.z; d = Math.max(0.01, Math.hypot(dx, dz));
@@ -535,8 +543,8 @@
           tx = dx / d * fl + Math.sin(sc.ang) * 0.9; tz = dz / d * fl + Math.cos(sc.ang) * 0.9;
           spd = d < 7 ? 4.4 : 2.2;
         }
-        // keep inside the arena: steer away from the edges
-        var mg = 1.8;
+        // keep inside the arena: steer away from the edges (not when after the player, who may stand right by one)
+        var mg = after ? 0 : 1.8;
         if (m.x < a.x0 + mg) tx += (a.x0 + mg - m.x); else if (m.x > a.x1 - mg) tx -= (m.x - (a.x1 - mg));
         if (m.z < a.z0 + mg) tz += (a.z0 + mg - m.z); else if (m.z > a.z1 - mg) tz -= (m.z - (a.z1 - mg));
         for (j = 0; j < mem.length; j++) {                          // do not pile up
