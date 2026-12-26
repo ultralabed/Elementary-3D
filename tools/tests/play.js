@@ -7,7 +7,8 @@
 // after a time jump or when carried indoors; walking into it leaves it, running into it kicks it;
 // at recess a child brings back a ball thrown beside them (never one the player has not touched), and lets it be when the
 // player gets there first, recess ends or the time jumps. Tag: walking into a child of the game does nothing, running
-// into one makes the player "it" (the children flee) until the player leaves the arena, recess ends or the time jumps.
+// into one makes the player "it" (the children flee), touching one then passes "it" on (only that child can give it back),
+// until the player leaves the arena, recess ends or the time jumps.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -510,12 +511,40 @@ lib.main(async ({ open, args }) => {
   check(join.it && join.mine && join.toast === 'You\u2019re it!', 'running at tag: ' + JSON.stringify(join));
   const fled = await ev(() => {
     const mean = () => { const k = T.tagKids(); return k.reduce((t, m) => t + Math.hypot(m.x - T.P.x, m.z - T.P.z), 0) / k.length; };
-    const before = mean(); T.frames(60); return { before: +before.toFixed(2), after: +mean().toFixed(2), kids: T.tagKids().length, it: T.C.behavior.playerIt() };
+    const before = mean(); T.frames(24); /* within the pause before the player can tag */ return { before: +before.toFixed(2), after: +mean().toFixed(2), kids: T.tagKids().length, it: T.C.behavior.playerIt() };
   });
   console.log(JSON.stringify({ step: 'the children run from the player', ...fled }));
   check(fled.it && fled.kids >= 1 && fled.after > fled.before + 1, 'children not fleeing: ' + JSON.stringify(fled));
-  await ev(() => { T.C.debug.setYaw(0.6, 0.35, 5); T.frames(30); }); await shot('tag_it.png');
-  const gone = await ev(() => { const a = T.arena; T.C.debug.teleport(a.x1 + 5, a.cz, 0); T.frames(30); return { it: T.C.behavior.playerIt(), childIt: !!a.it && a.it !== T.P }; });
+  await ev(() => { T.C.debug.setYaw(0.6, 0.35, 5); T.frames(1); }); await shot('tag_it.png');
+  // catching one passes "it" on: the mark goes, and running into the other children does not take it back
+  await pg.keyboard.down('ShiftLeft'); await pg.keyboard.down('KeyW');
+  const caught = await ev(() => {
+    const r = T.chase(400, () => !T.C.behavior.playerIt()), a = T.arena;
+    return { ...r, it: T.C.behavior.playerIt(), child: !!a.it && a.it !== T.P && a.it.scr && a.it.scr.type === 'tag', name: a.it && a.it.name, toast: T.toast() };
+  });
+  await pg.keyboard.up('KeyW'); await pg.keyboard.up('ShiftLeft');
+  console.log(JSON.stringify({ step: 'caught a child', ...caught }));
+  check(!caught.it && caught.child && caught.toast === 'Tagged! ' + String(caught.name).split(' ')[0] + ' is it', 'tagging a child: ' + JSON.stringify(caught));
+  await shot('tag_passed.png');
+  const at_once = await ev(() => { const a = T.arena, was = a.it; T.C.debug.teleport(was.x, was.z + 0.5, 0); T.frames(1); return { it: T.C.behavior.playerIt() }; });
+  console.log(JSON.stringify({ step: 'touched again at once', ...at_once }));
+  check(!at_once.it, 'tagged back with no pause');
+  const runner = await ev(() => {
+    const a = T.arena, was = a.it;
+    T.C.debug.teleport(a.x0 - 2.5, a.cz, 0); T.frames(40);                              // (waits just outside, out of everybody's reach)
+    const far = k => k !== a.it && Math.hypot(k.x - a.it.x, k.z - a.it.z) > 2.5;
+    for (let i = 0; i < 200 && !T.tagKids().some(far); i++) T.frames(1);
+    const m = T.tagKids().find(far); if (!m) return { none: true };
+    T.C.debug.teleport(m.x, m.z + 0.5, 0); T.P.running = true; T.P.speed = 8; T.frames(1);
+    return { it: T.C.behavior.playerIt(), was: was === T.P ? 'player' : 'child', touched: Math.hypot(m.x - T.P.x, m.z - T.P.z) < 1 };
+  });
+  console.log(JSON.stringify({ step: 'ran into a runner after tagging', ...runner }));
+  check(!runner.none && runner.was === 'child' && runner.touched && !runner.it, 'a runner made the player it: ' + JSON.stringify(runner));
+  // the child who is "it" can
+  const back = await ev(() => { const a = T.arena, was = a.it; a.cool = 0; T.C.debug.teleport(was.x, was.z + 0.5, 0); T.frames(1); return { it: T.C.behavior.playerIt(), toast: T.toast() }; });
+  console.log(JSON.stringify({ step: 'touched by the child who is it', ...back }));
+  check(back.it && back.toast === 'You\u2019re it!', 'touching the child who is it: ' + JSON.stringify(back));
+  const gone = await ev(() => { const a = T.arena; T.C.debug.teleport(a.x1 + 5, a.cz, 0); T.frames(30); return { it: T.C.behavior.playerIt() || a.joined, childIt: !!a.it && a.it !== T.P }; });
   console.log(JSON.stringify({ step: 'left the arena', ...gone }));
   check(!gone.it && gone.childIt, 'still it outside the arena: ' + JSON.stringify(gone));
   // it goes when recess is over (the player stays on the spot), and with a time jump
@@ -527,12 +556,12 @@ lib.main(async ({ open, args }) => {
     return it;
   };
   let again2 = await rejoin();
-  const over = await ev(() => { let i = 0; while (T.C.behavior.playerIt() && i++ < 40000) T.C.debug.simulate(0.05, 0.05); T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), kids: T.tagKids().length, inside: T.P.inside }; });
+  const over = await ev(() => { let i = 0; while (T.tagKids().length && i++ < 40000) T.C.debug.simulate(0.05, 0.05); T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), joined: T.arena.joined, kids: T.tagKids().length, inside: T.P.inside }; });
   console.log(JSON.stringify({ step: 'recess ends while the player is it', again: again2, ...over }));
-  check(again2 && !over.it && !over.kids, 'tag after recess: ' + JSON.stringify([again2, over]));
+  check(again2 && !over.it && !over.joined && !over.kids, 'tag after recess: ' + JSON.stringify([again2, over]));
   await ev(() => T.C.debug.setTime(11.5));
   again2 = await rejoin();
-  const jumped = await ev(() => { T.C.debug.setTime(10); T.frames(5); return T.C.behavior.playerIt(); });
+  const jumped = await ev(() => { T.C.debug.setTime(10); T.frames(5); return T.C.behavior.playerIt() || T.arena.joined; });
   console.log(JSON.stringify({ step: 'time jump while the player is it', again: again2, it: jumped }));
   check(again2 && !jumped, 'tag after a time jump: ' + JSON.stringify([again2, jumped]));
 });
