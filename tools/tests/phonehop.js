@@ -6,6 +6,7 @@
 // towards a hoop and, the thumb still on the joystick, tap Shoot: a goal.  And kicking it: walking into it does not; running
 // into it (Run tapped, or the joystick pushed all the way) does, and it is picked up again where it stops.  At recess a ball
 // thrown beside a child is brought back and picked up again.
+// Tag at recess: tap Run, run into a child to be "it", catch one; the words and the mark over the head are not covered.
 //
 // Talk is tapped with a second finger, too: the bubble shows and covers no button.
 //
@@ -313,5 +314,75 @@ lib.main(async ({ open, args }) => {
       check(await ev(() => T.ball.held), 'the returned ball was not picked up');
       await ev(() => T.C.behavior.ballReset());
     }
+
+    // ------------------------------------------------ tag at recess, by touch: tap Run, push the joystick and run into a child of
+    // a game to be "it"; then push it all the way and catch one.  Neither the words nor the mark over the head are covered
+    await ev(() => {
+      T.C.behavior.ballReset(); T.C.debug.setTime(11.5); const a = T.arena = T.C.nav.act.arenas[0];
+      T.tagKids = () => a.members.filter(m => m.scr && m.scr.type === 'tag');
+      for (let i = 0; i < 2400 && T.tagKids().length < 3; i++) T.C.debug.simulate(0.05, 0.05);
+      const k = T.tagKids()[0]; T.C.debug.teleport(k.x, k.z + (k.z > a.cz ? -2.5 : 2.5), 0); T.frames(2);
+      // the camera is turned so that pushing the joystick up goes to the nearest child
+      T.chase = until => {
+        let i = 0;
+        while (i++ < 400 && !until()) {
+          let m = null, best = 1e9;
+          for (const k of T.tagKids()) { const d = Math.hypot(k.x - T.P.x, k.z - T.P.z); if (d < best) { best = d; m = k; } }
+          if (!m) break;
+          T.C.debug.setYaw(Math.atan2(T.P.x - m.x, T.P.z - m.z), 0.45, 7); T.frames(1);
+        }
+        const t = document.getElementById('toast');
+        return { secs: +(i * 0.05).toFixed(2), it: T.C.behavior.playerIt(), toast: t.hidden ? '' : t.textContent, kids: T.tagKids().length };
+      };
+    });
+    // the "it" mark (people.js: a cone over the head) and the toast, against everything laid over the picture
+    const tagCovered = () => ev(slack => {
+      const boxes = ['#btnRun', '#btnTalk', '#btnSit', '#btnHelp', '#btnMute', '#minimap', '#hintLine', '#hud', '#talkPrompt']
+        .map(s => ({ s, b: document.querySelector(s).getBoundingClientRect() })).filter(q => q.b.width);
+      const hit = a => boxes.filter(({ b }) => a.left < b.right - slack && b.left < a.right - slack && a.top < b.bottom - slack && b.top < a.bottom - slack).map(q => q.s);
+      const t = document.getElementById('toast').getBoundingClientRect(), bad = [];
+      if (t.width) bad.push(...hit(t).map(s => 'toast on ' + s));
+      if (!t.width || t.left < -slack || t.right > innerWidth + slack) bad.push('toast not on the screen');
+      if (T.C.behavior.playerIt()) {
+        const cam = T.C.debug.cameraObj(), V = cam.position.constructor, y = T.P.y + 1.2 * T.me.s + 0.22;
+        const at = dy => { const v = new V(T.P.x, y + dy, T.P.z).project(cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; };
+        const top = at(0.23), low = at(-0.17), half = (low.y - top.y) / 2;
+        const mark = { left: top.x - half, right: top.x + half, top: top.y, bottom: low.y };
+        bad.push(...hit(mark).map(s => 'mark under ' + s));
+        if (t.width && mark.left < t.right && t.left < mark.right && mark.top < t.bottom && t.top < mark.bottom) bad.push('mark under the toast');
+        if (mark.left < 0 || mark.right > innerWidth || mark.top < 0 || mark.bottom > innerHeight) bad.push('mark off the screen');
+      }
+      return bad;
+    }, SLACK);
+    const runButton = async () => {
+      const r = await ev(() => { const r = document.getElementById('btnRun').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y); return { x, y, top: !!e && e.id === 'btnRun' }; });
+      check(r.top, 'something lies over the Run button');
+      await touch('touchStart', r.x, r.y); await touch('touchEnd');
+      return ev(() => T.P.runOn);
+    };
+    check(await runButton(), 'tag: Run did not switch on');
+    await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 30);
+    const join = await ev(() => T.chase(() => T.C.behavior.playerIt()));
+    log({ step: 'ran into a child at tag', ...join });
+    check(join.it && join.toast === 'You\u2019re it!', 'tag by touch: ' + JSON.stringify(join));
+    bad = await tagCovered();
+    check(!bad.length, 'just made "it": ' + bad.join(', '));
+    await shot('tag-it');
+    // the thumb comes off the glass and the player looks about: the mark stays in sight from every side
+    await touch('touchEnd');
+    check(!await runButton(), 'tag: Run did not switch off');
+    for (let k = 0; k < 4; k++) {
+      await ev(k => { T.C.debug.setYaw(k * Math.PI / 2, 0.45, 7); T.frames(1); }, k);
+      bad = await tagCovered();
+      check(!bad.filter(b => b.startsWith('mark')).length, '"it", camera side ' + k + ': ' + bad.join(', '));
+    }
+    await touch('touchStart', p.thumb[0], p.thumb[1]); await touch('touchMove', p.thumb[0], p.thumb[1] - 70);
+    const caught = await ev(() => T.chase(() => !T.C.behavior.playerIt()));
+    await touch('touchEnd');
+    log({ step: 'caught a child at tag', ...caught });
+    check(!caught.it && /^Tagged! \S+ is it$/.test(caught.toast), 'catching a child by touch: ' + JSON.stringify(caught));
+    bad = await tagCovered();
+    check(!bad.length, 'just caught one: ' + bad.join(', '));
+    await shot('tag-passed');
   }
 });

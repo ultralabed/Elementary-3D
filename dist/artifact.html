@@ -9623,7 +9623,12 @@ window.CAMPUS.site = {
     if (document.body.classList.contains('touch')) return H.big ? 'Tap the map to close' : 'Tap: big map';
     return H.big ? 'M or click: close map' : 'M: big map';
   }
-  H.toast = function (text, sec) { el.toast.textContent = text; el.toast.hidden = false; toastUntil = performance.now() + (sec || 2.4) * 1000; };
+  H.toast = function (text, sec) {
+    el.toast.textContent = text; el.toast.hidden = false; toastUntil = performance.now() + (sec || 2.4) * 1000;
+    el.toast.style.top = '';                                  // under the clock box where the two would meet (a phone held upright)
+    var t = el.toast.getBoundingClientRect(), h = document.getElementById('hud').getBoundingClientRect();
+    if (t.left < h.right && h.left < t.right && t.top < h.bottom + 6) el.toast.style.top = (h.bottom + 6) + 'px';
+  };
   H.joy = function (on, ox, oy, jx, jz) {
     el.joy.hidden = !on; if (!on) return;
     el.joy.style.left = ox + 'px'; el.joy.style.top = oy + 'px';
