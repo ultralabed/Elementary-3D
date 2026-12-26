@@ -36,10 +36,11 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
 #hud {
   position: fixed; top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
   background: var(--hud-bg); padding: 8px 14px 9px; border-radius: 16px; box-shadow: var(--panel-shadow);
-  max-width: calc(100vw - 2 * var(--gutter) - 24px); pointer-events: none; border: 2px solid var(--accent);
+  max-width: calc(100vw - 2 * var(--gutter) - 24px); box-sizing: border-box; pointer-events: none; border: 2px solid var(--accent);
 }
 #place { font-weight: 800; font-size: 1.15rem; line-height: 1.2; }
 #clockRow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--hud-dim); font-size: 0.9rem; }
+#period span { white-space: nowrap; }
 #clock { font-weight: 800; color: var(--hud-ink); font-variant-numeric: tabular-nums; }
 #speedTag { background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 0 6px; font-weight: 800; font-size: 0.75rem; }
 
@@ -180,7 +181,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
 <body>
 <div id="hud" aria-live="off">
   <div id="place">Front Lawn</div>
-  <div id="clockRow"><span id="clock">7:38 AM</span><span id="period">Arrival</span><span id="speedTag" hidden>x5</span></div>
+  <div id="clockRow"><span id="clock">7:38 AM</span><span id="period"><span>Now: Arrival &middot;</span> <span>Next: Class 8:00</span></span><span id="speedTag" hidden>x5</span></div>
 </div>
 
 <div id="minimap" aria-label="Map">
@@ -5816,6 +5817,15 @@ window.CAMPUS.site = {
     if (t < T.END) return 'Dismissal';
     return 'After School';
   };
+  // The line beside the clock: what the school is doing now and what comes next, as [now, next] (after school: [now]).
+  // Lunch waves and recesses run side by side from 11:00 on, so they are one block here.
+  var DAY = [[0, 'Before school'], [T.ARRIVE, 'Arrival'], [T.MORNING, 'Class'], [T.LUNCH, 'Lunch & Recess'], [T.AFTERNOON, 'Class'], [T.DISMISS, 'Dismissal'], [T.END, 'After school']];
+  P.dayLine = function (t) {
+    t = t === undefined ? clock.t : t;
+    var i = DAY.length - 1; while (i > 0 && t < DAY[i][0]) i--;
+    var n = DAY[i + 1];
+    return n ? ['Now: ' + DAY[i][1] + ' \u00b7', 'Next: ' + n[1] + ' ' + P.fmtTime(n[0]).replace(/ .M$/, '')] : ['Now: ' + DAY[i][1]];
+  };
   // Every class has its own timetable: [start minute, activity].  Five lunch waves of 25 min (a wave is a run of 4-6 classrooms in
   // building order) each followed by 30 min of recess; one 40 min specials period per class, the room taken from the classroom
   // number and the slot from the wave so that no two classes ever share a specials room.
@@ -9818,10 +9828,13 @@ window.CAMPUS.site = {
   H.update = function (info) {
     if (performance.now() - lastLayout > 300) { lastLayout = performance.now(); layoutButtons(); }
     var now = performance.now(), pl = info.player, P = S.people;
-    var ct = P.fmtTime(), pn = P.blockName();                  // only touch the DOM when a value changed
+    var ct = P.fmtTime(), day = P.dayLine(), pn = day.join(' ');                  // only touch the DOM when a value changed
     if (info.place !== last.place) el.place.textContent = last.place = info.place;
     if (ct !== last.clock) el.clock.textContent = last.clock = ct;
-    if (pn !== last.period) el.period.textContent = last.period = pn;
+    if (pn !== last.period) {                                  // on a narrow screen it breaks between "Now" and "Next", not inside one
+      el.period.textContent = ''; last.period = pn;
+      day.forEach(function (part, i) { var s = document.createElement('span'); s.textContent = part; if (i) el.period.append(' '); el.period.append(s); });
+    }
     if (P.clock.fast !== last.fast) { el.speedTag.hidden = !P.clock.fast; last.fast = P.clock.fast; }
     if (now - lastMap > (H.big ? 250 : 120)) { lastMap = now; drawMap(pl, P.list); }
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;

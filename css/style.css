@@ -26,10 +26,11 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
 #hud {
   position: fixed; top: calc(var(--gutter) + env(safe-area-inset-top, 0px)); left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
   background: var(--hud-bg); padding: 8px 14px 9px; border-radius: 16px; box-shadow: var(--panel-shadow);
-  max-width: calc(100vw - 2 * var(--gutter) - 24px); pointer-events: none; border: 2px solid var(--accent);
+  max-width: calc(100vw - 2 * var(--gutter) - 24px); box-sizing: border-box; pointer-events: none; border: 2px solid var(--accent);
 }
 #place { font-weight: 800; font-size: 1.15rem; line-height: 1.2; }
 #clockRow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--hud-dim); font-size: 0.9rem; }
+#period span { white-space: nowrap; }
 #clock { font-weight: 800; color: var(--hud-ink); font-variant-numeric: tabular-nums; }
 #speedTag { background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 0 6px; font-weight: 800; font-size: 0.75rem; }
 

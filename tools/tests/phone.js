@@ -75,6 +75,26 @@ lib.main(async ({ open, args }) => {
     }));
     await shot('game');
 
+    // the line beside the clock, in class, at recess and just before lunch: the right words, two lines at most, on screen
+    // and clear of the map and the buttons
+    for (const [name, t, say] of [['class', 570, 'Now: Class \u00b7 Next: Lunch & Recess 11:00'], ['recess', 690, 'Now: Lunch & Recess \u00b7 Next: Class 1:35'],
+      ['before-lunch', 659, 'Now: Class \u00b7 Next: Lunch & Recess 11:00'], ['after-school', 932, 'Now: After school']]) {
+      await pg.evaluate(t => { window.CAMPUS.debug.setTime(t / 60); window.__frame(); window.__frame(); window.CAMPUS.hud.layoutButtons(); }, t);
+      const got = (await text('#period')).replace(/\s+/g, ' ').trim();
+      check(got === say, name + ': the clock box says "' + got + '", wanted "' + say + '"');
+      const lines = await pg.evaluate(() => new Set([].map.call(document.querySelectorAll('#period span'), s => Math.round(s.getBoundingClientRect().top))).size);
+      check(lines <= 2, name + ': ' + lines + ' lines');
+      const d = await pg.evaluate(boxes, sels);
+      inside(d, '#hud');
+      const A = d.box['#hud'];
+      Object.keys(d.box).filter(k => k !== '#hud').forEach(k => {
+        const B = d.box[k];
+        check(!(A.l < B.r - SLACK && B.l < A.r - SLACK && A.t < B.b - SLACK && B.t < A.b - SLACK), name + ': the clock box covers ' + k);
+      });
+      console.log(JSON.stringify({ profile: p.name, at: name, line: got, lines, hud: A }));
+      await shot(name);
+    }
+
     // the Run button, tapped while the left thumb holds the joystick part of the way
     if (p.touch) {
       const push = (type, x, y, id) => pg.evaluate(([type, x, y, id]) => {

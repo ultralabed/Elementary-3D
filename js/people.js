@@ -32,6 +32,15 @@
     if (t < T.END) return 'Dismissal';
     return 'After School';
   };
+  // The line beside the clock: what the school is doing now and what comes next, as [now, next] (after school: [now]).
+  // Lunch waves and recesses run side by side from 11:00 on, so they are one block here.
+  var DAY = [[0, 'Before school'], [T.ARRIVE, 'Arrival'], [T.MORNING, 'Class'], [T.LUNCH, 'Lunch & Recess'], [T.AFTERNOON, 'Class'], [T.DISMISS, 'Dismissal'], [T.END, 'After school']];
+  P.dayLine = function (t) {
+    t = t === undefined ? clock.t : t;
+    var i = DAY.length - 1; while (i > 0 && t < DAY[i][0]) i--;
+    var n = DAY[i + 1];
+    return n ? ['Now: ' + DAY[i][1] + ' \u00b7', 'Next: ' + n[1] + ' ' + P.fmtTime(n[0]).replace(/ .M$/, '')] : ['Now: ' + DAY[i][1]];
+  };
   // Every class has its own timetable: [start minute, activity].  Five lunch waves of 25 min (a wave is a run of 4-6 classrooms in
   // building order) each followed by 30 min of recess; one 40 min specials period per class, the room taken from the classroom
   // number and the slot from the wave so that no two classes ever share a specials room.

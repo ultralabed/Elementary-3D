@@ -193,10 +193,13 @@
   H.update = function (info) {
     if (performance.now() - lastLayout > 300) { lastLayout = performance.now(); layoutButtons(); }
     var now = performance.now(), pl = info.player, P = S.people;
-    var ct = P.fmtTime(), pn = P.blockName();                  // only touch the DOM when a value changed
+    var ct = P.fmtTime(), day = P.dayLine(), pn = day.join(' ');                  // only touch the DOM when a value changed
     if (info.place !== last.place) el.place.textContent = last.place = info.place;
     if (ct !== last.clock) el.clock.textContent = last.clock = ct;
-    if (pn !== last.period) el.period.textContent = last.period = pn;
+    if (pn !== last.period) {                                  // on a narrow screen it breaks between "Now" and "Next", not inside one
+      el.period.textContent = ''; last.period = pn;
+      day.forEach(function (part, i) { var s = document.createElement('span'); s.textContent = part; if (i) el.period.append(' '); el.period.append(s); });
+    }
     if (P.clock.fast !== last.fast) { el.speedTag.hidden = !P.clock.fast; last.fast = P.clock.fast; }
     if (now - lastMap > (H.big ? 250 : 120)) { lastMap = now; drawMap(pl, P.list); }
     if (el.toast.hidden === false && now > toastUntil) el.toast.hidden = true;
