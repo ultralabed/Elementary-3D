@@ -1603,6 +1603,15 @@
     }
   }
 
+  // the top edge of somebody's name tag, for the speech bubble to stand on (null: no tag shown).  A tag faces the camera, so up is the camera's up
+  P.tagTop = function (n) {
+    for (var k = 0; k < nearCount; k++) if (nearN[k] === n) {
+      var sp = tagPool[k], e = lastArgs[0].matrixWorld.elements, h = sp.scale.y / 2;
+      return { x: sp.position.x + e[4] * h, y: sp.position.y + e[5] * h, z: sp.position.z + e[6] * h };
+    }
+    return null;
+  };
+
   var LINES = {
     student: {
       // children: one set for each part of the day, at least five each, none shared between sets; short enough for two lines on a phone

@@ -8,8 +8,11 @@
 // from the test machine:   npm install --prefix tools three@0.128.0     (or set THREE_MIN to a three.min.js file)
 //
 // Exit code 1 means a console error or page error was seen. The numbers to compare between runs are draw calls,
-// triangles and drawMs (average milliseconds for the pose update B.pose plus writing everybody's body-part matrices, from 200 repeats in one scene: steady to a few
-// percent). renderMsAvg / renderMsP90 are the same block timed on 10 live frames and swing by about 1 ms on the test machine.
+// triangles and drawMs (average milliseconds for the pose update B.pose plus writing everybody's body-part matrices).
+// It is the smallest of nine samples spread over at least 2 s, because the test machine has slow spells of about half a second in
+// which the same work takes up to twice as long (in every version of the game, also with rendering off): one sample, and
+// even the median of nine, sometimes lands in them; the smallest does not. drawMsMedian is there to show such a spell; do not compare it.
+// renderMsAvg / renderMsP90 are the same block timed on 10 live frames and swing by about 1 ms on the test machine.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 
@@ -47,7 +50,14 @@ async function main() {
     const a = [];                                // 10 frames: on a slow test machine every frame can take over a second
     await new Promise(done => { (function f() { a.push(CAMPUS.people.renderMs); if (a.length < 10) requestAnimationFrame(f); else done(); })(); });
     a.sort((x, y) => x - y); const s = CAMPUS.debug.getState();
-    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount, drawMs: CAMPUS.people.bench ? +Math.min(CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120), CAMPUS.people.bench(120)).toFixed(3) : null };
+    // spread over 2 s or more: the test machine has slow spells of about half a second (see drawMs above)
+    let drawMs = null, drawMsMedian = null;
+    if (CAMPUS.people.bench) {
+      const v = [];
+      for (let k = 0; k < 9; k++) { v.push(Math.min(CAMPUS.people.bench(80), CAMPUS.people.bench(80), CAMPUS.people.bench(80))); await new Promise(done => setTimeout(done, 250)); }
+      v.sort((x, y) => x - y); drawMs = +v[0].toFixed(3); drawMsMedian = +v[4].toFixed(3);
+    }
+    return { place: s.place, clock: s.clock, calls: s.calls, triangles: s.triangles, renderMsAvg: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2), renderMsP90: +a[8].toFixed(2), npc: s.npcCount, drawMs, drawMsMedian };
   });
   // one scene: jump to a time and place, look in the given direction, screenshot, read the numbers
   async function scene(pg, s) {

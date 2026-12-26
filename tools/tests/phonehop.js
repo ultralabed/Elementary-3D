@@ -7,6 +7,8 @@
 // into it (Run tapped, or the joystick pushed all the way) does, and it is picked up again where it stops.  At recess a ball
 // thrown beside a child is brought back and picked up again.
 //
+// Talk is tapped with a second finger, too: the bubble shows and covers no button.
+//
 //   node tools/tests/phonehop.js <root> [outdir for screenshots]
 const fs = require('fs'), path = require('path');
 const lib = require('./lib');
@@ -205,6 +207,27 @@ lib.main(async ({ open, args }) => {
     log({ step: 'shot', ...goal });
     check(goal.goals === 1 && /Goal!.*Baskets: 1/.test(goal.toast), 'Shoot: ' + JSON.stringify(goal));
     await shot('ball-goal');
+
+    // ------------------------------------------------ Talk with a second finger while the thumb is on the joystick
+    const who = await ev(() => {
+      T.C.debug.setTime(11.5); T.frames(5);
+      for (const n of T.C.debug.npcs()) {
+        if (n.hidden || n.cull || n.level || n.path || n.scr || n.kind !== 'student') continue;
+        T.C.debug.teleport(n.x + 1.2, n.z, 0); T.C.debug.setYaw(Math.PI / 2, 0.45, 6); T.frames(2);
+        if (!document.getElementById('btnTalk').disabled) return true;
+      }
+      return false;
+    });
+    check(who, 'nobody to talk to');
+    const tk = await ev(() => { const r = document.getElementById('btnTalk').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: 2 }; });
+    const rest0 = { x: p.thumb[0], y: p.thumb[1], id: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rest0] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rest0, tk] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const bub = await ev(() => { T.frames(2); const b = document.getElementById('bubble'), r = b.getBoundingClientRect(); return { shown: !b.hidden && b.style.visibility !== 'hidden', text: b.textContent, on: [...document.querySelectorAll('#touchBtns button')].filter(e => { const q = e.getBoundingClientRect(); return q.width && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }).map(e => e.id) }; });
+    log({ step: 'Talk with a second finger', ...bub });
+    check(bub.shown && bub.text && !bub.on.length, 'Talk with a second finger: ' + JSON.stringify(bub));
+    await shot('talk');
 
     // ------------------------------------------------ kicking the ball by touch: walking into it leaves it; running into it
     // (the Run button, or the joystick pushed all the way) kicks it, and it can be walked up to and picked up again

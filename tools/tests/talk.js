@@ -1,7 +1,8 @@
 // Talking to people (key F): the speech bubble and what is said.
 //   node tools/tests/talk.js <root> [outdir for screenshots]
 // Quiet playground class time and recess: F 20 times beside one person, then taking turns between two people of the same
-// kind. Beside a free swing with somebody close, the prompt says both (the swing first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line.
+// kind. Beside a free swing with somebody close, the prompt says both (the swing first). Every time the bubble shows; no line is the one heard just before, and nobody repeats their own last line,
+// and the bubble does not cover the speaker's name tag.
 // Then one child with nothing special to do in class, at lunch, at recess and at dismissal (4 or more lines each, none shared), a child on a
 // swing and one in a hopscotch line (only lines about that), what B.doing says of everybody at recess, lunch and in class,
 // every child's line fits two lines on a phone, and the bubble stays whole when the speaker is at the side.
@@ -17,9 +18,9 @@ lib.main(async ({ open, args }) => {
   await pg.setViewportSize({ width: 1280, height: 720 });
   await pg.evaluate(() => {
     const C = CAMPUS, r = C.debug.rendererObj(), real = r.render.bind(r);
-    r.render = () => {};
     const T = window.T = { C, P: C.player, people: C.people };
-    T.draw = () => { r.render = real; window.__frame(); r.render = () => {}; };
+    r.render = s => { T.scene = s; };
+    T.draw = () => { r.render = real; window.__frame(); r.render = s => { T.scene = s; }; };
     T.frames = n => { for (let i = 0; i < n; i++) window.__frame(); };
     // stand in front of one person so that they are the nearest one; false when somebody else is always nearer
     T.beside = n => {
@@ -45,7 +46,13 @@ lib.main(async ({ open, args }) => {
       T.frames(2);
       const b = document.getElementById('bubble'), r = b.getBoundingClientRect(), n = T.who[i];
       const seen = !b.hidden && b.style.visibility !== 'hidden' && r.width > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
-      return { at, seen, text: b.textContent, own: n.lastSpeech === b.textContent };
+      // the name tag (a sprite that faces the camera) over this person's head, on the screen; the bubble may only touch it when it is held at the top edge
+      const cam = T.C.debug.cameraObj(), V = cam.position.constructor, up = new V().setFromMatrixColumn(cam.matrixWorld, 1);
+      let tag = null;
+      T.scene.traverse(o => { if (o.isSprite && o.visible && Math.hypot(o.position.x - n.x - n.rox, o.position.z - n.z - n.roz) < 0.01) tag = o; });
+      const y = tag && (1 - tag.position.clone().addScaledVector(up, tag.scale.y / 2).project(cam).y) / 2 * innerHeight;
+      const onTag = !tag || (r.bottom > y + 1 && r.top > 5);
+      return { at, seen, onTag, text: b.textContent, own: n.lastSpeech === b.textContent };
     }, [i, at]);
   };
 
@@ -63,17 +70,18 @@ lib.main(async ({ open, args }) => {
       check(found, 'nobody to talk to: ' + label);
       if (!found) continue;
       const lines = [], mine = [[], []];
-      let hidden = 0, elsewhere = 0;
+      let hidden = 0, elsewhere = 0, onTag = 0;
       for (let k = 0; k < TIMES; k++) {
         const i = two ? k % 2 : 0, r = await say(i);
         if (!r.seen) hidden++;
+        if (r.onTag) onTag++;
         if (!r.at || !r.own) elsewhere++;
         lines.push(r.text); mine[i].push(r.text);
       }
       const same = a => a.filter((t, k) => k && t === a[k - 1]).length;
-      const res = { who: label, hidden, elsewhere, heardTwice: same(lines), saidTwice: same(mine[0]) + same(mine[1]), different: new Set(lines).size };
+      const res = { who: label, hidden, elsewhere, onTag, heardTwice: same(lines), saidTwice: same(mine[0]) + same(mine[1]), different: new Set(lines).size };
       console.log(JSON.stringify(res));
-      check(!hidden && !elsewhere && !res.heardTwice && !res.saidTwice && res.different >= 2, 'talking: ' + JSON.stringify(res));
+      check(!hidden && !elsewhere && !onTag && !res.heardTwice && !res.saidTwice && res.different >= 2, 'talking: ' + JSON.stringify(res));
     }
   }
   // beside a free swing with a child close by: the prompt says both, the swing first; after F the swing hint stays

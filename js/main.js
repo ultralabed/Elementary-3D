@@ -214,7 +214,9 @@
     var sit = function () { if (started && !touchSit.disabled && Pl.on.sit) Pl.on.sit(); touchSit.blur(); };
     touchSit.addEventListener('pointerdown', function (e) { e.preventDefault(); sit(); });
     touchSit.addEventListener('click', function (e) { if (e.detail === 0) sit(); });      // keyboard activation
-    touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
+    var say = function () { if (!touchTalk.disabled) talk(); touchTalk.blur(); };
+    touchTalk.addEventListener('pointerdown', function (e) { e.preventDefault(); say(); });      // (as above: walking up to somebody, thumb still on the joystick)
+    touchTalk.addEventListener('click', function (e) { if (e.detail === 0) say(); });      // keyboard activation
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
   }
   function start() {

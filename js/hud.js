@@ -6,7 +6,8 @@
   'use strict';
   var S = window.CAMPUS, L = S.layout;
   var H = S.hud = { big: false };
-  var lastLayout = 0, el = {}, last = { place: '', clock: '', period: '', fast: null, prompt: '' }, mapStatic = null, mapLabels = null, mapKey = '', lastMap = 0, bubbleNpc = null, bubbleHalf = 0, bubbleUntil = 0, toastUntil = 0;
+  var lastLayout = 0, el = {}, last = { place: '', clock: '', period: '', fast: null, prompt: '' }, mapStatic = null, mapLabels = null, mapKey = '', lastMap = 0, bubbleNpc = null, bubbleHalf = 0, bubbleTall = 0, bubbleUntil = 0, toastUntil = 0;
+  var BUBBLE_TAIL = 9;      // px (#bubble::after in style.css)
   var MAP = { x0: -150, x1: 165, z0: -135, z1: 112 };
 
   function $(id) { return document.getElementById(id); }
@@ -36,7 +37,7 @@
     el.joy.style.left = ox + 'px'; el.joy.style.top = oy + 'px';
     el.joyKnob.style.transform = 'translate(' + (jx * 40) + 'px,' + (jz * 40) + 'px)';
   };
-  H.say = function (npc, text, sec) { bubbleNpc = npc; el.bubble.textContent = text; el.bubble.hidden = false; bubbleHalf = el.bubble.offsetWidth / 2; bubbleUntil = performance.now() + (sec || 3.2) * 1000; };
+  H.say = function (npc, text, sec) { bubbleNpc = npc; el.bubble.textContent = text; el.bubble.hidden = false; bubbleHalf = el.bubble.offsetWidth / 2; bubbleTall = el.bubble.offsetHeight; bubbleUntil = performance.now() + (sec || 3.2) * 1000; };
 
   // map canvas backing store follows its CSS size
   function sizeMap() {
@@ -203,10 +204,11 @@
     if (bubbleNpc) {
       if (now > bubbleUntil || bubbleNpc.hidden) { bubbleNpc = null; el.bubble.hidden = true; }
       else {
-        var v = info.project(bubbleNpc.x + (bubbleNpc.rox || 0), bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z + (bubbleNpc.roz || 0));
+        var tt = P.tagTop(bubbleNpc), v = tt ? info.project(tt.x, tt.y, tt.z) : info.project(bubbleNpc.x + (bubbleNpc.rox || 0), bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z + (bubbleNpc.roz || 0));
         if (v) {      // a speaker near the side of the screen: keep the whole bubble on it
           var bx = v.x < 0 || v.x > window.innerWidth ? v.x : Math.max(bubbleHalf + 4, Math.min(window.innerWidth - bubbleHalf - 4, v.x));
-          el.bubble.style.left = bx + 'px'; el.bubble.style.top = v.y + 'px'; el.bubble.style.visibility = 'visible';
+          var by = v.y - BUBBLE_TAIL; if (v.y > 0) by = Math.max(bubbleTall + 4, by);      // above the name tag, the little tail pointing at it; not cut off at the top
+          el.bubble.style.left = bx + 'px'; el.bubble.style.top = by + 'px'; el.bubble.style.visibility = 'visible';
         } else el.bubble.style.visibility = 'hidden';
       }
     }

@@ -73,7 +73,11 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   position: fixed; left: 50%; transform: translateX(-50%); background: var(--hud-bg); padding: 7px 16px; border-radius: 999px;
   font-weight: 700; box-shadow: var(--panel-shadow); pointer-events: none; text-align: center; max-width: 90vw;
 }
-#talkPrompt { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); border: 2px solid var(--accent); }
+#talkPrompt { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); border: 2px solid var(--accent); width: max-content; }
+/* phones on their side and other narrow windows: a long prompt is centred in the space left of the minimap */
+@media (min-width: 521px) and (max-width: 1100px) {
+  #talkPrompt { left: calc((100vw - 220px - env(safe-area-inset-right, 0px)) / 2); max-width: calc(100vw - 244px - env(safe-area-inset-right, 0px)); box-sizing: border-box; border-radius: 22px; }
+}
 #toast { top: calc(60px + env(safe-area-inset-top, 0px)); }
 #bubble {
   position: fixed; transform: translate(-50%, -100%); background: #fff; color: var(--hud-ink); padding: 8px 12px; border-radius: 16px;
@@ -151,7 +155,8 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
-  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }        /* clear of the minimap */
+  /* above the minimap, in the space left of the column of buttons (94px with "Pick up") */
+  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); left: calc((100vw - 98px) / 2); max-width: calc(100vw - 114px); box-sizing: border-box; border-radius: 22px; }
 }
 /* touch: nothing peeks out from under the start card; the help panel uses the phone's width */
 body.touch:has(#overlay:not([hidden])) :is(#touchBtns, #minimap, #hintLine) { visibility: hidden; }
@@ -7382,6 +7387,15 @@ window.CAMPUS.site = {
     }
   }
 
+  // the top edge of somebody's name tag, for the speech bubble to stand on (null: no tag shown).  A tag faces the camera, so up is the camera's up
+  P.tagTop = function (n) {
+    for (var k = 0; k < nearCount; k++) if (nearN[k] === n) {
+      var sp = tagPool[k], e = lastArgs[0].matrixWorld.elements, h = sp.scale.y / 2;
+      return { x: sp.position.x + e[4] * h, y: sp.position.y + e[5] * h, z: sp.position.z + e[6] * h };
+    }
+    return null;
+  };
+
   var LINES = {
     student: {
       // children: one set for each part of the day, at least five each, none shared between sets; short enough for two lines on a phone
@@ -9517,7 +9531,8 @@ window.CAMPUS.site = {
   'use strict';
   var S = window.CAMPUS, L = S.layout;
   var H = S.hud = { big: false };
-  var lastLayout = 0, el = {}, last = { place: '', clock: '', period: '', fast: null, prompt: '' }, mapStatic = null, mapLabels = null, mapKey = '', lastMap = 0, bubbleNpc = null, bubbleHalf = 0, bubbleUntil = 0, toastUntil = 0;
+  var lastLayout = 0, el = {}, last = { place: '', clock: '', period: '', fast: null, prompt: '' }, mapStatic = null, mapLabels = null, mapKey = '', lastMap = 0, bubbleNpc = null, bubbleHalf = 0, bubbleTall = 0, bubbleUntil = 0, toastUntil = 0;
+  var BUBBLE_TAIL = 9;      // px (#bubble::after in style.css)
   var MAP = { x0: -150, x1: 165, z0: -135, z1: 112 };
 
   function $(id) { return document.getElementById(id); }
@@ -9547,7 +9562,7 @@ window.CAMPUS.site = {
     el.joy.style.left = ox + 'px'; el.joy.style.top = oy + 'px';
     el.joyKnob.style.transform = 'translate(' + (jx * 40) + 'px,' + (jz * 40) + 'px)';
   };
-  H.say = function (npc, text, sec) { bubbleNpc = npc; el.bubble.textContent = text; el.bubble.hidden = false; bubbleHalf = el.bubble.offsetWidth / 2; bubbleUntil = performance.now() + (sec || 3.2) * 1000; };
+  H.say = function (npc, text, sec) { bubbleNpc = npc; el.bubble.textContent = text; el.bubble.hidden = false; bubbleHalf = el.bubble.offsetWidth / 2; bubbleTall = el.bubble.offsetHeight; bubbleUntil = performance.now() + (sec || 3.2) * 1000; };
 
   // map canvas backing store follows its CSS size
   function sizeMap() {
@@ -9714,10 +9729,11 @@ window.CAMPUS.site = {
     if (bubbleNpc) {
       if (now > bubbleUntil || bubbleNpc.hidden) { bubbleNpc = null; el.bubble.hidden = true; }
       else {
-        var v = info.project(bubbleNpc.x + (bubbleNpc.rox || 0), bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z + (bubbleNpc.roz || 0));
+        var tt = P.tagTop(bubbleNpc), v = tt ? info.project(tt.x, tt.y, tt.z) : info.project(bubbleNpc.x + (bubbleNpc.rox || 0), bubbleNpc.y + bubbleNpc.s * 1.35, bubbleNpc.z + (bubbleNpc.roz || 0));
         if (v) {      // a speaker near the side of the screen: keep the whole bubble on it
           var bx = v.x < 0 || v.x > window.innerWidth ? v.x : Math.max(bubbleHalf + 4, Math.min(window.innerWidth - bubbleHalf - 4, v.x));
-          el.bubble.style.left = bx + 'px'; el.bubble.style.top = v.y + 'px'; el.bubble.style.visibility = 'visible';
+          var by = v.y - BUBBLE_TAIL; if (v.y > 0) by = Math.max(bubbleTall + 4, by);      // above the name tag, the little tail pointing at it; not cut off at the top
+          el.bubble.style.left = bx + 'px'; el.bubble.style.top = by + 'px'; el.bubble.style.visibility = 'visible';
         } else el.bubble.style.visibility = 'hidden';
       }
     }
@@ -10296,7 +10312,9 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     var sit = function () { if (started && !touchSit.disabled && Pl.on.sit) Pl.on.sit(); touchSit.blur(); };
     touchSit.addEventListener('pointerdown', function (e) { e.preventDefault(); sit(); });
     touchSit.addEventListener('click', function (e) { if (e.detail === 0) sit(); });      // keyboard activation
-    touchTalk.addEventListener('click', function () { talk(); touchTalk.blur(); });
+    var say = function () { if (!touchTalk.disabled) talk(); touchTalk.blur(); };
+    touchTalk.addEventListener('pointerdown', function (e) { e.preventDefault(); say(); });      // (as above: walking up to somebody, thumb still on the joystick)
+    touchTalk.addEventListener('click', function (e) { if (e.detail === 0) say(); });      // keyboard activation
     help.addEventListener('click', function () { H.toggleHelp(); Pl.clearKeys(); });
   }
   function start() {

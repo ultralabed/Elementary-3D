@@ -9,6 +9,7 @@ const lib = require('./lib');
 
 const START_BACK = 9;        // m the walk starts in front of the swing
 const NAMES = ['Ms. Christopherson', 'Alexandria'];      // long names for the "Tap Talk to talk to ..." prompt
+const LONG_SIZES = [[844, 390], [932, 430], [667, 375], [568, 320], [390, 844], [360, 640]];      // for the long prompts
 const SLACK = 0.5;           // px: rounding
 const SIZES = [[390, 844], [360, 640]];       // upright phones for the side views
 
@@ -124,7 +125,19 @@ lib.main(async ({ open, args }) => {
   await pg.setViewportSize({ width: 390, height: 844 });
   await ev(() => { T.C.debug.teleport(T.sd.x, T.sd.z - 1, 0); T.frames(10); });
 
-  // the longest prompt: talking to someone with a long name
+  // the longest prompt: talking to someone with a long name, on phones held either way
+  for (const [w, h] of LONG_SIZES) {
+    await pg.setViewportSize({ width: w, height: h });
+    await ev(() => { T.C.hud.layoutButtons(); T.frames(1); });
+    for (const name of NAMES) for (const before of ['Tap Talk to talk to ', 'Swing \u00b7 Talk to ', 'Wait for your turn on the slide \u00b7 Talk to ']) {
+      const lines = await ev(text => { const t = document.getElementById('talkPrompt'); t.hidden = false; t.textContent = 'a'; const one = t.offsetHeight; t.textContent = text; return 1 + Math.round((t.offsetHeight - one) / (parseFloat(getComputedStyle(t).fontSize) * 1.15)); }, before + name);
+      bad = await covered();
+      check(!bad.length && lines <= (w < 390 ? 3 : 2), w + 'x' + h + ': the talk prompt "' + before + name + '" has ' + lines + ' lines and covers ' + (bad.join(' ') || 'nothing'));
+      if (name === NAMES[0] && w === 844) await shot(before.startsWith('Wait') ? 'talk-long-side.png' : 'talk-side.png');
+    }
+  }
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await ev(() => { T.C.hud.layoutButtons(); T.frames(1); });
   for (const name of NAMES) for (const before of ['Tap Talk to talk to ', 'Swing \u00b7 Talk to ', 'Wait for your turn on the slide \u00b7 Talk to ']) {
     await ev(text => { const t = document.getElementById('talkPrompt'); t.hidden = false; t.textContent = text; }, before + name);
     bad = await covered();

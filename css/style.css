@@ -63,7 +63,11 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   position: fixed; left: 50%; transform: translateX(-50%); background: var(--hud-bg); padding: 7px 16px; border-radius: 999px;
   font-weight: 700; box-shadow: var(--panel-shadow); pointer-events: none; text-align: center; max-width: 90vw;
 }
-#talkPrompt { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); border: 2px solid var(--accent); }
+#talkPrompt { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); border: 2px solid var(--accent); width: max-content; }
+/* phones on their side and other narrow windows: a long prompt is centred in the space left of the minimap */
+@media (min-width: 521px) and (max-width: 1100px) {
+  #talkPrompt { left: calc((100vw - 220px - env(safe-area-inset-right, 0px)) / 2); max-width: calc(100vw - 244px - env(safe-area-inset-right, 0px)); box-sizing: border-box; border-radius: 22px; }
+}
 #toast { top: calc(60px + env(safe-area-inset-top, 0px)); }
 #bubble {
   position: fixed; transform: translate(-50%, -100%); background: #fff; color: var(--hud-ink); padding: 8px 12px; border-radius: 16px;
@@ -141,7 +145,8 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
-  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }        /* clear of the minimap */
+  /* above the minimap, in the space left of the column of buttons (94px with "Pick up") */
+  body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); left: calc((100vw - 98px) / 2); max-width: calc(100vw - 114px); box-sizing: border-box; border-radius: 22px; }
 }
 /* touch: nothing peeks out from under the start card; the help panel uses the phone's width */
 body.touch:has(#overlay:not([hidden])) :is(#touchBtns, #minimap, #hintLine) { visibility: hidden; }
