@@ -168,7 +168,7 @@
     npcs.forEach(function (o) { if (o.role === 'Secretary') lv.sec.push(o); });
   }
   // ======================================================= rendering parts
-  var parts = {}, N = 0, custodian = null;
+  var parts = {}, N = 0, custodian = null, itMark = null;
   var matPeople;
   function geoOf(fn) { var ly = new U.Layer(1e6); fn(ly); return ly.build(U.matSolid, false, false, null)[0].geometry; }
   function makeParts(scene) {
@@ -202,6 +202,9 @@
     defs.ball = geoOf(function (l) { U.sph(l, 0, 0, 0, 0.12, 0.12, 0.12, W1, null, 8); });
     mk('tray', defs.tray, N, C('#E8504A')); mk('ball', defs.ball, BALLS, C('#FF8A33'));
     for (var bi = 0; bi < BALLS; bi++) wz0(parts.ball.instanceMatrix.array, bi * 16);
+    // the mark over the player's head when they are "it" at tag (one more draw call, only while it shows)
+    itMark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 8), new THREE.MeshBasicMaterial({ color: '#E8141C', fog: false, toneMapped: false }));
+    itMark.rotation.x = Math.PI; itMark.visible = false; scene.add(itMark);
     mk('armL', defs.arm, N); mk('armR', defs.arm, N + 5); mk('legL', defs.leg, N); mk('legR', defs.leg, N); mk('shin', defs.shin, N * 2); mk('forearm', defs.forearm, N * 2); mk('pack', defs.pack, N + 2);
     npcs.forEach(function (n, i) {
       parts.body.setColorAt(i, C(n.shirt)); parts.head.setColorAt(i, C(n.skin)); parts.hair.setColorAt(i, C(n.hairColor));
@@ -1809,6 +1812,8 @@
     }
     drawCart(dt);
     faceEnd();
+    itMark.visible = !!B && !player.hidden && B.playerIt();
+    if (itMark.visible) { itMark.position.set(player.x, player.y + 1.2 * player.s + 0.22 + 0.06 * Math.sin(camT * 5), player.z); itMark.rotation.y = camT * 2; }
     if (packed) packDraw();
     P.renderMs = performance.now() - t0;
   }

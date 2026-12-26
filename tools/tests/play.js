@@ -6,7 +6,8 @@
 // hopscotch grid 2 to 4 children line up and hop in turn. The ball: pick up, carry, throw, bounce and stop, back in place
 // after a time jump or when carried indoors; walking into it leaves it, running into it kicks it;
 // at recess a child brings back a ball thrown beside them (never one the player has not touched), and lets it be when the
-// player gets there first, recess ends or the time jumps.
+// player gets there first, recess ends or the time jumps. Tag: walking into a child of the game does nothing, running
+// into one makes the player "it" (the children flee) until the player leaves the arena, recess ends or the time jumps.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -486,4 +487,52 @@ lib.main(async ({ open, args }) => {
     check(q.childStartsAfter.length && q.childStartsAfter[0] >= 2.55, 'children did not wait behind the player: ' + q.childStartsAfter);
     check(q.playerRide && Math.abs(q.playerRide - q.childRide) <= TIME_SLACK, 'ride time ' + q.playerRide + ' s, a child ' + q.childRide + ' s');
   }
+
+  // ------------------------------------------------------------ tag: running into a child of the game makes the player "it"
+  await ev(() => {
+    T.C.debug.setTime(11.5); const a = T.arena = T.C.nav.act.arenas[0];
+    T.tagKids = () => a.members.filter(m => m.scr && m.scr.type === 'tag');
+    for (let i = 0; i < 2400 && T.tagKids().length < 3; i++) T.C.debug.simulate(0.05, 0.05);
+    const k = T.tagKids()[0]; T.C.debug.teleport(k.x, k.z + (k.z > a.cz ? -2.5 : 2.5), 0); T.frames(2);
+    T.nearest = () => T.tagKids().reduce((b, m) => Math.hypot(m.x - T.P.x, m.z - T.P.z) < b.d ? { m, d: Math.hypot(m.x - T.P.x, m.z - T.P.z) } : b, { m: null, d: 1e9 });
+    // run or walk at the nearest child for up to n frames, the camera turned so that forward points at them
+    T.chase = (n, until) => { let i = 0, min = 1e9; while (i++ < n) { const t = T.nearest(); if (!t.m) break; T.C.debug.setYaw(Math.atan2(T.P.x - t.m.x, T.P.z - t.m.z), 0.45, 7); T.frames(1); min = Math.min(min, T.nearest().d); if (until()) break; } return { frames: i, min: +min.toFixed(2) }; };
+  });
+  await pg.keyboard.down('KeyW');
+  const stroll = await ev(() => { const r = T.chase(100, () => T.nearest().d < 0.7); return { ...r, it: T.C.behavior.playerIt() }; });
+  await pg.keyboard.up('KeyW');
+  console.log(JSON.stringify({ step: 'walked into a child at tag', ...stroll }));
+  check(stroll.min < 1 && !stroll.it, 'walking at tag: ' + JSON.stringify(stroll));
+  await pg.keyboard.down('ShiftLeft'); await pg.keyboard.down('KeyW');
+  const join = await ev(() => { const r = T.chase(200, () => T.C.behavior.playerIt()); return { ...r, it: T.C.behavior.playerIt(), mine: T.arena.it === T.P, toast: T.toast() }; });
+  await pg.keyboard.up('KeyW'); await pg.keyboard.up('ShiftLeft');
+  console.log(JSON.stringify({ step: 'ran into a child at tag', ...join }));
+  check(join.it && join.mine && join.toast === 'You\u2019re it!', 'running at tag: ' + JSON.stringify(join));
+  const fled = await ev(() => {
+    const mean = () => { const k = T.tagKids(); return k.reduce((t, m) => t + Math.hypot(m.x - T.P.x, m.z - T.P.z), 0) / k.length; };
+    const before = mean(); T.frames(60); return { before: +before.toFixed(2), after: +mean().toFixed(2), kids: T.tagKids().length, it: T.C.behavior.playerIt() };
+  });
+  console.log(JSON.stringify({ step: 'the children run from the player', ...fled }));
+  check(fled.it && fled.kids >= 1 && fled.after > fled.before + 1, 'children not fleeing: ' + JSON.stringify(fled));
+  await ev(() => { T.C.debug.setYaw(0.6, 0.35, 5); T.frames(30); }); await shot('tag_it.png');
+  const gone = await ev(() => { const a = T.arena; T.C.debug.teleport(a.x1 + 5, a.cz, 0); T.frames(30); return { it: T.C.behavior.playerIt(), childIt: !!a.it && a.it !== T.P }; });
+  console.log(JSON.stringify({ step: 'left the arena', ...gone }));
+  check(!gone.it && gone.childIt, 'still it outside the arena: ' + JSON.stringify(gone));
+  // it goes when recess is over (the player stays on the spot), and with a time jump
+  const rejoin = async () => {
+    await ev(() => { for (let i = 0; i < 2400 && T.tagKids().length < 3; i++) T.C.debug.simulate(0.05, 0.05); const k = T.tagKids()[0]; T.C.debug.teleport(k.x, k.z + (k.z > T.arena.cz ? -2.5 : 2.5), 0); T.frames(2); });
+    await pg.keyboard.down('ShiftLeft'); await pg.keyboard.down('KeyW');
+    const it = await ev(() => { T.chase(200, () => T.C.behavior.playerIt()); return T.C.behavior.playerIt(); });
+    await pg.keyboard.up('KeyW'); await pg.keyboard.up('ShiftLeft');
+    return it;
+  };
+  let again2 = await rejoin();
+  const over = await ev(() => { let i = 0; while (T.C.behavior.playerIt() && i++ < 40000) T.C.debug.simulate(0.05, 0.05); T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), kids: T.tagKids().length, inside: T.P.inside }; });
+  console.log(JSON.stringify({ step: 'recess ends while the player is it', again: again2, ...over }));
+  check(again2 && !over.it && !over.kids, 'tag after recess: ' + JSON.stringify([again2, over]));
+  await ev(() => T.C.debug.setTime(11.5));
+  again2 = await rejoin();
+  const jumped = await ev(() => { T.C.debug.setTime(10); T.frames(5); return T.C.behavior.playerIt(); });
+  console.log(JSON.stringify({ step: 'time jump while the player is it', again: again2, it: jumped }));
+  check(again2 && !jumped, 'tag after a time jump: ' + JSON.stringify([again2, jumped]));
 });

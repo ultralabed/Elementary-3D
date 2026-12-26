@@ -478,13 +478,34 @@
   B.clearPose = function (n) { n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0; };
 
   // ----- tag: one chaser per arena; runners flee, the chaser swaps when it touches somebody
+  // The player joins by running into a child of a game (walking does not count): a.it is then S.player and that game's
+  // children flee the player, until the player leaves the arena or the children are gone (recess over, time jump).
+  var TAG_TOUCH = 1.0, TAG_RUN = 5.6, TAG_LEAVE = 3;      // m; m/s (above walking pace); m outside the arena
+  B.playerIt = function () { for (var i = 0; i < A.arenas.length; i++) if (S.player && A.arenas[i].it === S.player) return true; return false; };
+  function playerJoins(a, now) {
+    var pl = S.player, mem = a.members;
+    if (!pl || !pl.running || pl.speed < TAG_RUN || pl.level || pl.ride || pl.seat || B.playerIt()) return;
+    for (var i = 0; i < mem.length; i++) {
+      var m = mem[i]; if (!m.scr || m.scr.type !== 'tag' || Math.hypot(m.x - pl.x, m.z - pl.z) >= TAG_TOUCH) continue;
+      a.it = pl; a.cool = now + 1.4; if (S.hud) S.hud.toast('You\u2019re it!', 2.4);
+      return;
+    }
+  }
+  function playerGone(a) {
+    var pl = S.player;
+    return pl.level || pl.inside || pl.x < a.x0 - TAG_LEAVE || pl.x > a.x1 + TAG_LEAVE || pl.z < a.z0 - TAG_LEAVE || pl.z > a.z1 + TAG_LEAVE;
+  }
   function updateArenas(dt) {
     var now = clock.now, i, j, a, m, o;
     for (var ai = 0; ai < A.arenas.length; ai++) {
       a = A.arenas[ai]; var mem = a.members, cnt = 0;
       for (i = 0; i < mem.length; i++) if (mem[i].scr && mem[i].scr.type === 'tag') cnt++;
+      var mine = !!S.player && a.it === S.player;
+      if (mine && (!cnt || playerGone(a))) { a.it = null; mine = false; }
       if (!cnt) continue;
-      if (!a.it || a.it.stO !== a || !a.it.scr) { a.it = null; for (i = 0; i < mem.length; i++) if (mem[i].scr) { a.it = mem[i]; break; } a.cool = now + 1.0; }
+      if (!mine) playerJoins(a, now);
+      mine = !!S.player && a.it === S.player;
+      if (!mine && (!a.it || a.it.stO !== a || !a.it.scr)) { a.it = null; for (i = 0; i < mem.length; i++) if (mem[i].scr) { a.it = mem[i]; break; } a.cool = now + 1.0; }
       for (i = 0; i < mem.length; i++) {
         m = mem[i]; var sc = m.scr; if (!sc || sc.type !== 'tag') continue;
         var tx = 0, tz = 0, spd = 0, dx, dz, d;
@@ -517,7 +538,7 @@
         if (sp > 0.3) { m.h += wrap(Math.atan2(sc.vx, sc.vz) - m.h) * Math.min(1, dt * 10); }
         m.runK = ez(m.runK, sp > 2.5 ? 1 : 0, Math.min(1, dt * 8)); m.moving = sp > 0.3;
         L.surface(m); m.y += m.yo;
-        if (now > sc.until) { endTag(m); }
+        if (now > sc.until && !mine) { endTag(m); }          // (nobody drops out while the player is it)
       }
     }
   }
