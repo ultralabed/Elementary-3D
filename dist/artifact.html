@@ -7406,7 +7406,15 @@ window.CAMPUS.site = {
       arrive: ['Good morning!', 'My bus was so bumpy!', 'I hope we have art today.', 'I brought my library book.', 'I am still a little sleepy.'],
       dismiss: ['See you tomorrow!', 'Time to go home!', 'Bye, bye!', 'What a fun day!', 'Do not forget your backpack!'], hidden: ['Hi!']
     },
-    Teacher: ['Good job, everyone!', 'Walking feet, please.', 'Wonderful question!', 'Eyes on the board, friends.'],
+    Teacher: {
+      // homeroom teachers: by what their own class is doing, none of them a child's line
+      class: ['Good job, everyone!', 'Wonderful question!', 'Eyes on the board, friends.', 'Raise your hand, please.', 'Show me how you got that.', 'I like how hard you are working.'],
+      specials: ['Walking feet, please.', 'Quiet voices in the hall.', 'Be kind to your next teacher.', 'Line up nicely, friends.', 'What did you learn today?'],
+      lunch: ['Wash your hands first.', 'Try one bite of your veggies.', 'Use your lunch voices.', 'Clean up your spot, please.', 'Enjoy your lunch, friends!'],
+      recess: ['Take turns on the swings!', 'Stay where I can see you.', 'Tie your shoes before you run.', 'Invite a friend to play.', 'Five more minutes soon!'],
+      arrive: ['Good morning, class!', 'Hang up your backpack, please.', 'So happy you are here!', 'Put your folder in the basket.', 'Ready to learn today?'],
+      dismiss: ['Have a great afternoon!', 'Check your cubby, please.', 'Read a little tonight!', 'Find your bus line, please.', 'I am proud of you today.']
+    },
     'PE Coach': ['Let us get moving!', 'Great teamwork out there!', 'Water break, everyone!'],
     Librarian: ['Welcome to the library. Please use your quiet voice.', 'Looking for a good book?', 'Remember to return your books!'],
     'Music Teacher': ['Do, re, mi, fa, so, la, ti, do!', 'Can you clap this rhythm?', 'Music makes everything better.'],
@@ -7438,12 +7446,25 @@ window.CAMPUS.site = {
     drink: ['I was so thirsty!', 'Cold water is the best!', 'Just a quick sip!']
   };
 
+  // other staff keep their own lines, plus these while the children come in and go home
+  LINES.shared = {
+    arrive: ['Good morning! Come on in.', 'Ready for a great day?'],
+    dismiss: ['Get home safe!', 'Have a nice evening!']
+  };
+
   P.lines = LINES;          // test hook
   var heard = '';
   P.speak = function (n) {
     var pool;
     if (n.kind === 'student') pool = LINES.doing[B && B.doing(n)] || LINES.student[n.act === 'late' ? 'arrive' : n.act] || LINES.student.class;
-    else pool = LINES[n.role] || LINES.Teacher;
+    else if (n.role === 'Teacher') {
+      var act = P.activity(n.group, clock.t);
+      if (act === 'lunch' && n.sup && n.ctx === 'recess') act = 'recess';      // (on yard duty while her class eats)
+      pool = LINES.Teacher[act] || LINES.Teacher.class;
+    } else {
+      pool = LINES[n.role] || LINES.Teacher.class;
+      if (n.kind === 'staff') pool = pool.concat(LINES.shared[P.activity(0, clock.t)] || []);      // (arrival and dismissal are the same time for every group)
+    }
     // never the line this person said last, nor the one the player heard last (from anybody)
     var fresh = pool.filter(function (s) { return s !== n.lastSpeech && s !== heard; });
     if (fresh.length) pool = fresh;

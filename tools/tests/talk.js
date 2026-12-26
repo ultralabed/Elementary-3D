@@ -5,7 +5,8 @@
 // and the bubble does not cover the speaker's name tag.
 // Then one child with nothing special to do in class, at lunch, at recess and at dismissal (4 or more lines each, none shared), a child on a
 // swing and one in a hopscotch line (only lines about that), what B.doing says of everybody at recess, lunch and in class,
-// every child's line fits two lines on a phone, and the bubble stays whole when the speaker is at the side.
+// a homeroom teacher in class, at lunch, at recess and at dismissal (4 or more of their lines, none a child's), other staff with the shared lines,
+// every child's and teacher's line fits two lines on a phone, and the bubble stays whole when the speaker is at the side.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 const path = require('path'), fs = require('fs');
@@ -175,6 +176,43 @@ lib.main(async ({ open, args }) => {
     console.log(JSON.stringify({ doing, lines }));
     check(lines.length >= 2 && lines.every((t, k) => own.includes(t) && t !== lines[k - 1]), doing + ': ' + JSON.stringify(lines));
   }
+  // one homeroom teacher in each part of the day, F 10 times: at least 4 different lines, all theirs for that part, none a child's;
+  // another member of the staff at arrival and dismissal says the two shared lines too
+  await pg.waitForTimeout(3600);
+  const theirs = await ev(() => T.people.lines.Teacher), childs = await ev(() => [].concat(...Object.values(T.people.lines.student), ...Object.values(T.people.lines.doing)));
+  for (const [clock, act] of parts) {
+    const found = await ev(([clock, act]) => {
+      T.C.debug.setTime(clock); T.frames(5);
+      T.who = [];
+      for (let t = 0; t < 600 && !T.who[0]; t++, T.frames(10)) T.who = [T.C.debug.npcs().filter(n => !n.hidden && !n.cull && !n.path && !n.scr && n.role === 'Teacher' && T.C.people.activity(n.group) === act && !(act === 'lunch' && n.sup && n.ctx === 'recess')).find(n => T.beside(n))];
+      T.C.debug.setYaw(0, 0.3, 4);
+      return !!T.who[0];
+    }, [clock, act]);
+    check(found, 'no teacher to talk to at ' + act);
+    if (!found) continue;
+    const lines = [];
+    for (let k = 0; k < 10; k++) {
+      const r = await say(0);
+      check(r.seen && r.at && r.own, act + ': the bubble of this teacher did not show ' + JSON.stringify(r));
+      lines.push(r.text);
+    }
+    const n = new Set(lines).size;
+    console.log(JSON.stringify({ teacher: act, different: n }));
+    check(n >= 4 && lines.every(t => theirs[act].includes(t) && !childs.includes(t)), 'teacher at ' + act + ': ' + JSON.stringify(lines));
+    if (out && act === 'recess') { await ev(() => T.draw()); await pg.screenshot({ path: path.join(out, 'teacher.png') }); }
+  }
+  for (const [clock, act] of [[7.7, 'arrive'], [15, 'dismiss']]) {
+    const got = await ev(([clock, act]) => {
+      T.C.debug.setTime(clock); T.frames(5);
+      const n = T.C.debug.npcs().find(n => n.kind === 'staff' && n.role !== 'Teacher'), heard = new Set();
+      for (let k = 0; k < 200; k++) heard.add(T.people.speak(n));
+      n.talkUntil = 0;
+      const own = T.people.lines[n.role], shared = T.people.lines.shared[act];
+      return { role: n.role, shared: shared.filter(t => heard.has(t)).length, own: own.filter(t => heard.has(t)).length === own.length, other: [...heard].filter(t => !own.includes(t) && !shared.includes(t)) };
+    }, [clock, act]);
+    console.log(JSON.stringify({ staff: act, ...got }));
+    check(got.shared === 2 && got.own && !got.other.length, 'staff at ' + act + ': ' + JSON.stringify(got));
+  }
   // every kind of thing to be busy with turns up at recess, lunch or in class, and each has two lines or more, none used twice
   const seen = await ev(() => {
     const got = {};
@@ -192,6 +230,9 @@ lib.main(async ({ open, args }) => {
   const pools = await ev(() => T.people.lines.student);
   const sets = ['class', 'specials', 'lunch', 'recess', 'arrive', 'dismiss'].map(k => pools[k]), all = [].concat(...sets);
   check(sets.every(a => a.length >= 5) && new Set(all).size === all.length, "children's lines: fewer than five somewhere, or one used twice");
+  const adults = [].concat(...Object.values(theirs), ...Object.values(await ev(() => T.people.lines.shared)));
+  check(Object.values(theirs).every(a => a.length >= 5) && new Set(all.concat(adults)).size === all.length + adults.length, "teachers' and shared lines: fewer than five somewhere, or one used twice");
+  all.push(...adults);
   const doingSets = Object.values(await ev(() => T.people.lines.doing));
   all.push(...[].concat(...doingSets));
   check(doingSets.every(a => a.length >= 2) && new Set(all).size === all.length, 'activity lines: fewer than two somewhere, or one used twice');
