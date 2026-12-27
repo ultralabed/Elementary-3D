@@ -146,6 +146,7 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
+  #btnSit { max-width: 94px; line-height: 1.1; }      /* "Get lunch" goes on two lines, so the column is no wider than with "Pick up" */
   /* above the minimap, in the space left of the column of buttons (94px with "Pick up") */
   body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); left: calc((100vw - 98px) / 2); max-width: calc(100vw - 114px); box-sizing: border-box; border-radius: 22px; }
 }

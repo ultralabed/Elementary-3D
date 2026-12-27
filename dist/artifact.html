@@ -156,6 +156,7 @@ body:not(.touch) .only-touch, body.touch .only-keys { display: none !important; 
   #hintLine { font-size: 0.68rem; padding: 4px 8px; }
   #overlay .card { padding: 14px 16px; }
   .panel { padding: 12px 14px; }
+  #btnSit { max-width: 94px; line-height: 1.1; }      /* "Get lunch" goes on two lines, so the column is no wider than with "Pick up" */
   /* above the minimap, in the space left of the column of buttons (94px with "Pick up") */
   body.touch #talkPrompt { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); left: calc((100vw - 98px) / 2); max-width: calc(100vw - 114px); box-sizing: border-box; border-radius: 22px; }
 }
@@ -220,6 +221,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Talk</b> button: talk to someone close by</li>
       <li><b>Sit</b> button: sit, swing, slide or play hopscotch; tap <b>Stand</b> to get up or off</li>
       <li><b>Your ball</b> (beside the basketball court): walk up to it and tap <b>Pick up</b>, then <b>Throw</b>. Face a hoop and tap <b>Shoot</b> to score. Run into it to kick it</li>
+      <li><b>Lunch</b> (from 11:00): walk up to the head of the serving line in the cafeteria and tap <b>Get lunch</b></li>
       <li><b>Kick a ball</b>: walk or run into it (your own ball only when you run, so you can walk up and pick it up)</li>
       <li><b>Big map</b>: tap the little map; tap it again to close</li>
       <li><b>Speaker</b> button: sound on / off &middot; <b>?</b>: this help</li>
@@ -231,7 +233,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Shift</b>: run</li>
       <li><b>Mouse drag</b>, <b>Q E</b> or <b>&larr; &rarr;</b>: look around</li>
       <li><b>Wheel</b>: zoom &middot; <b>V</b>: first person</li>
-      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court (face a hoop to shoot; run into it to kick it)</li>
+      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court (face a hoop to shoot; run into it to kick it), get a lunch tray at the cafeteria counter at lunch time</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
       <li class="credit-line only-keys">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
@@ -7849,6 +7851,11 @@ window.CAMPUS.site = {
     if (served) { serveT = SERVE / rush; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.12 + j * 0.012); }   // the line shuffles forward, front first
   }
 
+  // within d of the places where trays are handed out (the head of the serving line)
+  B.counterNear = function (x, z, d) {
+    var a = nav.queue[0], b = nav.queue[STATIONS - 1];
+    return Math.hypot(x - a.x, z - Math.max(a.z, Math.min(b.z, z))) < d;
+  };
   B.queueInfo = function () { return { line: qs.length, waiting: ov.length, headReady: !!(qs[0] && !qs[0].path && qs[0].node === nav.queue[0].i), headPath: !!(qs[0] && qs[0].path) }; };
 
   // ======================================================== activity hooks from people.js
@@ -8863,6 +8870,7 @@ window.CAMPUS.site = {
     var ph, cc;
     if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
     else if (scr.type === 'carry') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }       // both hands on the ball
+    else if (scr.type === 'tray') { armsOut(-1.15, -1.15); T.hp = 0.12; }                      // (as a child walks with one)
     else if (scr.type === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
@@ -9275,6 +9283,7 @@ window.CAMPUS.site = {
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
+    tray: false,      // carrying a lunch tray from the serving counter
     runOn: false,      // the touch Run button (main.js): walk at running speed until it is tapped again
     seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
     ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
@@ -9417,6 +9426,7 @@ window.CAMPUS.site = {
     var B = S.behavior;
     if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed, Pl.touch); throwT = THROW_TIME; hintT = 0; return; }
     if (!Pl.level && B.ballNear(Pl.x, Pl.z)) { B.ballPick(); hintT = 0; return; }
+    if (lunchHere()) { holdTray(true); hintT = 0; if (S.hud) S.hud.toast('Here\u2019s your lunch \u2014 find a seat', 2.4); return; }
     var sp = findSeat(); if (sp) { sitDown(sp); return; }
     if (Pl.level) return;
     var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
@@ -9433,6 +9443,7 @@ window.CAMPUS.site = {
       act = aim && aim.sure ? 'shoot' : 'throw';      // "Shoot": lined up with a hoop
     }
     else if (!Pl.level && S.behavior.ballNear(Pl.x, Pl.z)) act = 'pick up';
+    else if (lunchHere()) act = 'get lunch';
     else if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
     else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
@@ -9440,6 +9451,14 @@ window.CAMPUS.site = {
     Pl.act = act || 'sit';
     Pl.seatHint = act ? (Pl.touch ? 'Tap ' + act.charAt(0).toUpperCase() + act.slice(1) : 'Press C to ' + act) : '';
   }
+
+  // ---------------------------------------------------------------- lunch
+  // At lunch time the player gets a tray at the counter (no waiting in the line) and carries it until they leave the
+  // cafeteria, lunch is over, or the time jumps (stopRide).  The tray is the children's own (people.js, prop 1).
+  function lunchTime() { var P = S.people; return P.clock.t >= P.T.LUNCH && P.clock.t < P.LUNCH_END; }
+  function lunchHere() { return !Pl.tray && !Pl.level && lunchTime() && S.behavior.counterNear(Pl.x, Pl.z, COUNTER_R); }
+  function holdTray(on) { Pl.tray = on; S.people.player().prop = on ? 1 : 0; }
+  var TRAY = { type: 'tray' }, COUNTER_R = 1.5;
 
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
@@ -9483,6 +9502,7 @@ window.CAMPUS.site = {
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
   Pl.stopRide = function () {
     var k = Pl.ride; Pl.ride = null; Pl.camW = 0; lift = 0; throwT = 0;
+    if (Pl.tray) holdTray(false);
     if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
     if (!k) return;
     Pl.seatHint = '';
@@ -9550,7 +9570,8 @@ window.CAMPUS.site = {
     var hold = Pl.ride && Pl.ride.type === 'swing' && Pl.ride.r.scr.ph < 3 ? 1 : 0;
     Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
     if (Pl.ride && rideStep(dt)) return;
-    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : null);
+    if (Pl.tray && (!lunchTime() || L.placeAt(Pl.x, Pl.z, Pl.level) !== 'Cafeteria')) { holdTray(false); hintT = 0; }
+    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray && !Pl.seat ? TRAY : null));
     if (throwT > 0) throwT -= dt;
     if (arms || posed) posed = S.behavior.ridePose(S.people.player(), arms, dt);
     if (Pl.seat && seatStep(dt)) {
@@ -10521,7 +10542,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     if (touchTalk) touchTalk.disabled = !nearNpc;
     if (touchSit) {
       touchSit.disabled = !Pl.seatHint;
-      var sl = Pl.ride && (Pl.ride.type === 'hopscotch' || Pl.ride.type === 'wait') ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : Pl.act === 'shoot' ? 'Shoot' : (Pl.act === 'pick up' ? 'Pick up' : 'Sit')))));
+      var sl = Pl.ride && (Pl.ride.type === 'hopscotch' || Pl.ride.type === 'wait') ? 'Stop' : Pl.seat || Pl.ride ? 'Stand' : (Pl.act === 'swing' ? 'Swing' : (Pl.act === 'slide' ? 'Slide' : (Pl.act === 'hop' ? 'Hop' : (Pl.act === 'throw' ? 'Throw' : Pl.act === 'shoot' ? 'Shoot' : (Pl.act === 'pick up' ? 'Pick up' : (Pl.act === 'get lunch' ? 'Get lunch' : 'Sit'))))));
       if (sl !== sitLabel) touchSit.textContent = sitLabel = sl;
     }
     hudInfo.player = Pl; hudInfo.place = place; hudInfo.nearNpc = nearNpc; hudInfo.project = project;

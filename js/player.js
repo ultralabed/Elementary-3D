@@ -12,6 +12,7 @@
   var Pl = S.player = {
     x: 8, z: 54, y: 0, level: 0, heading: Math.PI, yaw: 0, pitch: 0.52, dist: 7.5, fp: false, inside: false,
     moving: false, running: false, speed: 0, phase: 0, camDist: 7.5, hideAvatar: false, enabled: false, on: {},
+    tray: false,      // carrying a lunch tray from the serving counter
     runOn: false,      // the touch Run button (main.js): walk at running speed until it is tapped again
     seat: null, seatHint: '',     // seat: the nav spot the player sits on (or is sliding to / from); seatHint: HUD prompt text
     ride: null, act: 'sit', camW: 0      // ride: on a swing or the slide ({type, r}); act: what C would start; camW: 0..1 how far the camera holds on to the swing instead of the player
@@ -154,6 +155,7 @@
     var B = S.behavior;
     if (B.playerBall().held) { B.ballThrow(Pl.x, Pl.z, Pl.heading, Pl.speed, Pl.touch); throwT = THROW_TIME; hintT = 0; return; }
     if (!Pl.level && B.ballNear(Pl.x, Pl.z)) { B.ballPick(); hintT = 0; return; }
+    if (lunchHere()) { holdTray(true); hintT = 0; if (S.hud) S.hud.toast('Here\u2019s your lunch \u2014 find a seat', 2.4); return; }
     var sp = findSeat(); if (sp) { sitDown(sp); return; }
     if (Pl.level) return;
     var sw = S.behavior.swingNear(Pl.x, Pl.z, SEAT_R);
@@ -170,6 +172,7 @@
       act = aim && aim.sure ? 'shoot' : 'throw';      // "Shoot": lined up with a hoop
     }
     else if (!Pl.level && S.behavior.ballNear(Pl.x, Pl.z)) act = 'pick up';
+    else if (lunchHere()) act = 'get lunch';
     else if (findSeat()) act = 'sit';
     else if (!Pl.level && S.behavior.swingNear(Pl.x, Pl.z, SEAT_R).i >= 0) act = 'swing';
     else if (!Pl.level && S.behavior.slideNear(Pl.x, Pl.z, SEAT_R)) act = 'slide';
@@ -177,6 +180,14 @@
     Pl.act = act || 'sit';
     Pl.seatHint = act ? (Pl.touch ? 'Tap ' + act.charAt(0).toUpperCase() + act.slice(1) : 'Press C to ' + act) : '';
   }
+
+  // ---------------------------------------------------------------- lunch
+  // At lunch time the player gets a tray at the counter (no waiting in the line) and carries it until they leave the
+  // cafeteria, lunch is over, or the time jumps (stopRide).  The tray is the children's own (people.js, prop 1).
+  function lunchTime() { var P = S.people; return P.clock.t >= P.T.LUNCH && P.clock.t < P.LUNCH_END; }
+  function lunchHere() { return !Pl.tray && !Pl.level && lunchTime() && S.behavior.counterNear(Pl.x, Pl.z, COUNTER_R); }
+  function holdTray(on) { Pl.tray = on; S.people.player().prop = on ? 1 : 0; }
+  var TRAY = { type: 'tray' }, COUNTER_R = 1.5;
 
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
@@ -220,6 +231,7 @@
   // off at once (teleport, time jump): standing beside the swing / at the foot of the ladder
   Pl.stopRide = function () {
     var k = Pl.ride; Pl.ride = null; Pl.camW = 0; lift = 0; throwT = 0;
+    if (Pl.tray) holdTray(false);
     if (posed) { S.behavior.clearPose(S.people.player()); posed = false; }
     if (!k) return;
     Pl.seatHint = '';
@@ -287,7 +299,8 @@
     var hold = Pl.ride && Pl.ride.type === 'swing' && Pl.ride.r.scr.ph < 3 ? 1 : 0;
     Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
     if (Pl.ride && rideStep(dt)) return;
-    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : null);
+    if (Pl.tray && (!lunchTime() || L.placeAt(Pl.x, Pl.z, Pl.level) !== 'Cafeteria')) { holdTray(false); hintT = 0; }
+    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray && !Pl.seat ? TRAY : null));
     if (throwT > 0) throwT -= dt;
     if (arms || posed) posed = S.behavior.ridePose(S.people.player(), arms, dt);
     if (Pl.seat && seatStep(dt)) {

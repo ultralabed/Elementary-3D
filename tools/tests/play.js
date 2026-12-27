@@ -9,6 +9,7 @@
 // player gets there first, recess ends or the time jumps. Tag: walking into a child of the game does nothing, running
 // into one makes the player "it" (the children flee), touching one then passes "it" on (only that child can give it back),
 // until the player leaves the arena, recess ends or the time jumps; a player who has passed "it" on and stands still is come for.
+// Lunch: a tray from the counter (only at lunch time), gone outside the cafeteria, when lunch is over and with a time jump.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -628,4 +629,38 @@ lib.main(async ({ open, args }) => {
   const jumped = await ev(() => { T.C.debug.setTime(10); T.frames(5); return T.C.behavior.playerIt() || T.arena.joined; });
   console.log(JSON.stringify({ step: 'time jump while the player is it', again: again2, it: jumped }));
   check(again2 && !jumped, 'tag after a time jump: ' + JSON.stringify([again2, jumped]));
+
+  // ------------------------------------------------------------ lunch: a tray from the counter
+  const counter = () => ev(() => { T.C.debug.teleport(1.4, 16.4, 0); T.P.heading = Math.PI / 2; T.frames(10); });
+  const tray = () => ev(() => ({ tray: T.P.tray, prop: T.me.prop, hint: T.P.seatHint, arms: +T.me.wL.toFixed(2), button: document.getElementById('btnSit').textContent }));
+  await ev(() => T.C.debug.setTime(10)); await counter();
+  let l = await tray();
+  console.log(JSON.stringify({ step: 'at the counter before lunch', ...l }));
+  check(!/lunch/i.test(l.hint), 'lunch offered in the morning: ' + JSON.stringify(l));
+  await ev(() => T.C.debug.setTime(11.3)); await counter();
+  l = await tray();
+  console.log(JSON.stringify({ step: 'at the counter at lunch', ...l }));
+  check(l.hint === 'Press C to get lunch' && !l.tray, 'lunch hint: ' + JSON.stringify(l));
+  await ev(() => { T.P.touch = true; T.frames(5); });
+  check((await ev(() => T.P.seatHint)) === 'Tap Get lunch', 'touch lunch hint');
+  await ev(() => { T.P.touch = false; T.frames(5); });
+  await press(); await ev(() => T.frames(20));
+  l = await tray();
+  console.log(JSON.stringify({ step: 'got a tray', ...l }));
+  check(l.tray && l.prop === 1 && l.arms > 0.9 && !/lunch/i.test(l.hint), 'no tray: ' + JSON.stringify(l));
+  await pg.keyboard.down('KeyS'); await ev(() => T.frames(8)); await pg.keyboard.up('KeyS');
+  await ev(() => { T.C.debug.setYaw(T.P.heading + 0.5, 0.3, 4); T.frames(30); });
+  check((await tray()).prop === 1, 'the tray was lost while walking in the cafeteria');
+  await shot('lunch_tray.png');
+  // it goes outside the cafeteria, when lunch is over and with a time jump
+  const lose = async (how, f) => {
+    await ev(() => T.C.debug.setTime(11.3)); await counter(); await press(); await ev(() => T.frames(5));
+    const had = (await tray()).tray; await ev(f); await ev(() => T.frames(30));
+    const a = await tray();
+    console.log(JSON.stringify({ step: how, had, ...a }));
+    check(had && !a.tray && !a.prop && a.arms === 0, how + ': ' + JSON.stringify([had, a]));
+  };
+  await lose('left the cafeteria with the tray', () => { T.P.x = 8; T.P.z = 54; });
+  await lose('lunch ended with the tray', () => { T.C.people.clock.t = T.C.people.LUNCH_END; });
+  await lose('time jump with the tray', () => T.C.debug.setTime(11.4));
 });

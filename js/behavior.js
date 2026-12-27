@@ -151,6 +151,11 @@
     if (served) { serveT = SERVE / rush; for (var j = 0; j < qs.length; j++) qMove(qs[j], j, 0.12 + j * 0.012); }   // the line shuffles forward, front first
   }
 
+  // within d of the places where trays are handed out (the head of the serving line)
+  B.counterNear = function (x, z, d) {
+    var a = nav.queue[0], b = nav.queue[STATIONS - 1];
+    return Math.hypot(x - a.x, z - Math.max(a.z, Math.min(b.z, z))) < d;
+  };
   B.queueInfo = function () { return { line: qs.length, waiting: ov.length, headReady: !!(qs[0] && !qs[0].path && qs[0].node === nav.queue[0].i), headPath: !!(qs[0] && qs[0].path) }; };
 
   // ======================================================== activity hooks from people.js
@@ -1165,6 +1170,7 @@
     var ph, cc;
     if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
     else if (scr.type === 'carry') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }       // both hands on the ball
+    else if (scr.type === 'tray') { armsOut(-1.15, -1.15); T.hp = 0.12; }                      // (as a child walks with one)
     else if (scr.type === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
