@@ -1151,6 +1151,7 @@
     var t = clock.now, id = n.id, sit = n.sit > 0.5;
     clearT(); n.rfT = null;
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
+    if (look && look.n === n) lookPose(n, t);
     // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
     if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
     else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
@@ -1567,6 +1568,30 @@
       return true;
     }
     return false;
+  }
+  // ====================================================================== the player at a desk
+  // The player has sat down at a free desk in a lesson: the teacher of that room turns their head to them and nods, once.  Only for the eye (B.pose):
+  // nothing of the simulation is written and no random number is drawn.  LOOK_WAIT: a teacher who is facing the board finishes that first.
+  var look = null;                  // { n: the teacher, t0: asked at, tN: the head started to turn (0 = not yet) }
+  var LOOK_WAIT = 6, LOOK_LEN = 2.2, LOOK_TURN = 1.3;
+  B.seatGreet = function (key) {    // true = the teacher of this desk's room is there teaching and will look
+    if (!key || key.slice(0, 5) !== 'seat:') return false;
+    for (var i = 0; i < L.classes.length; i++) {
+      var cl = L.classes[i]; if (cl.id !== key.slice(5)) continue;
+      var tc = cl.teacher;
+      if (cl.students[0].act !== 'class' || tc.hidden || tc.ctx !== 'home' || !inOwnRoom(tc)) return false;
+      look = { n: tc, t0: clock.now, tN: 0 }; return true;
+    }
+    return false;
+  };
+  B.seatGreetOff = function () { look = null; };
+  function lookPose(n, t) {
+    var a = toward(n, B.px, B.pz);
+    if (!look.tN) { if (Math.abs(a) > LOOK_TURN && t - look.t0 < LOOK_WAIT) return; look.tN = t; if (S.hud) S.hud.toast(n.name + ' nods at you', 2.4); }
+    var u = t - look.tN; if (u > LOOK_LEN) { look = null; return; }
+    if (Math.abs(a) > LOOK_TURN && !n.moving) n.rfT = Math.atan2(B.px - n.x, B.pz - n.z);      // (still facing away after the wait: the drawn body comes round too)
+    T.hy = clamp(a, -LOOK_TURN, LOOK_TURN);
+    T.hp = u > 0.6 && u < 1.4 ? 0.45 * Math.sin((u - 0.6) / 0.8 * PI) : 0;
   }
   function classDir(n) { return L.classLayouts[n.cls.id].heading; }     // the direction of the room's whiteboard
   function inOwnRoom(n) { var cl = n.cls, r = cl.room; return r && n.x > r.x0 - 0.3 && n.x < r.x1 + 0.3 && n.z > r.z0 - 0.3 && n.z < r.z1 + 0.3; }

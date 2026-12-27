@@ -10,6 +10,7 @@
 // into one makes the player "it" (the children flee), touching one then passes "it" on (only that child can give it back),
 // until the player leaves the arena, recess ends or the time jumps; a player who has passed "it" on and stands still is come for.
 // Lunch: a tray from the counter (only at lunch time), eaten from at a table (about 20 s, then gone; kept when standing up), gone the cafeteria, when lunch is over and with a time jump.
+// Lesson: on the spare chair at the back of a classroom the teacher looks over and nods, once for each sitting.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -691,4 +692,41 @@ lib.main(async ({ open, args }) => {
   m = await meal(); l = await tray();
   console.log(JSON.stringify({ step: 'all eaten', secondSitting: n * 0.05, ...m, arms: l.arms }));
   check(!m.tray && !m.prop && m.seated && /Yum/.test(m.toast) && n * 0.05 > 8 && n * 0.05 < 14 && l.arms === 0, 'meal end: ' + JSON.stringify([n, m, l]));
+  // ------------------------------------------------------------ a chair in a lesson: the teacher looks over and nods, once
+  const desk = hour => ev(hour => {
+    T.C.debug.setTime(hour);
+    T.frames(20);
+    // a class that is having a lesson in its room, its teacher there; the spare chair at the back of it
+    const c = T.cl = T.C.layout.classes.find(c => { const t = c.teacher, r = T.L.roomAt(t.x, t.z, c.room.level); return c.students[0].act === 'class' && !t.hidden && t.ctx === 'home' && r && r.id === c.room.id; });
+    if (!c) return false;
+    const v = c.room.cl.visitor, h = c.room.cl.heading; T.chair = v;
+    T.C.debug.teleport(v.x + Math.sin(h) * 0.8, v.z + Math.cos(h) * 0.8, c.room.level); T.P.heading = h; T.frames(20); return true;
+  }, hour);
+  // n frames: how far the teacher's head got from looking at the player while nodding, how often the head went down, the deepest of it
+  const watch = n => ev(n => {
+    const t = T.cl.teacher; let nods = 0, down = false, deep = 0, off = 9;
+    for (let i = 0; i < n; i++) {
+      T.frames(1);
+      if (t.hp > 0.2) {
+        if (!down) nods++; down = true;
+        if (t.hp > deep) { deep = t.hp; const a = Math.atan2(T.P.x - t.x, T.P.z - t.z) - (t.rhOn ? t.rh : t.h) - t.hy; off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
+      } else if (t.hp < 0.1) down = false;
+    }
+    return { nods, deep: +deep.toFixed(2), off: +off.toFixed(2), seated: !!T.P.seat && T.me.sit > 0.99 && Math.hypot(T.P.x - T.chair.x, T.P.z - T.chair.z) < 0.05, act: T.cl.students[0].act, toast: T.toast() };
+  }, n);
+  check(await desk(8.6), 'no class at a lesson');
+  let w = await watch(100);
+  console.log(JSON.stringify({ step: 'standing by the chair in a lesson', ...w }));
+  check(!w.nods && !w.seated, 'a nod to a standing player: ' + JSON.stringify(w));
+  await press(); w = await watch(240);
+  console.log(JSON.stringify({ step: 'sat down in a lesson', ...w }));
+  check(w.seated && w.act === 'class' && w.nods === 1 && w.deep > 0.25 && w.off < 0.4 && /nods at you/.test(w.toast), 'no single nod at the player: ' + JSON.stringify(w));
+  await ev(() => { T.C.debug.setYaw(T.P.heading + 0.35, 0.35, 3); T.frames(5); });
+  w = await watch(300);
+  console.log(JSON.stringify({ step: 'still seated', ...w }));
+  check(w.seated && !w.nods, 'nodded again while still seated: ' + JSON.stringify(w));
+  // standing up and sitting down again: once more (with a picture of it)
+  await press(); await ev(() => T.frames(20)); await press();
+  await ev(() => { const t = T.cl.teacher; T.C.debug.setYaw(Math.atan2(t.x - T.P.x, t.z - T.P.z) + Math.PI + 0.2, 0.3, 3); let i = 0; while (i++ < 240 && !(t.hp > 0.3)) T.frames(1); });
+  await shot('class_nod.png');
 });

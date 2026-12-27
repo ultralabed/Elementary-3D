@@ -616,6 +616,7 @@
           addDesk(d.x, d.z, 0, acc, 0.95, 0.9); addChair(d.cx, d.cz, c.heading, acc);
           L.addBox(d.x - 0.35, d.z - 0.4, d.x + 0.35, d.z + 0.4, false, { navBlock: true });
         });
+        if (bci >= 0) addChair(c.visitor.x, c.visitor.z, c.heading, '#FFD23F');      // the player's chair at the back (player.js findSeat)
         // teacher desk + chair
         var td = c.teacherDesk, tc = c.W(9.35, 3.2);
         addDesk(td.x, td.z, 0, '#C9894F', 1.0, 1.8); addChair(tc.x, tc.z, c.heading + Math.PI, '#7A808C');

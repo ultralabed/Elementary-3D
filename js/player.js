@@ -101,6 +101,7 @@
   // looked for about five times a second (never per frame); C slides the player onto it in
   // SEAT_TIME seconds using the same seated pose the pupils use, C or a walk key slides back.
   var SEAT_R = 1.3, SEAT_TIME = 0.35, TAKEN_R = 0.45, ARRIVE_R = 1.0, EXIT_R = 0.6;
+  var greeted = false;      // the teacher has been told about this sitting (behavior.js seatGreet: they look over and nod once)
   var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, sitE = 0;
   var from = { x: 0, z: 0, y: 0, h: 0 }, to = { y: 0, dh: 0 }, lastX = 0, lastZ = 0;
   function seatFree(sp) {
@@ -114,7 +115,11 @@
     return true;
   }
   function findSeat() {
-    if (!seatNodes) { seatNodes = S.nav.nodes.filter(function (n) { return n.sit && n.leaf; }); }
+    if (!seatNodes) {
+      seatNodes = S.nav.nodes.filter(function (n) { return n.sit && n.leaf; });
+      // and the spare chair at the back of every homeroom: the player's own, not a place of the walking network
+      L.classes.forEach(function (cl) { var c = cl.room.cl; seatNodes.push({ x: c.visitor.x, z: c.visitor.z, h: c.heading, y: 0, level: cl.room.level, key: 'seat:' + cl.id }); });
+    }
     var best = null, bd = SEAT_R * SEAT_R, i;
     for (i = 0; i < seatNodes.length; i++) {
       var n = seatNodes[i]; if (n.level !== Pl.level) continue;
@@ -134,11 +139,12 @@
     from.x = Pl.x; from.z = Pl.z; from.y = Pl.y; from.h = Pl.heading;
     to.y = L.surfaceY(sp.x, sp.z, sp.level) + (sp.y || 0);
     to.dh = sp.h == null ? 0 : Math.atan2(Math.sin(sp.h - Pl.heading), Math.cos(sp.h - Pl.heading));
+    greeted = false; S.behavior.seatGreetOff();
     Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = Pl.touch ? 'Tap Stand to stand up' : 'Press C to stand up';
   }
   function standUp() {
     if (!Pl.seat || !sitGoal) return;
-    sitGoal = 0; Pl.seatHint = '';
+    sitGoal = 0; Pl.seatHint = ''; S.behavior.seatGreetOff();
     var sp = Pl.seat, dx = from.x - sp.x, dz = from.z - sp.z, d = Math.hypot(dx, dz);
     if (sitU >= 1 && d < EXIT_R) {                // the spot we came from is too close to the chair (someone may take it): step out further, trying the way we came, then behind and to the sides
       var a0 = d < 0.05 ? (sp.h || 0) : Math.atan2(dx, dz), k;
@@ -294,6 +300,7 @@
     }
     sitU = clamp(sitU + (sitGoal ? dt : -dt) / SEAT_TIME, 0, 1);
     sitE = sitU * sitU * (3 - 2 * sitU);
+    if (sitGoal && sitU >= 1 && !greeted) greeted = S.behavior.seatGreet(sp.key);
     Pl.x = from.x + (sp.x - from.x) * sitE; Pl.z = from.z + (sp.z - from.z) * sitE; Pl.y = from.y + (to.y - from.y) * sitE;
     Pl.heading = from.h + to.dh * sitE;
     if (!sitGoal && sitU <= 0) { Pl.seat = null; sitE = 0; Pl.x = from.x; Pl.z = from.z; L.surface(Pl); }

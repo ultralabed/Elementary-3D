@@ -316,7 +316,8 @@
       desks.push({ x: dp.x, z: dp.z, cx: cp.x, cz: cp.z, ri: ri, ci: ci, heading: heading, rot: sgn < 0 ? 1 : 0 });
     }
     return { W: W, sgn: sgn, heading: heading, desks: desks, rowD: rowD, chairD: chairD, cd: cd, colO: colO, OS: OS, n: N,
-      door: W(1.1, 0), doorOut: W(-1.2, 0), front: W(8.4, 0), board: W(9.82, 0), teacherDesk: W(8.7, 3.2), rug: W(8.65, -1.8) };
+      door: W(1.1, 0), doorOut: W(-1.2, 0), front: W(8.4, 0), board: W(9.82, 0), teacherDesk: W(8.7, 3.2), rug: W(8.65, -1.8),
+      visitor: W(0.45, -3.15) };      // a spare chair at the back for the player: every desk has a child (homerooms only)
   };
   L.classLayouts = {};
   L.bandRooms.forEach(function (r) { r.cl = L.classLayouts[r.id] = L.classLayout(r); });

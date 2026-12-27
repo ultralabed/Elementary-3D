@@ -2488,7 +2488,8 @@ window.CAMPUS.site = {
       desks.push({ x: dp.x, z: dp.z, cx: cp.x, cz: cp.z, ri: ri, ci: ci, heading: heading, rot: sgn < 0 ? 1 : 0 });
     }
     return { W: W, sgn: sgn, heading: heading, desks: desks, rowD: rowD, chairD: chairD, cd: cd, colO: colO, OS: OS, n: N,
-      door: W(1.1, 0), doorOut: W(-1.2, 0), front: W(8.4, 0), board: W(9.82, 0), teacherDesk: W(8.7, 3.2), rug: W(8.65, -1.8) };
+      door: W(1.1, 0), doorOut: W(-1.2, 0), front: W(8.4, 0), board: W(9.82, 0), teacherDesk: W(8.7, 3.2), rug: W(8.65, -1.8),
+      visitor: W(0.45, -3.15) };      // a spare chair at the back for the player: every desk has a child (homerooms only)
   };
   L.classLayouts = {};
   L.bandRooms.forEach(function (r) { r.cl = L.classLayouts[r.id] = L.classLayout(r); });
@@ -4990,6 +4991,7 @@ window.CAMPUS.site = {
           addDesk(d.x, d.z, 0, acc, 0.95, 0.9); addChair(d.cx, d.cz, c.heading, acc);
           L.addBox(d.x - 0.35, d.z - 0.4, d.x + 0.35, d.z + 0.4, false, { navBlock: true });
         });
+        if (bci >= 0) addChair(c.visitor.x, c.visitor.z, c.heading, '#FFD23F');      // the player's chair at the back (player.js findSeat)
         // teacher desk + chair
         var td = c.teacherDesk, tc = c.W(9.35, 3.2);
         addDesk(td.x, td.z, 0, '#C9894F', 1.0, 1.8); addChair(tc.x, tc.z, c.heading + Math.PI, '#7A808C');
@@ -8851,6 +8853,7 @@ window.CAMPUS.site = {
     var t = clock.now, id = n.id, sit = n.sit > 0.5;
     clearT(); n.rfT = null;
     if (n.kind === 'student') studentPose(n, t, dt, sit); else staffPose(n, t, dt);
+    if (look && look.n === n) lookPose(n, t);
     // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
     if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
     else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
@@ -9268,6 +9271,30 @@ window.CAMPUS.site = {
     }
     return false;
   }
+  // ====================================================================== the player at a desk
+  // The player has sat down at a free desk in a lesson: the teacher of that room turns their head to them and nods, once.  Only for the eye (B.pose):
+  // nothing of the simulation is written and no random number is drawn.  LOOK_WAIT: a teacher who is facing the board finishes that first.
+  var look = null;                  // { n: the teacher, t0: asked at, tN: the head started to turn (0 = not yet) }
+  var LOOK_WAIT = 6, LOOK_LEN = 2.2, LOOK_TURN = 1.3;
+  B.seatGreet = function (key) {    // true = the teacher of this desk's room is there teaching and will look
+    if (!key || key.slice(0, 5) !== 'seat:') return false;
+    for (var i = 0; i < L.classes.length; i++) {
+      var cl = L.classes[i]; if (cl.id !== key.slice(5)) continue;
+      var tc = cl.teacher;
+      if (cl.students[0].act !== 'class' || tc.hidden || tc.ctx !== 'home' || !inOwnRoom(tc)) return false;
+      look = { n: tc, t0: clock.now, tN: 0 }; return true;
+    }
+    return false;
+  };
+  B.seatGreetOff = function () { look = null; };
+  function lookPose(n, t) {
+    var a = toward(n, B.px, B.pz);
+    if (!look.tN) { if (Math.abs(a) > LOOK_TURN && t - look.t0 < LOOK_WAIT) return; look.tN = t; if (S.hud) S.hud.toast(n.name + ' nods at you', 2.4); }
+    var u = t - look.tN; if (u > LOOK_LEN) { look = null; return; }
+    if (Math.abs(a) > LOOK_TURN && !n.moving) n.rfT = Math.atan2(B.px - n.x, B.pz - n.z);      // (still facing away after the wait: the drawn body comes round too)
+    T.hy = clamp(a, -LOOK_TURN, LOOK_TURN);
+    T.hp = u > 0.6 && u < 1.4 ? 0.45 * Math.sin((u - 0.6) / 0.8 * PI) : 0;
+  }
   function classDir(n) { return L.classLayouts[n.cls.id].heading; }     // the direction of the room's whiteboard
   function inOwnRoom(n) { var cl = n.cls, r = cl.room; return r && n.x > r.x0 - 0.3 && n.x < r.x1 + 0.3 && n.z > r.z0 - 0.3 && n.z < r.z1 + 0.3; }
 })();
@@ -9378,6 +9405,7 @@ window.CAMPUS.site = {
   // looked for about five times a second (never per frame); C slides the player onto it in
   // SEAT_TIME seconds using the same seated pose the pupils use, C or a walk key slides back.
   var SEAT_R = 1.3, SEAT_TIME = 0.35, TAKEN_R = 0.45, ARRIVE_R = 1.0, EXIT_R = 0.6;
+  var greeted = false;      // the teacher has been told about this sitting (behavior.js seatGreet: they look over and nod once)
   var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, sitE = 0;
   var from = { x: 0, z: 0, y: 0, h: 0 }, to = { y: 0, dh: 0 }, lastX = 0, lastZ = 0;
   function seatFree(sp) {
@@ -9391,7 +9419,11 @@ window.CAMPUS.site = {
     return true;
   }
   function findSeat() {
-    if (!seatNodes) { seatNodes = S.nav.nodes.filter(function (n) { return n.sit && n.leaf; }); }
+    if (!seatNodes) {
+      seatNodes = S.nav.nodes.filter(function (n) { return n.sit && n.leaf; });
+      // and the spare chair at the back of every homeroom: the player's own, not a place of the walking network
+      L.classes.forEach(function (cl) { var c = cl.room.cl; seatNodes.push({ x: c.visitor.x, z: c.visitor.z, h: c.heading, y: 0, level: cl.room.level, key: 'seat:' + cl.id }); });
+    }
     var best = null, bd = SEAT_R * SEAT_R, i;
     for (i = 0; i < seatNodes.length; i++) {
       var n = seatNodes[i]; if (n.level !== Pl.level) continue;
@@ -9411,11 +9443,12 @@ window.CAMPUS.site = {
     from.x = Pl.x; from.z = Pl.z; from.y = Pl.y; from.h = Pl.heading;
     to.y = L.surfaceY(sp.x, sp.z, sp.level) + (sp.y || 0);
     to.dh = sp.h == null ? 0 : Math.atan2(Math.sin(sp.h - Pl.heading), Math.cos(sp.h - Pl.heading));
+    greeted = false; S.behavior.seatGreetOff();
     Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = Pl.touch ? 'Tap Stand to stand up' : 'Press C to stand up';
   }
   function standUp() {
     if (!Pl.seat || !sitGoal) return;
-    sitGoal = 0; Pl.seatHint = '';
+    sitGoal = 0; Pl.seatHint = ''; S.behavior.seatGreetOff();
     var sp = Pl.seat, dx = from.x - sp.x, dz = from.z - sp.z, d = Math.hypot(dx, dz);
     if (sitU >= 1 && d < EXIT_R) {                // the spot we came from is too close to the chair (someone may take it): step out further, trying the way we came, then behind and to the sides
       var a0 = d < 0.05 ? (sp.h || 0) : Math.atan2(dx, dz), k;
@@ -9571,6 +9604,7 @@ window.CAMPUS.site = {
     }
     sitU = clamp(sitU + (sitGoal ? dt : -dt) / SEAT_TIME, 0, 1);
     sitE = sitU * sitU * (3 - 2 * sitU);
+    if (sitGoal && sitU >= 1 && !greeted) greeted = S.behavior.seatGreet(sp.key);
     Pl.x = from.x + (sp.x - from.x) * sitE; Pl.z = from.z + (sp.z - from.z) * sitE; Pl.y = from.y + (to.y - from.y) * sitE;
     Pl.heading = from.h + to.dh * sitE;
     if (!sitGoal && sitU <= 0) { Pl.seat = null; sitE = 0; Pl.x = from.x; Pl.z = from.z; L.surface(Pl); }
