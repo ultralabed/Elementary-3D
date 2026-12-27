@@ -18,6 +18,7 @@ const MIN_AMP = 0.65, MAX_AMP = 0.85;      // radians: the children's swings are
 const MIN_RISE = 0.4;                      // m the player goes up and down while swinging
 const SIDE = 1.5;                          // m from the stretch the seat swings through, after getting off
 const PLATFORM = [1.7, 2.3];               // highest point of the slide ride (the platform is at 1.78, the player sits a little above the board)
+const REACH = 20;                          // m from the player: a ball further off is not brought back (FETCH.far in behavior.js)
 const TIME_SLACK = 1.5;                    // s the player's slide ride may differ from a child's
 
 lib.main(async ({ open, args }) => {
@@ -317,7 +318,7 @@ lib.main(async ({ open, args }) => {
       const b = T.ball; let i = 0, top = b.y, back = 0, vx = b.vx;
       const x0 = T.P.x;
       while (b.mov && i < 300) { T.frames(1); i++; top = Math.max(top, b.y); if (vx * b.vx < 0 && b.y > 2) back++; vx = b.vx; }
-      return { goals: T.C.behavior.goals(), top: +top.toFixed(2), back, mov: b.mov, secs: i * 0.05 };
+      return { goals: T.C.behavior.goals(), top: +top.toFixed(2), back, far: +Math.hypot(b.x - T.P.x, b.z - T.P.z).toFixed(2), mov: b.mov, secs: i * 0.05 };
     };
   });
   const shoot = async (hi, dist, side, off, touch) => {
@@ -328,15 +329,17 @@ lib.main(async ({ open, args }) => {
     await ev(() => { T.P.touch = false; });
     return { hi, dist, side, off, touch: !!touch, hint, scored: r.goals - before, ...r };
   };
-  const shots = [];
+  const shots = [], base = await ev(() => T.C.behavior.goals());      // (on some seeds the throw to the child above went in)
   for (const [hi, dist, side, off] of [[0, 4.2, 0, 0], [0, 1.2, 40, -18], [0, 7.8, -50, 20], [1, 3, 60, -22], [1, 6, -30, 12], [1, 8.3, 0, 0]]) shots.push(await shoot(hi, dist, side, off));
   shots.push(await shoot(0, 5, 20, 32, true));
   console.log(JSON.stringify({ step: 'shots on line', shots }));
-  check(shots.every((r, i) => r.scored === 1 && r.goals === i + 1 && !r.mov && r.top > 3.4 && /Shoot|shoot/.test(r.hint)), 'shots that should go in: ' + JSON.stringify(shots));
+  check(shots.every((r, i) => r.scored === 1 && r.goals === base + i + 1 && !r.mov && r.top > 3.4 && /Shoot|shoot/.test(r.hint)), 'shots that should go in: ' + JSON.stringify(shots));
   const wide = [];
-  for (const [hi, dist, side, off, touch] of [[0, 4.2, 0, 40], [1, 6, 30, -50], [0, 5, 0, 32, false], [1, 5, 0, 180], [0, 11, 0, 0]]) wide.push(await shoot(hi, dist, side, off, touch));
+  for (const [hi, dist, side, off, touch] of [[0, 4.2, 0, 40], [1, 6, 30, -50], [1, 5, 0, 180], [0, 11, 0, 0], [0, 5, 0, 32, false], [1, 8, 0, 30], [0, 8, 0, -30]]) wide.push(await shoot(hi, dist, side, off, touch));
   console.log(JSON.stringify({ step: 'shots off line', wide }));
   check(wide.every(r => !r.scored && !r.mov && r.hint === 'Press C to throw'), 'shots that should miss: ' + JSON.stringify(wide));
+  // well away from the hoop (or too far from it) it is an ordinary low throw; a near miss is a high shot that stays within a child's reach
+  check(wide.every((r, i) => i < 4 ? r.top < 2 : r.top > 3.4 && r.far < REACH), 'throws and near misses: ' + JSON.stringify(wide));
   // long and a little off: off the backboard
   const bank = await shoot(0, 1.1, 0, 28);
   console.log(JSON.stringify({ step: 'off the backboard', ...bank }));
@@ -344,7 +347,7 @@ lib.main(async ({ open, args }) => {
   await ev(() => { T.aim(0, 4.2, 25, 0); }); await press();
   await ev(() => { const n = T.C.behavior.goals(); for (let i = 0; i < 60 && T.C.behavior.goals() === n; i++) T.frames(1); });
   const said = await ev(() => T.toast()); await shot('ball_goal.png');
-  check(/Goal!.*Baskets: 8/.test(said), 'goal message: ' + said);
+  check(said === 'Goal! \u{1F3C0} Baskets: ' + (base + 8), 'goal message: ' + said);
   await ev(() => { T.fly(); T.C.behavior.ballReset(); });
 
   // ------------------------------------------------------------ recess
@@ -399,22 +402,23 @@ lib.main(async ({ open, args }) => {
     if (!gi) await shot('hop_wait.png');
     const t = await ev(gi => {
       const g = T.L.play.hopscotch[gi], st = T.C.nav.act.scotch[gi], len = T.L.play.hopRows.length * T.L.play.hopSize, me = T.P.ride && T.P.ride.r;
-      // anybody else on the squares
-      const on = () => T.C.people.list.filter(n => n !== T.me && !n.hidden && n.x > g.x && n.x < g.x + len && Math.abs(n.z - g.z) < 0.45).length;
-      let i = 0, begun = null, others = 0, children = 0;
+      // anybody else on the squares (not somebody who walks across on the way in: the line empties when a class is called)
+      const on = () => T.C.people.list.filter(n => n !== T.me && !n.hidden && !(n.path && n.act !== 'recess') && n.x > g.x && n.x < g.x + len && Math.abs(n.z - g.z) < 0.45).length;
+      let i = 0, begun = null, behind = 0, children = 0;
       while (T.P.ride && i < 900) {
         T.frames(1); i++; const h = me && me.scr && me.scr.hop;
         if (h && !begun) begun = { after: i * 0.05, onGrid: on(), hint: T.P.seatHint };
+        if (h) behind = st.q.filter(n => n !== me).length;      // children waiting when the turn ends
         if (h && st.q.some(n => n !== me && n.scr.hop)) children++;
       }
       T.frames(1);
       const end = { aside: +(g.z - T.P.z).toFixed(2), left: st.q.indexOf(me) < 0, ground: T.ground() };
       let j = 0; while (j++ < 300 && !(st.q[0] && st.q[0].scr.hop)) T.frames(1);
-      return { begun, children, ...end, next: j * 0.05 };
+      return { begun, children, behind, ...end, next: j * 0.05 };
     }, gi);
     console.log(JSON.stringify({ step: 'taking turns at hopscotch ' + gi, ...e, ...w, ...t }));
     check(e.hopping && w.ride === 'hopscotch' && w.hint === 'Wait your turn' && /^Wait your turn( \u00b7 F: talk to .+)?$/.test(w.shown) && w.place >= 1, 'did not wait in line: ' + JSON.stringify([e, w]));
-    check(t.begun && t.begun.onGrid === 0 && !t.children && t.left && t.ground && t.aside > 0.9 && t.next < 15, 'turns at hopscotch: ' + JSON.stringify(t));
+    check(t.begun && t.begun.onGrid === 0 && !t.children && t.left && t.ground && (t.behind ? t.aside > 0.9 : t.aside < 0.1) && t.next < 15, 'turns at hopscotch: ' + JSON.stringify(t));
   }
   // a player who only stands on the start spot (where a hop alone ends) does not stop the children's line
   e = await ev(() => {
@@ -490,16 +494,17 @@ lib.main(async ({ open, args }) => {
   }
 
   // the line: the children who wait at the foot of the ladder go up first, those who come later stand behind the player
+  // (how many wait there at once depends on the seed: the ladder is held shut, a turn started and dropped every step, until two do)
   const lineUp = () => ev(() => {
-    T.C.debug.setTime(11.5); const B = T.C.behavior; T.C.debug.teleport(8, 54, 0);
-    let i = 0, one = 0;
-    while (i++ < 6000) { T.C.debug.simulate(0.05, 0.05); const n = B.slideLine().length; if (n >= 2 || (n === 1 && ++one > 200)) break; }
+    T.C.debug.setTime(11.5); const B = T.C.behavior, hold = () => B.rideDrop(B.rideStart(-1, 0, 0, 0)); T.C.debug.teleport(8, 54, 0);
+    let i = 0; while (i++ < 6000 && B.slideLine().length < 2) { hold(); T.C.debug.simulate(0.05, 0.05); }
+    for (let k = 0; k < 30; k++) { hold(); T.frames(1); }
     // walk-up spot: behind the last child in the line
-    const q = B.slideSpot(B.slideLine().length); T.C.debug.teleport(q.x, q.z - 0.6, 0); T.P.heading = 0; T.frames(6);
+    const q = B.slideSpot(B.slideLine().length); T.C.debug.teleport(q.x, q.z - 0.6, 0); T.P.heading = 0; hold(); T.frames(6);
     return { waiting: B.slideLine().length, hint: T.P.seatHint.split(' \u00b7 ')[0] };
   });
   e = await lineUp();
-  check(e.waiting >= 1 && e.hint === 'Press C to slide', 'at the end of the slide line: ' + JSON.stringify(e));
+  check(e.waiting >= 2 && e.hint === 'Press C to slide', 'at the end of the slide line: ' + JSON.stringify(e));
   if (e.waiting) {
     await ev(() => { window.T.follow = { line: T.C.behavior.slideLine(), old: new Set(T.kids('slide').map(n => n.scr)) }; });
     await press(); await ev(() => T.frames(10));
@@ -554,8 +559,9 @@ lib.main(async ({ open, args }) => {
   console.log(JSON.stringify({ step: 'ran into a child at tag', ...join }));
   check(join.it && join.mine && join.toast === 'You\u2019re it!', 'running at tag: ' + JSON.stringify(join));
   const fled = await ev(() => {
-    const mean = () => { const k = T.tagKids(); return k.reduce((t, m) => t + Math.hypot(m.x - T.P.x, m.z - T.P.z), 0) / k.length; };
-    const before = mean(); T.frames(24); /* within the pause before the player can tag */ return { before: +before.toFixed(2), after: +mean().toFixed(2), kids: T.tagKids().length, it: T.C.behavior.playerIt() };
+    // the children who are close (one far off already has nowhere to go in the small arena)
+    const d = m => Math.hypot(m.x - T.P.x, m.z - T.P.z), close = T.tagKids().filter(m => d(m) < 3), mean = () => close.reduce((t, m) => t + d(m), 0) / close.length;
+    const before = mean(); T.frames(24); /* within the pause before the player can tag */ return { before: +before.toFixed(2), after: +mean().toFixed(2), kids: close.length, it: T.C.behavior.playerIt() };
   });
   console.log(JSON.stringify({ step: 'the children run from the player', ...fled }));
   check(fled.it && fled.kids >= 1 && fled.after > fled.before + 1, 'children not fleeing: ' + JSON.stringify(fled));
@@ -614,7 +620,7 @@ lib.main(async ({ open, args }) => {
   await shot('tag_hunted.png');
   await ev(() => { const a = T.arena; T.C.debug.teleport(a.x1 + 5, a.cz, 0); T.frames(30); });
   let again2 = await rejoin();
-  const over = await ev(() => { let i = 0; while (T.tagKids().length && i++ < 40000) T.C.debug.simulate(0.05, 0.05); T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), joined: T.arena.joined, kids: T.tagKids().length, inside: T.P.inside }; });
+  const over = await ev(() => { let i = 0; while (T.tagKids().length && i++ < 40000) T.C.debug.simulate(0.05, 0.05); const kids = T.tagKids().length; /* (the next class may come right after) */ T.frames(5); return { secs: i * 0.05, it: T.C.behavior.playerIt(), joined: T.arena.joined, kids, inside: T.P.inside }; });
   console.log(JSON.stringify({ step: 'recess ends while the player is it', again: again2, ...over }));
   check(again2 && !over.it && !over.joined && !over.kids, 'tag after recess: ' + JSON.stringify([again2, over]));
   await ev(() => T.C.debug.setTime(11.5));
