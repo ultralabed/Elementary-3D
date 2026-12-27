@@ -9956,7 +9956,8 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
  *                outdoors) and where it sits in the stereo field (centroid of the crowd).
  *                All changes are smoothed; timing uses real elapsed time, so nothing
  *                depends on the frame rate.
- *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip.
+ *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip, swing creak.
+ *   play sounds: A.sfx(name, x, z) - quieter with distance from the player, counted in A.state().sfx.
  *   speech:      F makes the character say its bubble line with the browser's speechSynthesis
  *                (falls back silently to the blip).
  *
@@ -10159,6 +10160,41 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     tap.env.gain.setTargetAtTime(vol, t, 0.009); tap.env.gain.setTargetAtTime(0, t + 0.03, 0.04);
   }
 
+  // ------------------------------------------------------------- play sounds
+  // A.sfx(name, x, z): a short sound of something being played with, at (x, z).  Full volume within SFX_NEAR m of the player,
+  // none from SFX_FAR m on (then nothing happens).  Every one is noted in sfxLog (times, volume of the last one; 0 when muted)
+  // whether or not the audio context really runs, so a test need not depend on sound coming out.
+  var SFX_NEAR = 3, SFX_FAR = 25, sfxLog = {};
+  var SFX = {
+    // the chains of a swing: a low two-part squeak, a little louder than a footstep
+    creak: { vol: 0.055, play: function (t, v) {
+      var f = rnd(0.94, 1.06);
+      ping(196 * f, 262 * f, t, 0.16, v, 'triangle'); ping(247 * f, 220 * f, t + 0.11, 0.2, v * 0.7, 'triangle');
+    } }
+  };
+  A.sfx = function (name, x, z) {
+    var s = SFX[name], Pl = S.player;
+    if (!s || !Pl) return;
+    var d = Math.sqrt((x - Pl.x) * (x - Pl.x) + (z - Pl.z) * (z - Pl.z));
+    var k = 1 - Math.max(0, d - SFX_NEAR) / (SFX_FAR - SFX_NEAR);
+    if (k <= 0) return;
+    var v = A.muted ? 0 : s.vol * k * k, e = sfxLog[name] || (sfxLog[name] = { n: 0, vol: 0 });
+    e.n++; e.vol = v;
+    if (v > 0.0002 && ctx && ctx.state === 'running') s.play(ctx.currentTime + 0.01, v);
+  };
+  // the player's swing creaks at the front and at the back of each swing (where the seat turns round); only reads the angle
+  var CREAK_MIN = 0.25, CREAK_GAP = 0.4;          // radians: smaller swings are silent; s between two creaks (fast time)
+  var swTh = 0, swDir = 0, swSeat = null, swWait = 0;
+  function swingSound(dt, Pl) {
+    var r = Pl.ride, sc = r && r.type === 'swing' && r.r && r.r.scr, sd = sc && (sc.ph === 1 || sc.ph === 2) ? sc.sd : null;
+    swWait -= dt;
+    if (!sd) { swSeat = null; return; }
+    if (sd !== swSeat) { swSeat = sd; swTh = sd.th; swDir = 0; return; }
+    var dir = sd.th > swTh ? 1 : sd.th < swTh ? -1 : swDir;
+    if (swDir && dir !== swDir && Math.abs(swTh) >= CREAK_MIN && swWait <= 0) { swWait = CREAK_GAP; A.sfx('creak', sd.x, sd.z); }
+    swTh = sd.th; swDir = dir;
+  }
+
   // ------------------------------------------------------- the crowd scan
   // Four times a second: who is near the player on the same level?  Sets crowdLevel, the target
   // gain of every recorded layer, the dullness and the stereo position of the crowd.
@@ -10212,6 +10248,7 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   // Pl: the player object (x, z, level, inside, moving, running, speed, yaw).  All timing comes
   // from the real clock, never from the frame count, so a slow frame rate changes nothing audible.
   A.update = function (dtFrame, Pl, playing) {
+    if (playing) swingSound(dtFrame, Pl);            // (before the check below: counted even without a running context)
     if (!A.ok || ctx.state !== 'running') return;
     var now = performance.now() * 0.001, dt = lastT ? Math.min(1, now - lastT) : 0.016; lastT = now;
     var t = ctx.currentTime, P = S.people, fast = P.clock.fast, i;
@@ -10279,11 +10316,12 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     return m;
   };
   A.state = function () {
-    var g = {}, k;
+    var g = {}, k, fx = {};
+    for (k in sfxLog) fx[k] = { n: sfxLog[k].n, vol: sfxLog[k].vol };
     for (k = 0; k < NAMES.length; k++) g[NAMES[k]] = layers[NAMES[k]] ? layers[NAMES[k]].target : 0;
     return { ctxState: ctx ? ctx.state : 'none', muted: A.muted, activeVoices: 0, crowdLevel: A.crowdLevel, ambience: A.ambience,
       masterGain: A.ok ? (A.muted ? 0 : MASTER) : 0, bells: A.bells, peak: A.peak(), ok: A.ok,
-      layers: g, decoded: A.decoded, loadDone: loadDone, pan: panTarget, spoken: A.spoken, fallback: !!fallback, gym: gymLevel, music: musicLevel };
+      layers: g, sfx: fx, decoded: A.decoded, loadDone: loadDone, pan: panTarget, spoken: A.spoken, fallback: !!fallback, gym: gymLevel, music: musicLevel };
   };
 })();
 
