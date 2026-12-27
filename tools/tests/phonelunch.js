@@ -1,6 +1,7 @@
 // Lunch on a phone (portrait and landscape, real touch events), in one go: walk to the serving counter with the joystick,
 // tap Get lunch with a second finger (the thumb still pushing), carry the tray to a free place, tap Sit the same way (the
-// player stays seated although the thumb has not let go yet), eat until "Yum! All done", tap Stand.  The prompt covers no
+// player stays seated although the thumb has not let go yet), eat until "Yum! All done", tap Stand.  Portrait also: in a
+// lesson, walk from the classroom door to the spare chair at the back, tap Sit, the teacher nods.  The prompt covers no
 // button, box or mini-map, nothing lies over the button, and the words that pop up are clear of the clock box and buttons.
 //
 //   node tools/tests/phonelunch.js <root> [outdir for screenshots]
@@ -151,5 +152,48 @@ lib.main(async ({ open, args }) => {
     await lift();
     log({ step: 'sat again, then pushed the joystick anew', seated: before.seated, after: s.seated });
     check(before.seated && !s.seated, 'the joystick did not stand the player up: ' + JSON.stringify([before, s]));
+
+    // ------------------------------------------------ portrait only: a lesson, walk to the yellow chair at the back, Sit, the teacher nods
+    if (p.name !== 'portrait') continue;
+    const room = await ev(() => {
+      T.C.debug.setTime(8.6); T.frames(20);
+      const L = T.C.layout, c = T.cl = L.classes.find(c => { const t = c.teacher, r = L.roomAt(t.x, t.z, c.room.level); return c.students[0].act === 'class' && !t.hidden && t.ctx === 'home' && r && r.id === c.room.id; });
+      if (!c) return null;
+      const cl = c.room.cl, v = cl.visitor, h = cl.heading;
+      T.chair = v; T.C.debug.teleport(cl.door.x, cl.door.z, c.room.level); T.P.heading = h; T.C.debug.setYaw(h + Math.PI, 0.55, 6); T.frames(20);
+      return { x: v.x + Math.sin(h) * 0.8, z: v.z + Math.cos(h) * 0.8 };      // in front of the chair
+    });
+    check(!!room, 'no class at a lesson');
+    if (!room) continue;
+    s = await ev(() => T.state());
+    check(!s.seated && !(s.button === 'Sit' && s.enabled), 'at the classroom door: ' + JSON.stringify(s));
+    await push();
+    secs = await ev(q => T.walk(q.x, q.z, () => false), room);
+    s = await ev(() => T.state());
+    log({ step: 'walked to the chair at the back of a classroom', secs, ...s });
+    check(secs > 0.5 && s.button === 'Sit' && s.enabled && says(s.prompt, 'Tap Sit', 'Sit'), 'walk to the chair: ' + JSON.stringify(s));
+    await clear('#talkPrompt', '"' + s.prompt + '"');
+    await apart('Sit in a classroom');
+    await secondTap(); await ev(() => T.frames(2)); await lift();
+    // how often the teacher's head went down, and how far it was from looking at the player at the deepest
+    const nod = await ev(() => {
+      const t = T.cl.teacher; let nods = 0, down = false, deep = 0, off = 9, i;
+      for (i = 0; i < 240; i++) {
+        T.frames(1);
+        if (t.hp > 0.2) {
+          if (!down) nods++; down = true;
+          if (t.hp > deep) { deep = t.hp; const a = Math.atan2(T.P.x - t.x, T.P.z - t.z) - (t.rhOn ? t.rh : t.h) - t.hy; off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
+        } else if (t.hp < 0.1) down = false;
+        if (nods && !down) break;
+      }
+      return { nods, deep: +deep.toFixed(2), off: +off.toFixed(2), onChair: Math.hypot(T.P.x - T.chair.x, T.P.z - T.chair.z) < 0.05 };
+    });
+    s = await ev(() => T.state());
+    log({ step: 'sat down in a lesson', ...nod, ...s });
+    check(s.seated && nod.onChair && s.button === 'Stand' && nod.nods === 1 && nod.deep > 0.25 && nod.off < 0.4 && /nods at you/.test(s.toast), 'no nod at the player: ' + JSON.stringify([nod, s]));
+    await clear('#toast', '"' + s.toast + '"');
+    await clear('#talkPrompt', '"' + s.prompt + '"');
+    await ev(() => { const t = T.cl.teacher; T.C.debug.setYaw(Math.atan2(t.x - T.P.x, t.z - T.P.z) + Math.PI + 0.2, 0.3, 3); T.frames(2); });
+    await shot('class-nod');
   }
 });
