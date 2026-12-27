@@ -2,7 +2,8 @@
 // nothing has to come out of a speaker (the headless browser may not start the audio context).
 //   node tools/tests/sound.js <root> [seed=0]
 // Quiet playground: the player swings for 10 s with the sound on, then for 10 s with it off (N); goes down the slide once and
-// hops one turn at hopscotch, each with the sound on and off, and once more walks out of a turn.  Frames are the game's own
+// hops one turn at hopscotch, each with the sound on and off, and once more walks out of a turn.  Then the player's ball:
+// thrown, dropped near and far, and shot into a hoop, with the sound on and off.  Frames are the game's own
 // loop (0.05 s each); the GPU call is left out.  Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 
@@ -92,6 +93,55 @@ lib.main(async ({ open, args }) => {
   const out = { before: n1 - n0, after: (await noted('hop')).n - n1, ride: await ev(() => !!T.P.ride) };
   console.log(JSON.stringify({ step: 'walking out of hopscotch', ...out }));
   check(out.before > 0 && out.before < hops && out.after === 0 && !out.ride, 'steps after walking out: ' + JSON.stringify(out));
+
+  // the player's ball: a thrown ball is heard bouncing (not while it rolls or lies), a dropped one is louder near than far,
+  // and a basket is cheered once.  Each with the sound on, then off.
+  for (const muted of [false, true]) {
+    if (muted) await pg.keyboard.press('KeyN');
+    await ev(() => {
+      T.C.debug.setTime(10); T.C.behavior.ballReset(); const b = T.ball = T.C.behavior.playerBall();
+      T.C.debug.teleport(b.x, b.z + 1, 0); T.P.heading = Math.PI; T.frames(10);
+      // until the ball lies still: the bounces heard, their volumes, and the shortest time between two of them
+      T.follow = () => {
+        const get = () => T.C.audio.state().sfx.bounce || { n: 0, vol: 0 };
+        let n = get().n, i = 0, last = -99, gap = 99; const vols = [];
+        while (b.mov && i < 600) { T.frames(1); i++; const c = get(); if (c.n !== n) { vols.push(c.vol); gap = Math.min(gap, (i - last) * 0.05 / (c.n - n)); last = i; n = c.n; } }
+        T.frames(40);
+        return { count: vols.length, vols: vols.map(v => +v.toFixed(4)), gap: +gap.toFixed(2), still: !b.mov, after: get().n - n };
+      };
+    });
+    await pg.keyboard.press('KeyC');      // pick up
+    await ev(() => T.frames(5));
+    await pg.keyboard.press('KeyC');      // throw
+    const thrown = await ev(() => { T.frames(1); return T.follow(); });
+    // the same ball let go 2 m up, 3 m and then 15 m from the player
+    const drop = d => ev(d => {
+      const b = T.ball; T.C.behavior.ballReset(); const x = b.x, z = b.z; T.C.debug.teleport(x, z + d, 0); T.frames(10);
+      b.y = 2; b.vx = b.vy = b.vz = 0; b.mov = true; return T.follow();
+    }, d);
+    const near = await drop(3), far = await drop(15);
+    // on line from 4 m in front of a hoop
+    await ev(() => {
+      const hp = T.C.layout.courtHoops[0], x = hp.x + hp.dir * 4.45, z = hp.z;
+      T.C.debug.setTime(10); T.C.behavior.ballReset(); T.C.debug.teleport(x, z, 0); T.C.behavior.ballPick(); T.P.heading = Math.atan2(-hp.dir, 0); T.frames(5);
+    });
+    const c0 = await noted('cheer'), g0 = await ev(() => T.C.behavior.goals());
+    await pg.keyboard.press('KeyC');
+    const shot = await ev(() => { T.frames(1); return T.follow(); });
+    const c1 = await noted('cheer'), goal = { goals: await ev(() => T.C.behavior.goals()) - g0, cheers: c1.n - c0.n, vol: c1.n > c0.n ? c1.vol : 0, bounces: shot.count };
+    console.log(JSON.stringify({ step: 'ball, sound ' + (muted ? 'off' : 'on'), thrown, near, far, goal }));
+    for (const [what, r] of [['thrown', thrown], ['dropped near', near], ['dropped far', far]]) {
+      check(r.count >= 1 && r.still && r.after === 0 && r.gap >= 0.15, what + ' ball, bounces: ' + JSON.stringify(r));
+      check(muted ? r.vols.every(v => v === 0) : r.vols.every(v => v > 0), what + ' ball, volume: ' + JSON.stringify(r));
+    }
+    check(goal.goals === 1 && goal.cheers === 1, 'one cheer for one basket: ' + JSON.stringify(goal));
+    if (!muted) {
+      check(near.vols[0] > far.vols[0], 'a bounce is not quieter further off: ' + JSON.stringify([near.vols[0], far.vols[0]]));
+      check(near.vols[0] > near.vols[near.vols.length - 1], 'a soft landing is not quieter than a hard one: ' + JSON.stringify(near.vols));
+      check(goal.vol > 0, 'a cheer with no volume');
+    } else check(goal.vol === 0, 'muted cheer: ' + goal.vol);
+  }
+  await pg.keyboard.press('KeyN');
 
   // loudness by distance, asked for directly
   const far = await ev(() => [2, 14, 24, 30].map(d => { const n = T.sound().creak.n; T.C.audio.sfx('creak', T.P.x + d, T.P.z); const c = T.sound().creak; return { d, played: c.n - n, vol: c.n > n ? c.vol : 0 }; }));

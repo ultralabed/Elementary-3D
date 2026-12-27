@@ -14,8 +14,8 @@
  *                All changes are smoothed; timing uses real elapsed time, so nothing
  *                depends on the frame rate.
  *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip, swing creak,
- *                slide whoosh, hopscotch steps.
- *   play sounds: A.sfx(name, x, z) - quieter with distance from the player, counted in A.state().sfx.
+ *                slide whoosh, hopscotch steps, ball bounce, the cheer for a basket.
+ *   play sounds: A.sfx(name, x, z, power) - quieter with distance from the player, counted in A.state().sfx.
  *   speech:      F makes the character say its bubble line with the browser's speechSynthesis
  *                (falls back silently to the blip).
  *
@@ -228,9 +228,10 @@
   }
 
   // ------------------------------------------------------------- play sounds
-  // A.sfx(name, x, z): a short sound of something being played with, at (x, z).  Full volume within SFX_NEAR m of the player,
+  // A.sfx(name, x, z, power): a short sound of something being played with, at (x, z).  Full volume within SFX_NEAR m of the player,
   // none from SFX_FAR m on (then nothing happens).  Every one is noted in sfxLog (times, volume of the last one; 0 when muted)
   // whether or not the audio context really runs, so a test need not depend on sound coming out.
+  // power (0..1, 1 if left out) makes it softer; a sound with a gap is not played again within that many seconds.
   var SFX_NEAR = 3, SFX_FAR = 25, sfxLog = {};
   var SFX = {
     // the chains of a swing: a low two-part squeak, a little louder than a footstep
@@ -246,15 +247,27 @@
     hop: { vol: 0.05, play: function (t, v) {
       var f = rnd(0.92, 1.08);
       hiss('lowpass', 1500 * f, 500 * f, t, 0.09, 0.008, v * 1.3); ping(170 * f, 90 * f, t, 0.1, v, 'sine');
+    } },
+    // the ball hitting the ground: a hollow rubber "bomp", at most 6 a second
+    bounce: { vol: 0.11, gap: 1 / 6, play: function (t, v) {
+      var f = rnd(0.95, 1.05);
+      ping(230 * f, 95 * f, t, 0.13, v, 'sine'); hiss('lowpass', 900, 300, t, 0.05, 0.006, v * 0.6);
+    } },
+    // a basket: a short "yay" of notes sliding up over each other, done within a second (no voices)
+    cheer: { vol: 0.07, play: function (t, v) {
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { ping(f * 0.8, f, t + i * 0.09, 0.5, v * 0.7, 'triangle'); });
+      hiss('bandpass', 700, 1600, t, 0.8, 0.25, v * 1.2);
     } }
   };
-  A.sfx = function (name, x, z) {
+  var sfxWait = {};                 // s until a sound with a gap may play again
+  A.sfx = function (name, x, z, power) {
     var s = SFX[name], Pl = S.player;
-    if (!s || !Pl) return;
+    if (!s || !Pl || sfxWait[name] > 0) return;
     var d = Math.sqrt((x - Pl.x) * (x - Pl.x) + (z - Pl.z) * (z - Pl.z));
     var k = 1 - Math.max(0, d - SFX_NEAR) / (SFX_FAR - SFX_NEAR);
     if (k <= 0) return;
-    var v = A.muted ? 0 : s.vol * k * k, e = sfxLog[name] || (sfxLog[name] = { n: 0, vol: 0 });
+    if (s.gap) sfxWait[name] = s.gap;
+    var v = A.muted ? 0 : s.vol * k * k * (power === undefined ? 1 : power), e = sfxLog[name] || (sfxLog[name] = { n: 0, vol: 0 });
     e.n++; e.vol = v;
     if (v > 0.0002 && ctx && ctx.state === 'running') s.play(ctx.currentTime + 0.01, v);
   };
@@ -345,6 +358,7 @@
   // Pl: the player object (x, z, level, inside, moving, running, speed, yaw).  All timing comes
   // from the real clock, never from the frame count, so a slow frame rate changes nothing audible.
   A.update = function (dtFrame, Pl, playing) {
+    for (var w in sfxWait) sfxWait[w] -= dtFrame;
     if (playing) { swingSound(dtFrame, Pl); slideSound(Pl); hopSound(Pl); }      // (before the check below: counted even without a running context)
     if (!A.ok || ctx.state !== 'running') return;
     var now = performance.now() * 0.001, dt = lastT ? Math.min(1, now - lastT) : 0.016; lastT = now;

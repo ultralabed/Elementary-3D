@@ -809,6 +809,7 @@
         var ox = mine.x, oy = mine.y, oz = mine.z;
         vy = mine.vy; looseStep(mine, h); if (!mine.soft) hoopStep(ox, oy, oz);      // (a child's throw back is not a shot)
         if (vy < -1.2 && mine.vy > 0) {
+          if (S.audio) S.audio.sfx('bounce', mine.x, mine.z, Math.max(0.25, Math.min(1, -vy / 7)));      // the harder it lands, the louder
           var keep = mine.shot ? SHOT.keep : BOUNCE_KEEP;
           if (mine.soft) { keep = Math.min(1, FETCH.roll / Math.max(0.1, Math.hypot(mine.vx, mine.vz))); mine.vy *= 0.5; }      // a soft pass: it stops close to where it comes down
           mine.vx *= keep; mine.vz *= keep;
@@ -832,6 +833,7 @@
         if (Math.hypot(ox + (mine.x - ox) * u - hp.x - d * RIM_OUT, oz + (mine.z - oz) * u - hp.z) < RIM_R) {
           goals++; mine.vx *= 0.2; mine.vz *= 0.2;              // the net takes the speed off
           if (S.hud) S.hud.toast('Goal! \uD83C\uDFC0 Baskets: ' + goals, 3);
+          if (S.audio) S.audio.sfx('cheer', mine.x, mine.z);
         }
       }
     }
