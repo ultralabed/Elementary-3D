@@ -10006,11 +10006,15 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
       A.ok = true;
       A.resume();
       document.addEventListener('visibilitychange', function () { if (document.hidden) { A.suspend(); cancelSpeech(); } else A.resume(); });
+      // a phone may stop the sound by itself (a call, the lock screen) and only let a touch start it again
+      var wake = function () { if (ctx.state !== 'running') A.resume(); };
+      ['pointerup', 'touchend', 'keydown'].forEach(function (e) { window.addEventListener(e, wake, true); });
       loadRecordings();
     } catch (e) { ctx = null; A.ok = false; }
   };
-  A.resume = function () { if (ctx && ctx.state === 'suspended' && !document.hidden) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* stay silent */ } } };
-  A.suspend = function () { if (ctx && ctx.state === 'running') { try { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } } };
+  // (whatever the state says: a pause asked for a moment ago may still be on its way, and a phone call leaves Safari's 'interrupted')
+  A.resume = function () { if (ctx && !document.hidden) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* stay silent */ } } };
+  A.suspend = function () { if (ctx) { try { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ } } };
 
   function gainNode(v, to) { var g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }
   function filter(type, f, q, to) { var b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q || 1; if (to) b.connect(to); return b; }
@@ -10181,12 +10185,14 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
   // none from SFX_FAR m on (then nothing happens).  Every one is noted in sfxLog (times, volume of the last one; 0 when muted)
   // whether or not the audio context really runs, so a test need not depend on sound coming out.
   // power (0..1, 1 if left out) makes it softer; a sound with a gap is not played again within that many seconds.
+  // Every sound has a part above 500 Hz: a phone's speaker gives next to nothing below that, and the talking at recess covers a faint one.
   var SFX_NEAR = 3, SFX_FAR = 25, sfxLog = {};
   var SFX = {
-    // the chains of a swing: a low two-part squeak, a little louder than a footstep
+    // the chains of a swing: a low two-part squeak with a thin higher one on top, a little louder than a footstep
     creak: { vol: 0.055, play: function (t, v) {
       var f = rnd(0.94, 1.06);
       ping(196 * f, 262 * f, t, 0.16, v, 'triangle'); ping(247 * f, 220 * f, t + 0.11, 0.2, v * 0.7, 'triangle');
+      ping(930 * f, 1240 * f, t, 0.16, v * 0.5, 'sine'); ping(1170 * f, 1040 * f, t + 0.11, 0.2, v * 0.35, 'sine');
     } },
     // going down the slide: a whoosh from high to low, as long as the ride down
     whoosh: { vol: 0.06, play: function (t, v) {
@@ -10196,11 +10202,13 @@ window.CAMPUS_AUDIO_DATA = {"classroom": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLj
     hop: { vol: 0.05, play: function (t, v) {
       var f = rnd(0.92, 1.08);
       hiss('lowpass', 1500 * f, 500 * f, t, 0.09, 0.008, v * 1.3); ping(170 * f, 90 * f, t, 0.1, v, 'sine');
+      hiss('bandpass', 2400 * f, 1500 * f, t, 0.08, 0.006, v * 3.2);
     } },
     // the ball hitting the ground: a hollow rubber "bomp", at most 6 a second
     bounce: { vol: 0.11, gap: 1 / 6, play: function (t, v) {
       var f = rnd(0.95, 1.05);
       ping(230 * f, 95 * f, t, 0.13, v, 'sine'); hiss('lowpass', 900, 300, t, 0.05, 0.006, v * 0.6);
+      ping(690 * f, 520 * f, t, 0.09, v * 0.35, 'sine'); hiss('bandpass', 1700 * f, 900 * f, t, 0.05, 0.006, v * 0.8);
     } },
     // a basket: a short "yay" of notes sliding up over each other, done within a second (no voices)
     cheer: { vol: 0.07, play: function (t, v) {

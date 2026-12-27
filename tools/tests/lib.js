@@ -13,6 +13,8 @@
 //
 // open(seed, { context, start }): `context` holds browser.newContext options (viewport, hasTouch, isMobile ...) for a device
 // profile; `start: false` leaves the start card up (the test clicks the start button itself).
+// `untouched: true` returns right after loading: Playwright's own evaluate() counts as a touch for the rule that a page may
+// not play sound before one, so a test of that rule must not use it (soundmix.js).
 //
 // Needs Playwright and tools/node_modules/three (see tools/check.js).
 const { chromium } = require('playwright');
@@ -61,14 +63,14 @@ function prelude(seed) {
   window.__frame = () => { const q = queue; queue = []; now += 50; q.forEach(f => f(now)); };
 }
 
-async function main(body) {
+async function main(body, opt = {}) {      // opt.args: more switches for the browser
   const root = process.argv[2];
   if (!root || !fs.existsSync(path.join(root, 'index.html'))) { console.error('first argument: the checkout root'); process.exit(2); }
   const errors = [];
   let srv, browser;
   try {
     srv = await serve(path.resolve(root));
-    browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'].concat(opt.args || []) });
     let last = null;
     const open = async (seed = 0, opt = {}) => {
       if (last) await last.close();
@@ -80,6 +82,7 @@ async function main(body) {
       await pg.addInitScript(prelude, seed);
       await pg.route('**/three.min.js', r => r.fulfill({ path: THREE_MIN }));
       await pg.goto('http://localhost:' + srv.address().port + '/index.html');
+      if (opt.untouched) return pg;
       await pg.waitForFunction(() => { const b = document.querySelector('#startBtn'); return b && !b.disabled; }, null, { timeout: 180000, polling: 100 });
       await pg.evaluate(start => {
         if (window.__seeded !== 1) throw new Error('the people generator L.rng(4242) was not found: seeding does not work');
