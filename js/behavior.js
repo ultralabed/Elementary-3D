@@ -1171,6 +1171,7 @@
     if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
     else if (scr.type === 'carry') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }       // both hands on the ball
     else if (scr.type === 'tray') { armsOut(-1.15, -1.15); T.hp = 0.12; }                      // (as a child walks with one)
+    else if (scr.type === 'eat') eatPose(scr.t);
     else if (scr.type === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
@@ -1183,6 +1184,12 @@
       else if (ph === 2) { T.ln = 0.7; armsOut(-0.6, -0.6); T.hp = 0.3; }
       else if (ph === 3) { armsOut(-2.6, -2.6); T.ln = -0.25; T.zL = 0.25; T.zR = -0.25; T.hp = -0.1; }
     }
+  }
+
+  // the hand goes to the mouth now and then
+  function eatPose(t) {
+    var cc = t % 5.2, ef = cc < 1.3 ? Math.sin(cc / 1.3 * PI) : 0;
+    T.aR = -0.55 - 1.7 * ef; T.wR = 1; T.ln = 0.06; T.hp = 0.12 + ef * 0.05;
   }
 
   function studentPose(n, t, dt, sit) {
@@ -1204,8 +1211,7 @@
     else if (act === 'lunch' && sit && n.prop !== 1) {              // waiting for a place in the line: just chatting, no tray, no eating
       T.hy = 0.7 * Math.sin(t * 0.4 + id * 2.1) * Math.sin(t * 0.17 + id); T.hp = 0.04; T.sx = 0.015 * Math.sin(t * 0.6 + id);
     } else if (act === 'lunch' && sit) {
-      cc = (t + id * 1.37) % 5.2; ef = cc < 1.3 ? Math.sin(cc / 1.3 * PI) : 0;       // the hand goes to the mouth now and then
-      T.aR = -0.55 - 1.7 * ef; T.wR = 1; T.ln = 0.06; T.hp = 0.12 + ef * 0.05;
+      eatPose(t + id * 1.37);
       T.hy = 0.75 * Math.sin(t * 0.35 + id * 2.3) * (Math.sin(t * 0.21 + id) > 0 ? 1 : 0.25);
     } else if (act === 'specials' && n.spRoom && !moving) specialPose(n, t, sit);
     else if (st === 'bench' && sit) {

@@ -184,10 +184,19 @@
   // ---------------------------------------------------------------- lunch
   // At lunch time the player gets a tray at the counter (no waiting in the line) and carries it until they leave the
   // cafeteria, lunch is over, or the time jumps (stopRide).  The tray is the children's own (people.js, prop 1).
+  // Sitting down with it puts it on the table and the player eats; EAT_TIME seconds of eating (standing up keeps what is left).
   function lunchTime() { var P = S.people; return P.clock.t >= P.T.LUNCH && P.clock.t < P.LUNCH_END; }
   function lunchHere() { return !Pl.tray && !Pl.level && lunchTime() && S.behavior.counterNear(Pl.x, Pl.z, COUNTER_R); }
-  function holdTray(on) { Pl.tray = on; S.people.player().prop = on ? 1 : 0; }
-  var TRAY = { type: 'tray' }, COUNTER_R = 1.5;
+  function holdTray(on) { Pl.tray = on; EAT.t = 0; S.people.player().prop = on ? 1 : 0; }
+  var TRAY = { type: 'tray' }, EAT = { type: 'eat', t: 0 }, EAT_TIME = 20, COUNTER_R = 1.5;
+  // the arms with a tray: held in front, or eating once seated (EAT.t: how long this tray has been eaten from)
+  function trayArms(dt) {
+    if (!(Pl.seat && sitGoal && sitU >= 1)) return TRAY;
+    EAT.t += dt;
+    if (EAT.t < EAT_TIME) return EAT;
+    holdTray(false); if (S.hud) S.hud.toast('Yum! All done', 2.4);
+    return null;
+  }
 
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
@@ -300,7 +309,7 @@
     Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
     if (Pl.ride && rideStep(dt)) return;
     if (Pl.tray && (!lunchTime() || L.placeAt(Pl.x, Pl.z, Pl.level) !== 'Cafeteria')) { holdTray(false); hintT = 0; }
-    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray && !Pl.seat ? TRAY : null));
+    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray ? trayArms(dt) : null));
     if (throwT > 0) throwT -= dt;
     if (arms || posed) posed = S.behavior.ridePose(S.people.player(), arms, dt);
     if (Pl.seat && seatStep(dt)) {

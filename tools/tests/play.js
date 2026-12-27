@@ -9,7 +9,7 @@
 // player gets there first, recess ends or the time jumps. Tag: walking into a child of the game does nothing, running
 // into one makes the player "it" (the children flee), touching one then passes "it" on (only that child can give it back),
 // until the player leaves the arena, recess ends or the time jumps; a player who has passed "it" on and stands still is come for.
-// Lunch: a tray from the counter (only at lunch time), gone outside the cafeteria, when lunch is over and with a time jump.
+// Lunch: a tray from the counter (only at lunch time), eaten from at a table (about 20 s, then gone; kept when standing up), gone the cafeteria, when lunch is over and with a time jump.
 // Frames are the game's own loop (0.05 s each); the GPU call is left out except for the screenshots.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
@@ -663,4 +663,32 @@ lib.main(async ({ open, args }) => {
   await lose('left the cafeteria with the tray', () => { T.P.x = 8; T.P.z = 54; });
   await lose('lunch ended with the tray', () => { T.C.people.clock.t = T.C.people.LUNCH_END; });
   await lose('time jump with the tray', () => T.C.debug.setTime(11.4));
+  // sit down with the tray at an empty place and eat it
+  await ev(() => T.C.debug.setTime(11.3)); await counter(); await press(); await ev(() => T.frames(5));
+  await ev(() => {
+    const seats = T.C.nav.spots.lunch, sp = seats[seats.length - 1];      // (a place no child is given)
+    T.lunchSeat = sp; T.P.x = sp.x; T.P.z = sp.z - Math.cos(sp.h) * 0.8; T.frames(10);
+  });
+  const meal = () => ev(() => ({ tray: T.P.tray, prop: T.me.prop, seated: T.P.seat === T.lunchSeat && T.me.sit > 0.99,
+    toast: document.getElementById('toast').textContent }));
+  // n frames; the highest and lowest the right arm got (a bite raises it)
+  const eat = n => ev(n => { let lo = 0, hi = -9; for (let i = 0; i < n; i++) { T.frames(1); lo = Math.min(lo, T.me.aR); hi = Math.max(hi, T.me.aR); } return { lo: +lo.toFixed(2), hi: +hi.toFixed(2) }; }, n);
+  await press(); await ev(() => T.frames(16));
+  const arm = await eat(104);      // one bite and the rest of it: 5.2 s
+  let m = await meal();
+  console.log(JSON.stringify({ step: 'eating at a table', ...m, ...arm }));
+  check(m.seated && m.tray && m.prop === 1 && arm.lo < -1.9 && arm.hi > -0.8, 'not eating: ' + JSON.stringify([m, arm]));
+  await ev(() => { T.C.debug.setYaw(T.P.heading + 1.7, 0.6, 3.5); T.frames(30); });
+  await shot('lunch_eat.png');
+  await press(); await ev(() => T.frames(20));
+  l = await tray();
+  console.log(JSON.stringify({ step: 'stood up half way through', ...l }));
+  check(l.tray && l.prop === 1 && l.arms > 0.9 && !(await ev(() => T.P.seat)), 'tray after standing up: ' + JSON.stringify(l));
+  // the rest of the meal: what was eaten before counts
+  await press();
+  let n = 0; while (n < 500 && (await meal()).tray) { await ev(() => T.frames(10)); n += 10; }
+  await ev(() => T.frames(20));
+  m = await meal(); l = await tray();
+  console.log(JSON.stringify({ step: 'all eaten', secondSitting: n * 0.05, ...m, arms: l.arms }));
+  check(!m.tray && !m.prop && m.seated && /Yum/.test(m.toast) && n * 0.05 > 8 && n * 0.05 < 14 && l.arms === 0, 'meal end: ' + JSON.stringify([n, m, l]));
 });

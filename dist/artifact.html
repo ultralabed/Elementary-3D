@@ -221,7 +221,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Talk</b> button: talk to someone close by</li>
       <li><b>Sit</b> button: sit, swing, slide or play hopscotch; tap <b>Stand</b> to get up or off</li>
       <li><b>Your ball</b> (beside the basketball court): walk up to it and tap <b>Pick up</b>, then <b>Throw</b>. Face a hoop and tap <b>Shoot</b> to score. Run into it to kick it</li>
-      <li><b>Lunch</b> (from 11:00): walk up to the head of the serving line in the cafeteria and tap <b>Get lunch</b></li>
+      <li><b>Lunch</b> (from 11:00): walk up to the head of the serving line in the cafeteria and tap <b>Get lunch</b>, then <b>Sit</b> at an empty place to eat it</li>
       <li><b>Kick a ball</b>: walk or run into it (your own ball only when you run, so you can walk up and pick it up)</li>
       <li><b>Big map</b>: tap the little map; tap it again to close</li>
       <li><b>Speaker</b> button: sound on / off &middot; <b>?</b>: this help</li>
@@ -233,7 +233,7 @@ body.touch #help { box-sizing: border-box; width: min(640px, calc(100vw - 24px))
       <li><b>Shift</b>: run</li>
       <li><b>Mouse drag</b>, <b>Q E</b> or <b>&larr; &rarr;</b>: look around</li>
       <li><b>Wheel</b>: zoom &middot; <b>V</b>: first person</li>
-      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court (face a hoop to shoot; run into it to kick it), get a lunch tray at the cafeteria counter at lunch time</li>
+      <li><b>F</b>: talk to a nearby character &middot; <b>C</b>: sit down / stand up, use a swing or the slide, play hopscotch, pick up and throw the ball by the basketball court (face a hoop to shoot; run into it to kick it), get a lunch tray at the cafeteria counter at lunch time and sit down to eat it</li>
       <li><b>M</b>: big map &middot; <b>T</b>: fast time (x5)</li>
       <li><b>N</b> or the speaker button: sound on / off</li>
       <li class="credit-line only-keys">Sound: recordings from PDSounds via Wikimedia Commons (public domain): rcrossley, ezwa, aradlaw.</li>
@@ -8871,6 +8871,7 @@ window.CAMPUS.site = {
     if (scr.type === 'scotch') { if (scr.hop) ridePose(scr.hop, t); }      // (the player in the line at a grid)
     else if (scr.type === 'carry') { armsOut(-1.0, -1.0); T.zL = -0.12; T.zR = 0.12; }       // both hands on the ball
     else if (scr.type === 'tray') { armsOut(-1.15, -1.15); T.hp = 0.12; }                      // (as a child walks with one)
+    else if (scr.type === 'eat') eatPose(scr.t);
     else if (scr.type === 'throw') { armsOut(-2.3, -2.3); T.zL = -0.05; T.zR = 0.05; T.ln = 0.12; }
     else if (scr.type === 'swing') {                                     // hold the chains, pump the legs, lean with the swing
       var sd = scr.sd, vel = Math.cos(t * 1.9 + sd.phase) * sd.amp;
@@ -8883,6 +8884,12 @@ window.CAMPUS.site = {
       else if (ph === 2) { T.ln = 0.7; armsOut(-0.6, -0.6); T.hp = 0.3; }
       else if (ph === 3) { armsOut(-2.6, -2.6); T.ln = -0.25; T.zL = 0.25; T.zR = -0.25; T.hp = -0.1; }
     }
+  }
+
+  // the hand goes to the mouth now and then
+  function eatPose(t) {
+    var cc = t % 5.2, ef = cc < 1.3 ? Math.sin(cc / 1.3 * PI) : 0;
+    T.aR = -0.55 - 1.7 * ef; T.wR = 1; T.ln = 0.06; T.hp = 0.12 + ef * 0.05;
   }
 
   function studentPose(n, t, dt, sit) {
@@ -8904,8 +8911,7 @@ window.CAMPUS.site = {
     else if (act === 'lunch' && sit && n.prop !== 1) {              // waiting for a place in the line: just chatting, no tray, no eating
       T.hy = 0.7 * Math.sin(t * 0.4 + id * 2.1) * Math.sin(t * 0.17 + id); T.hp = 0.04; T.sx = 0.015 * Math.sin(t * 0.6 + id);
     } else if (act === 'lunch' && sit) {
-      cc = (t + id * 1.37) % 5.2; ef = cc < 1.3 ? Math.sin(cc / 1.3 * PI) : 0;       // the hand goes to the mouth now and then
-      T.aR = -0.55 - 1.7 * ef; T.wR = 1; T.ln = 0.06; T.hp = 0.12 + ef * 0.05;
+      eatPose(t + id * 1.37);
       T.hy = 0.75 * Math.sin(t * 0.35 + id * 2.3) * (Math.sin(t * 0.21 + id) > 0 ? 1 : 0.25);
     } else if (act === 'specials' && n.spRoom && !moving) specialPose(n, t, sit);
     else if (st === 'bench' && sit) {
@@ -9455,10 +9461,19 @@ window.CAMPUS.site = {
   // ---------------------------------------------------------------- lunch
   // At lunch time the player gets a tray at the counter (no waiting in the line) and carries it until they leave the
   // cafeteria, lunch is over, or the time jumps (stopRide).  The tray is the children's own (people.js, prop 1).
+  // Sitting down with it puts it on the table and the player eats; EAT_TIME seconds of eating (standing up keeps what is left).
   function lunchTime() { var P = S.people; return P.clock.t >= P.T.LUNCH && P.clock.t < P.LUNCH_END; }
   function lunchHere() { return !Pl.tray && !Pl.level && lunchTime() && S.behavior.counterNear(Pl.x, Pl.z, COUNTER_R); }
-  function holdTray(on) { Pl.tray = on; S.people.player().prop = on ? 1 : 0; }
-  var TRAY = { type: 'tray' }, COUNTER_R = 1.5;
+  function holdTray(on) { Pl.tray = on; EAT.t = 0; S.people.player().prop = on ? 1 : 0; }
+  var TRAY = { type: 'tray' }, EAT = { type: 'eat', t: 0 }, EAT_TIME = 20, COUNTER_R = 1.5;
+  // the arms with a tray: held in front, or eating once seated (EAT.t: how long this tray has been eaten from)
+  function trayArms(dt) {
+    if (!(Pl.seat && sitGoal && sitU >= 1)) return TRAY;
+    EAT.t += dt;
+    if (EAT.t < EAT_TIME) return EAT;
+    holdTray(false); if (S.hud) S.hud.toast('Yum! All done', 2.4);
+    return null;
+  }
 
   // ---------------------------------------------------------------- swing, slide and hopscotch
   // The ride itself is the children's (behavior.js rideStart / rideStep).  It is stepped here, with the player's movement.
@@ -9571,7 +9586,7 @@ window.CAMPUS.site = {
     Pl.camW += (hold - Pl.camW) * Math.min(1, dt * 3); if (Pl.camW < 0.002) Pl.camW = 0;
     if (Pl.ride && rideStep(dt)) return;
     if (Pl.tray && (!lunchTime() || L.placeAt(Pl.x, Pl.z, Pl.level) !== 'Cafeteria')) { holdTray(false); hintT = 0; }
-    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray && !Pl.seat ? TRAY : null));
+    var arms = throwT > 0 ? THROW : (S.behavior.playerBall().held ? CARRY : (Pl.tray ? trayArms(dt) : null));
     if (throwT > 0) throwT -= dt;
     if (arms || posed) posed = S.behavior.ridePose(S.people.player(), arms, dt);
     if (Pl.seat && seatStep(dt)) {
