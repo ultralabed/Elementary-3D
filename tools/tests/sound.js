@@ -3,7 +3,8 @@
 //   node tools/tests/sound.js <root> [seed=0]
 // Quiet playground: the player swings for 10 s with the sound on, then for 10 s with it off (N); goes down the slide once and
 // hops one turn at hopscotch, each with the sound on and off, and once more walks out of a turn.  Then the player's ball:
-// thrown, dropped near and far, and shot into a hoop, with the sound on and off.  Frames are the game's own
+// thrown, dropped near and far, and shot into a hoop, with the sound on and off.  Last, the children's own swings, slide,
+// hopscotch and dribbling at recess, heard from near and far.  Frames are the game's own
 // loop (0.05 s each); the GPU call is left out.  Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 
@@ -141,6 +142,44 @@ lib.main(async ({ open, args }) => {
       check(goal.vol > 0, 'a cheer with no volume');
     } else check(goal.vol === 0, 'muted cheer: ' + goal.vol);
   }
+  await pg.keyboard.press('KeyN');
+
+  // the children at recess: the same sounds from where each child is, noted as 'kid:...'.  The player only stands and listens
+  // beside a spot for 15 s: how many of each sound, and the loudest of them
+  const listen = (x, z, secs = 15) => ev(([x, z, secs]) => {
+    T.C.debug.setTime(11.5); T.C.debug.teleport(x, z, 0); T.frames(600);      // the same moment of the same recess each time
+    const names = ['creak', 'whoosh', 'hop', 'bounce'], get = k => T.C.audio.state().sfx['kid:' + k] || { n: 0, vol: 0 };
+    const last = {}, out = { inside: T.P.inside, riders: 0 };
+    for (const k of names) { last[k] = get(k).n; out[k] = { n: 0, vol: 0 }; }
+    for (let i = 0; i < secs * 20; i++) {
+      T.frames(1);
+      for (const k of names) { const c = get(k); if (c.n !== last[k]) { out[k].n += c.n - last[k]; out[k].vol = Math.max(out[k].vol, +c.vol.toFixed(4)); last[k] = c.n; } }
+      out.riders = Math.max(out.riders, T.C.layout.swingList.filter(s => s.taken && s.taken.scr && s.taken.scr.type === 'swing' && s.taken.scr.ph === 1).length);
+    }
+    return out;
+  }, [x, z, secs]);
+  const spot = await ev(() => {
+    T.C.behavior.ballReset();
+    const sl = T.C.layout.swingList; return { x: sl.reduce((a, s) => a + s.x, 0) / sl.length, z: sl[0].z, seats: sl.length };
+  });
+  const own = await ev(() => JSON.stringify(['creak', 'whoosh', 'hop', 'cheer'].map(k => (T.C.audio.state().sfx[k] || { n: 0 }).n)));
+  const beside = await listen(spot.x, spot.z - 3), away = await listen(spot.x, spot.z - 20), gone = await listen(spot.x, spot.z - 45);
+  console.log(JSON.stringify({ step: 'children swinging', seats: spot.seats, beside, away, gone }));
+  check(beside.riders > 0 && beside.creak.n > 0 && away.creak.n > 0, 'no creaks from the children: ' + JSON.stringify([beside, away]));
+  check(beside.creak.vol > away.creak.vol && away.creak.vol > 0, 'the children are not quieter further off: ' + JSON.stringify([beside.creak, away.creak]));
+  check(beside.creak.n <= 3 * 12, 'more than three swings heard: ' + beside.creak.n);      // (a swing turns about 10 times in 15 s)
+  check(gone.creak.n === 0, 'creaks from 45 m off: ' + JSON.stringify(gone.creak));
+  const L2 = await ev(() => ({ t: T.C.layout.play.tower, g: T.C.layout.play.hopscotch[1], h: T.C.layout.courtHoops[0] }));
+  const slide = await listen(L2.t.x + 2, L2.t.z - 4, 30), grid = await listen(L2.g.x + 2, L2.g.z + 3, 30), court = await listen(L2.h.x + 6, L2.h.z + 4, 30);
+  console.log(JSON.stringify({ step: 'children elsewhere', slide: slide.whoosh, grid: grid.hop, court: court.bounce }));
+  check(slide.whoosh.n > 0 && slide.whoosh.vol > 0, 'no whoosh from the children: ' + JSON.stringify(slide.whoosh));
+  check(grid.hop.n > 0 && grid.hop.vol > 0, 'no hopscotch steps from the children: ' + JSON.stringify(grid.hop));
+  check(court.bounce.n > 0 && court.bounce.vol > 0, 'no dribbling from the children: ' + JSON.stringify(court.bounce));
+  check(own === await ev(() => JSON.stringify(['creak', 'whoosh', 'hop', 'cheer'].map(k => (T.C.audio.state().sfx[k] || { n: 0 }).n))), 'a child counted as the player, or a cheer for a child');
+  await pg.keyboard.press('KeyN');
+  const quiet = await listen(spot.x, spot.z - 3);
+  console.log(JSON.stringify({ step: 'children, sound off', quiet }));
+  check(quiet.creak.n > 0 && ['creak', 'whoosh', 'hop', 'bounce'].every(k => quiet[k].vol === 0), 'muted children: ' + JSON.stringify(quiet));
   await pg.keyboard.press('KeyN');
 
   // loudness by distance, asked for directly

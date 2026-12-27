@@ -423,6 +423,9 @@
     }
     n.y = L.surfaceY(n.x, n.z, 0);
   }
+  // for the sounds (audio.js), which only look: the lines at the grids and the games at the hoops
+  B.scotchLines = function () { return A.scotch; };
+  B.hoopGames = function () { return A.hoops; };
   // the grid whose start spot is within d of (x, z), or null
   B.hopNear = function (x, z, d) {
     var l = L.play.hopscotch;

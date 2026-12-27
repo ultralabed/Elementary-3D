@@ -15,7 +15,8 @@
  *                depends on the frame rate.
  *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip, swing creak,
  *                slide whoosh, hopscotch steps, ball bounce, the cheer for a basket.
- *   play sounds: A.sfx(name, x, z, power) - quieter with distance from the player, counted in A.state().sfx.
+ *   play sounds: A.sfx(name, x, z, power) - quieter with distance from the player, counted in A.state().sfx.  The children's
+ *                swings, slide, hopscotch and dribbling make the same sounds (outdoors), counted as 'kid:...'.
  *   speech:      F makes the character say its bubble line with the browser's speechSynthesis
  *                (falls back silently to the blip).
  *
@@ -260,28 +261,36 @@
     } }
   };
   var sfxWait = {};                 // s until a sound with a gap may play again
-  A.sfx = function (name, x, z, power) {
+  A.sfx = function (name, x, z, power) { if (!(sfxWait[name] > 0)) emit(name, name, x, z, power, true); };
+  function emit(name, key, x, z, power, gap) {
     var s = SFX[name], Pl = S.player;
-    if (!s || !Pl || sfxWait[name] > 0) return;
+    if (!s || !Pl) return;
     var d = Math.sqrt((x - Pl.x) * (x - Pl.x) + (z - Pl.z) * (z - Pl.z));
     var k = 1 - Math.max(0, d - SFX_NEAR) / (SFX_FAR - SFX_NEAR);
     if (k <= 0) return;
-    if (s.gap) sfxWait[name] = s.gap;
-    var v = A.muted ? 0 : s.vol * k * k * (power === undefined ? 1 : power), e = sfxLog[name] || (sfxLog[name] = { n: 0, vol: 0 });
+    if (gap && s.gap) sfxWait[name] = s.gap;
+    var v = A.muted ? 0 : s.vol * k * k * (power === undefined ? 1 : power), e = sfxLog[key] || (sfxLog[key] = { n: 0, vol: 0 });
     e.n++; e.vol = v;
     if (v > 0.0002 && ctx && ctx.state === 'running') s.play(ctx.currentTime + 0.01, v);
-  };
+  }
   // the player's swing creaks at the front and at the back of each swing (where the seat turns round); only reads the angle
   var CREAK_MIN = 0.25, CREAK_GAP = 0.4;          // radians: smaller swings are silent; s between two creaks (fast time)
-  var swTh = 0, swDir = 0, swSeat = null, swWait = 0;
+  function swingTrack() { return { th: 0, dir: 0, seat: null, wait: 0 }; }
+  // follows one seat (sd null: nobody is swinging on it); true on the frame it turns round
+  function turned(tr, sd, dt) {
+    tr.wait -= dt;
+    if (!sd) { tr.seat = null; return false; }
+    if (sd !== tr.seat) { tr.seat = sd; tr.th = sd.th; tr.dir = 0; return false; }
+    var dir = sd.th > tr.th ? 1 : sd.th < tr.th ? -1 : tr.dir, out = false;
+    if (tr.dir && dir !== tr.dir && Math.abs(tr.th) >= CREAK_MIN && tr.wait <= 0) { tr.wait = CREAK_GAP; out = true; }
+    tr.th = sd.th; tr.dir = dir;
+    return out;
+  }
+  function swinging(sc) { return sc && sc.type === 'swing' && (sc.ph === 1 || sc.ph === 2) ? sc.sd : null; }
+  var mySwing = swingTrack();
   function swingSound(dt, Pl) {
-    var r = Pl.ride, sc = r && r.type === 'swing' && r.r && r.r.scr, sd = sc && (sc.ph === 1 || sc.ph === 2) ? sc.sd : null;
-    swWait -= dt;
-    if (!sd) { swSeat = null; return; }
-    if (sd !== swSeat) { swSeat = sd; swTh = sd.th; swDir = 0; return; }
-    var dir = sd.th > swTh ? 1 : sd.th < swTh ? -1 : swDir;
-    if (swDir && dir !== swDir && Math.abs(swTh) >= CREAK_MIN && swWait <= 0) { swWait = CREAK_GAP; A.sfx('creak', sd.x, sd.z); }
-    swTh = sd.th; swDir = dir;
+    var r = Pl.ride, sd = swinging(r && r.r && r.r.scr);
+    if (turned(mySwing, sd, dt)) A.sfx('creak', sd.x, sd.z);
   }
 
   // the player's slide: one whoosh when the way down starts (phase 3 of the ride)
@@ -290,19 +299,68 @@
     var r = Pl.ride, st = r && r.type === 'slide' && r.r;
     if (st && st.scr && st.scr.ph === 3 && st !== slid) { slid = st; A.sfx('whoosh', st.x, st.z); }
   }
-  // the player's hopscotch: one step for every landing.  A hop (scr.hop, hop number k) is down again after 0.7 of its HOP_STEP
-  // (behavior.js hopScript); a finished turn clears scr.hop, so a landing that a long frame jumped over is still heard
-  var LAND_T = 0.7 * 0.45, hopSc = null, hopRun = null, heard = 0;
-  function hopSound(Pl) {
-    var r = Pl.ride, st = r && r.type === 'hopscotch' && r.r, sc = st && st.scr, h = sc && sc.hop;
-    if (hopRun && hopRun !== h) {
-      if (!hopSc.hop && heard < 2 * L.play.hopRows.length + 1) A.sfx('hop', Pl.x, Pl.z);
-      hopRun = null;
-    }
-    if (!h) return;
-    if (h !== hopRun) { hopSc = sc; hopRun = h; heard = 0; }
+  // hopscotch: one step for every landing.  A hop (scr.hop, hop number k) is down again after 0.7 of its HOP_STEP
+  // (behavior.js hopScript); a turn that ran to its end (k past the last hop) still gets its last step when a long frame jumped over it.
+  // Returns true when there is a landing to be heard
+  var LAND_T = 0.7 * 0.45;
+  function hopTrack() { return { run: null, heard: 0 }; }
+  function landed(tr, h) {
+    var total = 2 * L.play.hopRows.length + 1, out = false;
+    if (tr.run && tr.run !== h) { out = tr.run.k > total && tr.heard < total; tr.run = null; }
+    if (!h) return out;
+    if (h !== tr.run) { tr.run = h; tr.heard = 0; }
     var down = h.k < 1 ? 0 : h.t >= LAND_T ? h.k : h.k - 1;
-    if (down > heard) { heard = down; A.sfx('hop', st.x, st.z); }
+    if (down > tr.heard) { tr.heard = down; out = true; }
+    return out;
+  }
+  var myHop = hopTrack();
+  function hopSound(Pl) {
+    var r = Pl.ride, st = r && r.type === 'hopscotch' && r.r, h = st && st.scr && st.scr.hop;
+    var done = myHop.run && myHop.run !== h;                      // (the player has already stepped aside: heard where they are)
+    if (landed(myHop, h)) A.sfx('hop', done ? Pl.x : st.x, done ? Pl.z : st.z);
+  }
+
+  // ----- the children's play sounds, the same ones from where each child is (only read, and only outdoors: no yard noise through
+  // the walls).  Noted apart, as 'kid:creak' and so on, so their gaps and counts never get in the way of the player's own.
+  // Of each kind the KID_MAX nearest are heard (only the swings have more than that going at once)
+  var KID_VOL = 0.7, KID_MAX = 3, DRIBBLE = 0.56, DRIBBLE_VOL = 0.45;      // (DRIBBLE: s between two bounces, behavior.js updateHoops)
+  var kidSwings = [], kidHops = [], kidDribbles = [], kidSlid = new WeakSet(), swingD = [];
+  function kidSfx(name, key, x, z, vol) { emit(name, key, x, z, vol, false); }
+  function kidSounds(dt, Pl) {
+    var P = S.people, B = S.behavior;
+    if (!P || !B || P.clock.fast || Pl.inside) return;
+    var sw = L.swingList || [], i, j, n, sd, near;
+    for (i = 0; i < sw.length; i++) {
+      n = sw[i].taken;
+      sd = n && !n.hidden ? swinging(n.scr) : null;          // (the player's own seat is taken by P.player(), which carries no script)
+      swingD[i] = sd ? (sd.x - Pl.x) * (sd.x - Pl.x) + (sd.z - Pl.z) * (sd.z - Pl.z) : Infinity;
+    }
+    for (i = 0; i < sw.length; i++) {
+      if (!kidSwings[i]) kidSwings[i] = swingTrack();
+      if (!turned(kidSwings[i], swingD[i] < Infinity ? sw[i] : null, dt)) continue;
+      for (j = 0, near = 0; j < sw.length; j++) if (swingD[j] < swingD[i]) near++;
+      if (near < KID_MAX) kidSfx('creak', 'kid:creak', sw[i].x, sw[i].z, KID_VOL);
+    }
+    var list = P.list;                                        // one child at a time goes up the ladder, three at most are on the slide
+    for (i = 0; i < list.length; i++) {
+      n = list[i];
+      if (!n.scr || n.scr.type !== 'slide' || n.scr.ph !== 3 || n.hidden || kidSlid.has(n.scr)) continue;
+      kidSlid.add(n.scr); kidSfx('whoosh', 'kid:whoosh', n.x, n.z, KID_VOL);
+    }
+    var lines = B.scotchLines();                              // two grids, one child hopping at each
+    for (i = 0; i < lines.length; i++) {
+      var q = lines[i].q, h = null;
+      for (j = 0; j < q.length; j++) if (q[j].scr && q[j].scr.hop && !q[j].scr.player) h = q[j].scr.hop;
+      if (!kidHops[i]) kidHops[i] = hopTrack();
+      if (landed(kidHops[i], h)) kidSfx('hop', 'kid:hop', lines[i].g.x, lines[i].g.z, KID_VOL);
+    }
+    var hoops = B.hoopGames();                                // two hoops, one child dribbling at each
+    for (i = 0; i < hoops.length; i++) {
+      var b = hoops[i].ball, who = b.st === 'hold' ? b.holder : null, k = who ? Math.floor(b.t / DRIBBLE) : 0;
+      var tr = kidDribbles[i] || (kidDribbles[i] = { who: null, k: 0 });
+      if (who && who === tr.who && k > tr.k) kidSfx('bounce', 'kid:bounce', b.x, b.z, DRIBBLE_VOL);
+      tr.who = who; tr.k = k;
+    }
   }
 
   // ------------------------------------------------------- the crowd scan
@@ -359,7 +417,7 @@
   // from the real clock, never from the frame count, so a slow frame rate changes nothing audible.
   A.update = function (dtFrame, Pl, playing) {
     for (var w in sfxWait) sfxWait[w] -= dtFrame;
-    if (playing) { swingSound(dtFrame, Pl); slideSound(Pl); hopSound(Pl); }      // (before the check below: counted even without a running context)
+    if (playing) { swingSound(dtFrame, Pl); slideSound(Pl); hopSound(Pl); kidSounds(dtFrame, Pl); }      // (before the check below: counted even without a running context)
     if (!A.ok || ctx.state !== 'running') return;
     var now = performance.now() * 0.001, dt = lastT ? Math.min(1, now - lastT) : 0.016; lastT = now;
     var t = ctx.currentTime, P = S.people, fast = P.clock.fast, i;
