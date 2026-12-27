@@ -104,6 +104,9 @@
   var greeted = false;      // the teacher has been told about this sitting (behavior.js seatGreet: they look over and nod once)
   var seatNodes = null, sitU = 0, sitGoal = 0, hintT = 0, sitE = 0;
   var from = { x: 0, z: 0, y: 0, h: 0 }, to = { y: 0, dh: 0 }, lastX = 0, lastZ = 0;
+  // a walk key or the joystick stands the player up; one still held from before sitting down does not count until let go
+  var held = false;
+  function moveInput() { return !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || Math.hypot(joy.x, joy.z) > 0.3); }
   function seatFree(sp) {
     var list = S.people.list, me = S.people.player(), i;
     for (i = 0; i < list.length; i++) {
@@ -139,7 +142,7 @@
     from.x = Pl.x; from.z = Pl.z; from.y = Pl.y; from.h = Pl.heading;
     to.y = L.surfaceY(sp.x, sp.z, sp.level) + (sp.y || 0);
     to.dh = sp.h == null ? 0 : Math.atan2(Math.sin(sp.h - Pl.heading), Math.cos(sp.h - Pl.heading));
-    greeted = false; S.behavior.seatGreetOff();
+    greeted = false; S.behavior.seatGreetOff(); held = moveInput();
     Pl.seat = sp; Pl.level = sp.level; sitGoal = 1; lastX = Pl.x; lastZ = Pl.z; Pl.seatHint = Pl.touch ? 'Tap Stand to stand up' : 'Press C to stand up';
   }
   function standUp() {
@@ -289,7 +292,8 @@
   function seatStep(dt) {
     var sp = Pl.seat;
     if (sitGoal && (Pl.x - lastX) * (Pl.x - lastX) + (Pl.z - lastZ) * (Pl.z - lastZ) > 0.01) { Pl.seat = null; sitU = 0; return false; }      // moved from outside
-    if (sitGoal && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || Math.hypot(joy.x, joy.z) > 0.3)) standUp();
+    if (held) held = moveInput();
+    if (sitGoal && !held && moveInput()) standUp();
     if (sitGoal) {          // checked every frame: in fast mode the owner covers several metres between two 0.25 s checks
       var list = S.people.list, me = S.people.player(), ar = S.people.clock.fast ? ARRIVE_R * 2.5 : ARRIVE_R;
       for (var i = 0; i < list.length; i++) {
