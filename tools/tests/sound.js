@@ -4,7 +4,7 @@
 // Quiet playground: the player swings for 10 s with the sound on, then for 10 s with it off (N); goes down the slide once and
 // hops one turn at hopscotch, each with the sound on and off, and once more walks out of a turn.  Then the player's ball:
 // thrown, dropped near and far, and shot into a hoop, with the sound on and off.  Last, the children's own swings, slide,
-// hopscotch and dribbling at recess, heard from near and far.  Frames are the game's own
+// hopscotch and dribbling at recess, heard from near and far.  At the end a phone: opened by touch, speaker button off and on.  Frames are the game's own
 // loop (0.05 s each); the GPU call is left out.  Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 
@@ -186,4 +186,31 @@ lib.main(async ({ open, args }) => {
   const far = await ev(() => [2, 14, 24, 30].map(d => { const n = T.sound().creak.n; T.C.audio.sfx('creak', T.P.x + d, T.P.z); const c = T.sound().creak; return { d, played: c.n - n, vol: c.n > n ? c.vol : 0 }; }));
   console.log(JSON.stringify({ step: 'by distance', far }));
   check(far[0].vol > far[1].vol && far[1].vol > far[2].vol && far[2].vol > 0 && far[3].played === 0, 'volume by distance: ' + JSON.stringify(far));
+
+  // on a phone: the game is opened by touch, the speaker button turns all five sounds off and on again
+  const ph = await open(+(args[0] || 0), { start: false, context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+  const early = await ph.evaluate(() => CAMPUS.audio.state().ctxState);
+  // a real finger at the middle of the button (ph.tap would wait for frames, and this test holds them back)
+  const tap = async sel => { const b = await ph.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel); await ph.touchscreen.tap(b.x, b.y); };
+  await tap('#startBtn');
+  await ph.evaluate(() => { CAMPUS.debug.rendererObj().render = () => {}; for (let i = 0; i < 4; i++) window.__frame(); });
+  // every sound once, right at the player: how often each was noted, and its volume
+  const five = () => ph.evaluate(() => {
+    const C = CAMPUS, out = { muted: C.audio.muted, masterGain: C.audio.state().masterGain };
+    for (let i = 0; i < 10; i++) window.__frame();      // (past the gap between two bounces)
+    for (const k of ['creak', 'whoosh', 'hop', 'bounce', 'cheer']) {
+      const n = (C.audio.state().sfx[k] || { n: 0 }).n; C.audio.sfx(k, C.player.x, C.player.z);
+      const c = C.audio.state().sfx[k]; out[k] = { played: c.n - n, vol: c.vol };
+    }
+    return out;
+  });
+  const touched = { early, on: await five() };
+  await tap('#btnMute'); touched.off = await five();
+  await tap('#btnMute'); touched.again = await five();
+  console.log(JSON.stringify({ step: 'phone, the speaker button', ...touched }));
+  const all = (r, ok) => ['creak', 'whoosh', 'hop', 'bounce', 'cheer'].every(k => r[k].played === 1 && ok(r[k].vol));
+  check(early === 'none', 'sound set up before the first touch: ' + early);
+  check(!touched.on.muted && all(touched.on, v => v > 0), 'phone, sound on: ' + JSON.stringify(touched.on));
+  check(touched.off.muted && touched.off.masterGain === 0 && all(touched.off, v => v === 0), 'phone, speaker off: ' + JSON.stringify(touched.off));
+  check(!touched.again.muted && touched.again.masterGain > 0 && all(touched.again, v => v > 0), 'phone, speaker on again: ' + JSON.stringify(touched.again));
 });
