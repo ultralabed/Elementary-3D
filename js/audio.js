@@ -13,7 +13,8 @@
  *                outdoors) and where it sits in the stereo field (centroid of the crowd).
  *                All changes are smoothed; timing uses real elapsed time, so nothing
  *                depends on the frame rate.
- *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip, swing creak.
+ *   synthesized: bell, footsteps, wind, birds, room tone, gym ball, music notes, talk blip, swing creak,
+ *                slide whoosh, hopscotch steps.
  *   play sounds: A.sfx(name, x, z) - quieter with distance from the player, counted in A.state().sfx.
  *   speech:      F makes the character say its bubble line with the browser's speechSynthesis
  *                (falls back silently to the blip).
@@ -217,6 +218,15 @@
     tap.env.gain.setTargetAtTime(vol, t, 0.009); tap.env.gain.setTargetAtTime(0, t + 0.03, 0.04);
   }
 
+  // a short burst of filtered noise, the filter sliding from f0 to f1 (slide, hopscotch)
+  function hiss(type, f0, f1, t, dur, attack, vol) {
+    var s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = type; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+
   // ------------------------------------------------------------- play sounds
   // A.sfx(name, x, z): a short sound of something being played with, at (x, z).  Full volume within SFX_NEAR m of the player,
   // none from SFX_FAR m on (then nothing happens).  Every one is noted in sfxLog (times, volume of the last one; 0 when muted)
@@ -227,6 +237,15 @@
     creak: { vol: 0.055, play: function (t, v) {
       var f = rnd(0.94, 1.06);
       ping(196 * f, 262 * f, t, 0.16, v, 'triangle'); ping(247 * f, 220 * f, t + 0.11, 0.2, v * 0.7, 'triangle');
+    } },
+    // going down the slide: a whoosh from high to low, as long as the ride down
+    whoosh: { vol: 0.06, play: function (t, v) {
+      hiss('bandpass', 2600, 350, t, 1.15, 0.2, v * 2.2); ping(880, 260, t, 1.1, v * 0.35, 'sine');
+    } },
+    // a landing at hopscotch: a short slap of the shoe with a little thud under it, clearer than a footstep
+    hop: { vol: 0.05, play: function (t, v) {
+      var f = rnd(0.92, 1.08);
+      hiss('lowpass', 1500 * f, 500 * f, t, 0.09, 0.008, v * 1.3); ping(170 * f, 90 * f, t, 0.1, v, 'sine');
     } }
   };
   A.sfx = function (name, x, z) {
@@ -250,6 +269,27 @@
     var dir = sd.th > swTh ? 1 : sd.th < swTh ? -1 : swDir;
     if (swDir && dir !== swDir && Math.abs(swTh) >= CREAK_MIN && swWait <= 0) { swWait = CREAK_GAP; A.sfx('creak', sd.x, sd.z); }
     swTh = sd.th; swDir = dir;
+  }
+
+  // the player's slide: one whoosh when the way down starts (phase 3 of the ride)
+  var slid = null;
+  function slideSound(Pl) {
+    var r = Pl.ride, st = r && r.type === 'slide' && r.r;
+    if (st && st.scr && st.scr.ph === 3 && st !== slid) { slid = st; A.sfx('whoosh', st.x, st.z); }
+  }
+  // the player's hopscotch: one step for every landing.  A hop (scr.hop, hop number k) is down again after 0.7 of its HOP_STEP
+  // (behavior.js hopScript); a finished turn clears scr.hop, so a landing that a long frame jumped over is still heard
+  var LAND_T = 0.7 * 0.45, hopSc = null, hopRun = null, heard = 0;
+  function hopSound(Pl) {
+    var r = Pl.ride, st = r && r.type === 'hopscotch' && r.r, sc = st && st.scr, h = sc && sc.hop;
+    if (hopRun && hopRun !== h) {
+      if (!hopSc.hop && heard < 2 * L.play.hopRows.length + 1) A.sfx('hop', Pl.x, Pl.z);
+      hopRun = null;
+    }
+    if (!h) return;
+    if (h !== hopRun) { hopSc = sc; hopRun = h; heard = 0; }
+    var down = h.k < 1 ? 0 : h.t >= LAND_T ? h.k : h.k - 1;
+    if (down > heard) { heard = down; A.sfx('hop', st.x, st.z); }
   }
 
   // ------------------------------------------------------- the crowd scan
@@ -305,7 +345,7 @@
   // Pl: the player object (x, z, level, inside, moving, running, speed, yaw).  All timing comes
   // from the real clock, never from the frame count, so a slow frame rate changes nothing audible.
   A.update = function (dtFrame, Pl, playing) {
-    if (playing) swingSound(dtFrame, Pl);            // (before the check below: counted even without a running context)
+    if (playing) { swingSound(dtFrame, Pl); slideSound(Pl); hopSound(Pl); }      // (before the check below: counted even without a running context)
     if (!A.ok || ctx.state !== 'running') return;
     var now = performance.now() * 0.001, dt = lastT ? Math.min(1, now - lastT) : 0.016; lastT = now;
     var t = ctx.currentTime, P = S.people, fast = P.clock.fast, i;
