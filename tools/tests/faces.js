@@ -5,7 +5,10 @@
 // pressed beside the first child (talkUntil). Also a child too far away for a face.
 // Then the surprised "O": at recess the player is "it" and runs into a child of the tag game (the caught child: no smile, a
 // round open mouth, back to the smile 2 s later), a basket of the children's game, and a basket of the player's.
-// With `outdir`, a close-up of the everyday smile, of the wide one (P.smileForce) and of the surprised one.
+// Then chewing, at lunch: a child who eats (the mouth opens and shuts after the hand has been there, never as wide as in
+// talking; not while talking or surprised), one who waits in the line and one who sits without a tray (shut), two who sit
+// together (not at the same moments), and the player who eats a tray at a table.
+// With `outdir`, a close-up of the everyday smile, of the wide one (P.smileForce), of the surprised one and of chewing.
 // Exit code 1 when a check below does not hold.
 const lib = require('./lib');
 const path = require('path'), fs = require('fs');
@@ -56,17 +59,17 @@ lib.main(async ({ open, args }) => {
   const in_ = (v, r) => v !== null && v >= r[0] && v <= r[1];
 
   // the close-up: the picture's camera is moved in front of the child's face (the game's own view is from behind the player)
-  const shot = async (name, force) => {
+  const shot = async (name, force, dist = 1.3) => {
     if (!out) return;
-    await ev(force => {
+    await ev(([force, dist]) => {
       T.people.smileForce = force;      // (null: the game's own face; the same moment for both smiles, so only the mouth differs)
       const r = T.C.debug.rendererObj(), n = T.a, a = (n.rhOn ? n.rh : n.h) + n.hy, y = n.y + 0.8 * n.s;
       r.render = (sc, cam) => {
-        cam.position.set(n.x + n.rox + Math.sin(a) * 1.3, y + 0.1, n.z + n.roz + Math.cos(a) * 1.3);
+        cam.position.set(n.x + n.rox + Math.sin(a) * dist, y + 0.1, n.z + n.roz + Math.cos(a) * dist);
         cam.lookAt(n.x + n.rox, y, n.z + n.roz); cam.updateMatrixWorld(); T.real(sc, cam);
       };
       window.__frame(); r.render = () => {}; T.people.smileForce = null;
-    }, force);
+    }, [force, dist]);
     await pg.screenshot({ path: path.join(out, name), clip: { x: 500, y: 250, width: 280, height: 220 } });
   };
   const before = await read();
@@ -170,4 +173,102 @@ lib.main(async ({ open, args }) => {
   });
   console.log(JSON.stringify({ step: 'the player scores', ours }));
   check(ours.scored === 1 && ours.seen >= 1 && ours.far === 0, 'who is surprised by the player\u2019s basket: ' + JSON.stringify(ours));
+  // ------------------------------------------------------------ chewing, at lunch
+  const lunch = await ev(() => {
+    const C = T.C, P = C.people; C.debug.teleport(8, 54, 0); C.debug.setTime(11.02);
+    const at = n => !n.hidden && n.kind === 'student' && n.act === 'lunch' && !n.level;
+    const eats = n => n.prop === 1 && n.sit > 0.95 && !n.path, near = (a, b) => a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 1.3;
+    // early in lunch, when there are children at every stage
+    let a, b, waiting, noTray;
+    for (let i = 0; i < 600 && !(a && waiting && noTray); i++) {
+      C.debug.simulate(0.25, 0.05);
+      const kids = C.debug.npcs().filter(at), eaters = kids.filter(eats);
+      a = eaters.find(a => eaters.some(b => near(a, b))); b = a && eaters.find(b => near(a, b));
+      const last = kids.filter(n => n.prop !== 1 && !n.path).sort((m, n) => n.lunchIdx - m.lunchIdx);      // (served last first: they stay without a tray longest)
+      const q = C.nav.queue[0], back = n => Math.hypot(n.x - q.x, n.z - q.z);
+      waiting = kids.filter(n => n.lphase === 1 && n.prop !== 1 && !n.sit && back(n) > 8).sort((m, n) => back(n) - back(m))[0];      // (far back in the line)
+      noTray = last.find(n => n.sit > 0.95);
+    }
+    if (!a) return null;
+    T.a = a; T.b = b;
+    // the player stands a few metres from `n` and looks at them (packed rooms draw faces only in view)
+    T.lookAt = n => {
+      const cafe = C.layout.roomById.cafe;
+      C.debug.teleport((cafe.x0 + cafe.x1) / 2, (cafe.z0 + cafe.z1) / 2, 0);
+      C.debug.setYaw(Math.atan2(C.player.x - n.x, C.player.z - n.z), 0.6, 7); T.frames(10);
+    };
+    // `frames` frames of these people: how far each mouth is open (m), its width, and whether the child's hand is at the mouth
+    T.watch = (who, frames) => {
+      const out = who.map(() => []);
+      for (let i = 0; i < frames; i++) {
+        T.frames(1);
+        who.forEach((n, j) => { const m = T.mouth(n); out[j].push(m && { h: m.h, w: m.w, smile: m.smile, hand: (P.clock.now + n.id * 1.37) % 5.2 < 1.25 }); });
+      }
+      return out;
+    };
+    const sum = s => s.some(m => !m) ? null : {
+      max: Math.max(...s.map(m => m.h)), min: Math.min(...s.map(m => m.h)), w: Math.max(...s.map(m => m.w)),
+      opens: s.filter((m, i) => i && m.h > 0.006 && s[i - 1].h <= 0.006).length, atHand: Math.max(0, ...s.filter(m => m.hand).map(m => m.h))
+    };
+    // those two first (the line moves on), 3 s each, for as long as they have no tray: they may chat, but never chew
+    const shut = [waiting, noTray].map(n => {
+      if (!n) return 'nobody';
+      T.lookAt(n);
+      let frames = 0, chew = 0;
+      for (; frames < 60 && n.prop !== 1; frames++) { T.frames(1); if (n.prop !== 1) chew = Math.max(chew, n.chew || 0); }
+      return { frames, chew };
+    });
+    T.lookAt(a);
+    const [sa, sb] = T.watch([a, b], 104);        // (one round of eating: 5.2 s)
+    const apart = sa.filter((m, i) => m && sb[i] && (m.h > 0.006) !== (sb[i].h > 0.006)).length;
+    return { a: sum(sa), b: sum(sb), apart, waiting: shut[0], noTray: shut[1] };
+  });
+  console.log(JSON.stringify({ step: 'lunch', ...lunch }));
+  const chews = m => !!m && m.max > 0.009 && m.max < 0.0155 && m.min < 0.001 && m.w < 0.036 && m.opens >= 4 && m.opens <= 9 && m.atHand < 0.001;
+  check(lunch && chews(lunch.a) && chews(lunch.b), 'children who eat do not chew: ' + JSON.stringify(lunch));
+  check(lunch && lunch.apart >= 10, 'two children at a table chew together: ' + (lunch && lunch.apart));
+  for (const k of ['waiting', 'noTray']) check(lunch && lunch[k] !== 'nobody' && lunch[k] && lunch[k].frames >= 40 && lunch[k].chew === 0, 'mouth of a child who does not eat (' + k + '): ' + JSON.stringify(lunch && lunch[k]));
+  // talking and surprise come first
+  const busy = await ev(() => {
+    T.lookAt(T.a);
+    const n = T.a, now = () => T.people.clock.now;
+    n.talkUntil = now() + 30; let talk = 0;
+    for (let i = 0; i < 104; i++) { T.frames(1); talk = Math.max(talk, n.chew); }
+    n.talkUntil = 0; n.ohUntil = now() + 30; T.frames(10);
+    const oh = []; for (let i = 0; i < 104; i++) { T.frames(1); oh.push(T.mouth(n)); }
+    n.ohUntil = 0; T.frames(10);
+    return { talk, oh };
+  });
+  console.log(JSON.stringify({ step: 'talking and surprised while eating', talk: busy.talk, oh: busy.oh[0] }));
+  check(busy.talk === 0, 'chewing while talking: ' + busy.talk);
+  check(busy.oh.every(round), 'surprised while eating, the mouth is not round: ' + JSON.stringify(busy.oh.find(m => !round(m))));
+  // the close-up, at the moment the mouth is widest open
+  if (out) {
+    await ev(() => {
+      T.lookAt(T.a);
+      const n = T.a;
+      for (let i = 0; i < 200; i++) {
+        const u = (T.people.clock.now + 0.05 + n.id * 1.37) % 5.2 - 1.3;
+        if (u > 0 && u < 2 && Math.abs((u * 3) % 1 - 0.5) < 0.08) break;
+        T.frames(1);
+      }
+    });
+    await shot('chew.png', null, 1.15);
+  }
+  // the player eats too
+  const mine = await ev(() => {
+    const C = T.C, seats = C.nav.spots.lunch, sp = seats[seats.length - 1];      // (a place no child is given)
+    const press = () => { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); };
+    let got = false;
+    for (let x = C.layout.roomById.cafe.x0; x < C.layout.roomById.cafe.x1 && !got; x += 0.5)
+      for (let z = C.layout.roomById.cafe.z0; z < C.layout.roomById.cafe.z1 && !got; z += 0.5)
+        if (C.behavior.counterNear(x, z, 1.4)) { C.debug.teleport(x, z, 0); T.frames(5); press(); T.frames(5); got = !!C.player.tray; }
+    if (!got) return { got };
+    C.player.x = sp.x; C.player.z = sp.z - Math.cos(sp.h) * 0.8; T.frames(10); press(); T.frames(30);
+    const me = C.people.player(), s = [];
+    for (let i = 0; i < 104; i++) { T.frames(1); const m = T.mouth(me); s.push(m && m.h); }
+    return { got, seated: me.sit > 0.99, max: Math.max(...s), min: Math.min(...s), seen: s.every(h => h !== null) };
+  });
+  console.log(JSON.stringify({ step: 'the player eats', ...mine }));
+  check(mine.got && mine.seated && mine.seen && mine.max > 0.009 && mine.max < 0.0155 && mine.min < 0.001, 'the player does not chew: ' + JSON.stringify(mine));
 });

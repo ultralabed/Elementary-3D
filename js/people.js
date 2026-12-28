@@ -528,7 +528,7 @@
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
       var sm = smileNow(n, camT), oh = n.oh, smk = 1 - oh;
-      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo || 0), mox = mo > 0.02 ? 0.75 + 0.25 * mo : 0, moz = mo > 0.02 ? 1 : 0;
+      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo > 0.02 ? n.mo : n.chew || 0), mox = mo > 0.02 ? 0.75 + 0.25 * mo : 0, moz = mo > 0.02 ? 1 : 0;
       headPt(0, -0.052, 0.145 + OH_OUT * oh, hy, hp); put(parts.mopen, fs, R.ox, R.oy, R.oz, hp, mox + (OH_X - mox) * oh, mo + (OH_Y - mo) * oh, oh > 0 ? 1 : moz, 0, hy);
       headPt(0, 0.042 * SMILE_H * sm, -SMILE_IN * sm, hy, hp); put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, (1 + SMILE_W * sm) * smk, (1 + SMILE_H * sm) * smk, smk, 0, hy);      // (scaled about the mouth, 0.042 under the head centre, not about the head centre)
       headPt(0, 0, 0, hy, hp);

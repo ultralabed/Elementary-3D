@@ -6317,7 +6317,7 @@ window.CAMPUS.site = {
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
       var sm = smileNow(n, camT), oh = n.oh, smk = 1 - oh;
-      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo || 0), mox = mo > 0.02 ? 0.75 + 0.25 * mo : 0, moz = mo > 0.02 ? 1 : 0;
+      var mo = P.mouthForce !== null ? P.mouthForce : (n.mo > 0.02 ? n.mo : n.chew || 0), mox = mo > 0.02 ? 0.75 + 0.25 * mo : 0, moz = mo > 0.02 ? 1 : 0;
       headPt(0, -0.052, 0.145 + OH_OUT * oh, hy, hp); put(parts.mopen, fs, R.ox, R.oy, R.oz, hp, mox + (OH_X - mox) * oh, mo + (OH_Y - mo) * oh, oh > 0 ? 1 : moz, 0, hy);
       headPt(0, 0.042 * SMILE_H * sm, -SMILE_IN * sm, hy, hp); put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, (1 + SMILE_W * sm) * smk, (1 + SMILE_H * sm) * smk, smk, 0, hy);      // (scaled about the mouth, 0.042 under the head centre, not about the head centre)
       headPt(0, 0, 0, hy, hp);
@@ -7780,7 +7780,7 @@ window.CAMPUS.site = {
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null; n.ownT = 0;
       if (n.kind === 'student' && n.wanderAt === Infinity) n.wanderAt = 0;      // (was at a game: else they would stand where the jump puts them and never pick again)
-      n.dl = 0; n.waveUntil = 0; n.ohUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
+      n.dl = 0; n.waveUntil = 0; n.ohUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = n.chew = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
@@ -8215,7 +8215,7 @@ window.CAMPUS.site = {
     if (scr || Math.abs(n.hp) + Math.abs(n.ln) + n.wL + n.wR + Math.abs(n.zL) + Math.abs(n.zR) + Math.abs(n.lL) + Math.abs(n.lR) + Math.abs(n.kL) + Math.abs(n.kR) > 0.01) return true;
     B.clearPose(n); return false;
   };
-  B.clearPose = function (n) { n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0; };
+  B.clearPose = function (n) { n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = n.chew = 0; };
 
   // ----- tag: one chaser per arena; runners flee, the chaser swaps when it touches somebody
   // The player joins by running into a child of a game (walking does not count): a.it is then S.player and that game's
@@ -8853,7 +8853,7 @@ window.CAMPUS.site = {
   // ====================================================================== pose
   // Targets for the current character; the helpers below fill them in and B.pose eases the character towards them.
   var T = { hy: 0, hp: 0, ln: 0, sx: 0, aL: 0, wL: 0, zL: 0, aR: 0, wR: 0, zR: 0, lL: 0, lR: 0, jy: 0 };
-  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.kL = T.kR = T.jy = T.mo = 0; }
+  function clearT() { T.hy = T.hp = T.ln = T.sx = T.aL = T.wL = T.zL = T.aR = T.wR = T.zR = T.lL = T.lR = T.kL = T.kR = T.jy = T.mo = T.chew = 0; }
   function armsOut(l, r) { T.aL = l; T.wL = 1; T.aR = r; T.wR = 1; }
 
   // nearest standing character of the same kind (for pairs who talk)
@@ -8873,6 +8873,7 @@ window.CAMPUS.site = {
   B.pose = function (n, dt, full) {
     if (!full) {                                                    // position only: ease back to the neutral pose, then stop touching it
       if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }      // (a turn that was only for the eye eases back: no snap at the edge of the full-pose range)
+      n.chew = 0;
       if (n.posed) {
         var k0 = Math.min(1, dt * 7);
         n.hy *= 1 - k0; n.hp *= 1 - k0; n.wL *= 1 - k0; n.wR *= 1 - k0; n.zL *= 1 - k0; n.zR *= 1 - k0; n.lL *= 1 - k0; n.lR *= 1 - k0; n.kL *= 1 - k0; n.kR *= 1 - k0; n.mo *= 1 - k0; n.ln *= 1 - k0; n.sx *= 1 - k0; n.jy = 0;
@@ -8888,7 +8889,7 @@ window.CAMPUS.site = {
     // a turn that is only for the eye (to a mate, to the class, to a partner): the drawn heading n.rh follows it, the simulated heading n.h is never touched here
     if (n.rfT != null) { if (!n.rhOn) { n.rhOn = true; n.rh = n.h; } turnDrawn(n, n.rfT, dt); }
     else if (n.rhOn) { turnDrawn(n, n.h, dt); if (Math.abs(wrap(n.h - n.rh)) < 0.02) n.rhOn = false; }
-    if (n.talkUntil > t) { T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
+    if (n.talkUntil > t) { T.chew = 0; T.mo = yap(t, id); T.hy = clamp(toward(n, B.px, B.pz), -0.8, 0.8) * 0.6; T.hp = 0.03 + 0.05 * Math.sin(t * 5 + id); }     // talking to the player: face them and move the mouth
     easePose(n, dt);
   };
 
@@ -8897,7 +8898,7 @@ window.CAMPUS.site = {
     n.hy = ez(n.hy, T.hy, ks); n.hp = ez(n.hp, T.hp, ks); n.ln = ez(n.ln, T.ln, ks); n.sx = ez(n.sx, T.sx, ks);
     n.wL = ez(n.wL, T.wL, kf); n.wR = ez(n.wR, T.wR, kf);
     if (T.wL > 0.01) n.aL = ez(n.aL, T.aL, kf); if (T.wR > 0.01) n.aR = ez(n.aR, T.aR, kf);
-    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.mo = ez(n.mo || 0, T.mo, Math.min(1, dt * 30)); n.jy = T.jy;
+    n.zL = ez(n.zL, T.zL, kf); n.zR = ez(n.zR, T.zR, kf); n.lL = ez(n.lL, T.lL, kf); n.lR = ez(n.lR, T.lR, kf); n.kL = ez(n.kL || 0, T.kL, kf); n.kR = ez(n.kR || 0, T.kR, kf); n.mo = ez(n.mo || 0, T.mo, Math.min(1, dt * 30)); n.jy = T.jy; n.chew = T.chew;
   }
 
   function ridePose(scr, t) {
@@ -8920,9 +8921,12 @@ window.CAMPUS.site = {
     }
   }
 
-  // the hand goes to the mouth now and then
+  // the hand goes to the mouth now and then, and after that the mouth chews for a while.  T.chew: how far it opens
+  // (1 = as wide as in talking); only drawing reads it (n.chew, people.js).
+  var CHEW_FOR = 2, CHEW_HZ = 3, CHEW_OPEN = 0.5;
   function eatPose(t) {
     var cc = t % 5.2, ef = cc < 1.3 ? Math.sin(cc / 1.3 * PI) : 0;
+    if (cc >= 1.3 && cc < 1.3 + CHEW_FOR) T.chew = CHEW_OPEN * Math.abs(Math.sin((cc - 1.3) * CHEW_HZ * PI));
     T.aR = -0.55 - 1.7 * ef; T.wR = 1; T.ln = 0.06; T.hp = 0.12 + ef * 0.05;
   }
 
