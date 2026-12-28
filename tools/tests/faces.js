@@ -3,7 +3,8 @@
 // --phone: the same checks as a touch phone (390 x 844, as tools/check.js), so with the phone picture's coarser mouths.
 // In class time, beside a seated child. The width of each smile is read from the matrix that is drawn (the mouth instance
 // at that child's head), 1 = the everyday smile. One child waves (waveUntil), another child stays as they are; then F is
-// pressed beside the first child (talkUntil). Also a child too far away for a face.
+// pressed beside the first child (talkUntil). Also a child too far away for a face, and that far people who sit still are not
+// written again when they wave, are surprised or chew.
 // Then the surprised "O": at recess the player is "it" and runs into a child of the tag game (the caught child: no smile, a
 // round open mouth, back to the smile 2 s later), a basket of the children's game, and a basket of the player's.
 // Then chewing, at lunch: a child who eats (the mouth opens and shuts after the hand has been there, never as wide as in
@@ -106,6 +107,18 @@ lib.main(async ({ open, args }) => {
   const far = await ev(() => { T.far.waveUntil = T.people.clock.now + 1.6; T.frames(8); return T.width(T.far); });
   console.log(JSON.stringify({ step: 'far', far }));
   check(far === null, 'a face is drawn for somebody 40 m away: ' + far);
+  // far away the three faces cost nothing: somebody who sits still is not written again because of them
+  const rewrites = await ev(() => {
+    const still = T.C.debug.npcs().filter(n => !n.hidden && n.sit > 0.95 && !n.path && Math.hypot(n.x - T.a.x, n.z - T.a.z) > 40);
+    const written = (list, before) => { const w = new Set(); for (let i = 0; i < 16; i++) { list.forEach(before); T.frames(1); list.forEach(n => { if (n.wr !== false) w.add(n); }); } return w; };
+    T.frames(40);
+    const own = written(still, () => {}), quiet = still.filter(n => !own.has(n));      // (those that nothing else moves)
+    const faced = written(quiet, n => { const t = T.people.clock.now; n.waveUntil = n.ohUntil = t + 1; n.chew = 0.5; });
+    quiet.forEach(n => { n.waveUntil = n.ohUntil = n.chew = 0; });
+    return { quiet: quiet.length, rewritten: faced.size };
+  });
+  console.log(JSON.stringify({ step: 'far, not written again', ...rewrites }));
+  check(rewrites.quiet >= 10 && rewrites.rewritten === 0, 'far people written again for their faces: ' + JSON.stringify(rewrites));
   // ------------------------------------------------------------ surprised: caught at tag
   await ev(() => {
     const C = T.C; C.debug.setTime(11.5);
@@ -160,9 +173,10 @@ lib.main(async ({ open, args }) => {
     if (!g) return null;
     C.debug.teleport(g.rim.x, g.rim.z + 6, 0); T.game = g;
     for (let i = 0; i < 20 && g.ball.st === 'shot'; i++) T.frames(1);
+    const saw = seated(g);      // (those in place at the basket: one who is still walking up may arrive while the mouths are read)
     T.frames(4);
     // one after another, the camera turned to them (a face is drawn only in view, and a phone held upright sees a narrow strip)
-    return seated(g).map(m => { C.debug.setYaw(Math.atan2(C.player.x - m.x, C.player.z - m.z), 0.5, 7); T.frames(2); return T.mouth(m); });
+    return saw.map(m => { C.debug.setYaw(Math.atan2(C.player.x - m.x, C.player.z - m.z), 0.5, 7); T.frames(2); return T.mouth(m); });
   });
   console.log(JSON.stringify({ step: 'the children score', theirs }));
   check(theirs && theirs.length >= 2 && theirs.every(round), 'mouths at the children\u2019s basket: ' + JSON.stringify(theirs));
