@@ -95,7 +95,7 @@
     var n = {
       id: npcs.length + 1, kind: kind, name: name, role: role, x: 0, y: 0, z: 0, level: 0, yo: 0, h: rnd() * 6.28, hidden: true,
       path: null, pi: 0, node: -1, wait: 0, moving: false, sit: 0, sitTarget: false, phase: rnd() * 10, speed: 1.4,
-      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, board: false, bdAt: 0, bT: 0, bD: 0, talkUntil: 0, talkFace: null, mo: 0,
+      amp: 0, runK: 0, gx: 0, gz: 0, vel: 0, gw: 0, act: '', ctx: '', dest: null, home: null, wanderAt: 0, stuck: 0, lastD: 0, leaving: false, board: false, bdAt: 0, bT: 0, bD: 0, talkUntil: 0, talkFace: null, mo: 0, sm: 0, smT: 0,
       // pose (behavior.js): head yaw/pitch, absolute arm angle + blend per arm, arm splay, leg offsets, lean, hop offset, sideways sway, carried prop (1 = tray)
       hy: 0, hp: 0, aL: 0, aR: 0, wL: 0, wR: 0, zL: 0, zR: 0, lL: 0, lR: 0, ln: 0, jy: 0, sx: 0, prop: 0, scr: null, spdF: 1,
       rox: 0, roz: 0, rtx: 0, rtz: 0      // render offset (eased) and its target: only added where the body is drawn (ROFF below); the simulation never reads them
@@ -449,6 +449,16 @@
   }
   P.mouthForce = null;      // test hook: a number 0..1 overrides every near character's mouth-open amount; null = from the talking pose
   P.blinkForce = null;      // test hook: a number 0..1 overrides every near character's eye-closed amount (1 = shut); null = automatic blinking
+  P.smileForce = null;      // test hook: a number 0..1 overrides every near character's wide-smile amount; null = from waving / talking
+  // How wide the smile is (0 = the everyday one, 1 = the widest): grows while this person waves or talks with the player and
+  // shrinks again afterwards, 0.2 s each way. Only for drawing (the simulation never reads n.sm), timed by the drawing clock.
+  var SMILE_S = 0.2, SMILE_W = 0.4, SMILE_H = 0.35, SMILE_IN = 0.004;      // at 1: how much wider and deeper, and how far back so that it stays on the round head
+  function smileNow(n, camT) {
+    var step = (camT - n.smT) / SMILE_S, want = clock.now < n.waveUntil || clock.now < n.talkUntil ? 1 : 0;
+    n.smT = camT;
+    n.sm = want > n.sm ? Math.min(want, n.sm + step) : Math.max(want, n.sm - step);
+    return P.smileForce !== null ? P.smileForce : n.sm;
+  }
   var TRAY_Y = 0.79;
   // change detection: a character whose inputs are the same as when it was last written is not written again (its old matrices stay in the buffers)
   var SG = 30, sig = null, sv = new Float64Array(SG), benching = false;
@@ -514,8 +524,10 @@
     if (face) {
       var fs = faceSlot++, tf = TUFTS[n.hx || 0];
       var mo = P.mouthForce !== null ? P.mouthForce : (n.mo || 0); headPt(0, -0.052, 0.145, hy, hp); put(parts.mopen, fs, R.ox, R.oy, R.oz, hp, mo > 0.02 ? 0.75 + 0.25 * mo : 0, mo, mo > 0.02 ? 1 : 0, 0, hy);
+      var sm = smileNow(n, camT);
+      headPt(0, 0.042 * SMILE_H * sm, -SMILE_IN * sm, hy, hp); put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1 + SMILE_W * sm, 1 + SMILE_H * sm, 1, 0, hy);      // (scaled about the mouth, 0.042 under the head centre, not about the head centre)
       headPt(0, 0, 0, hy, hp);
-      put(parts.mouth, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy); put(parts.shine, fs, R.ox, R.oy, R.oz, hp, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
+      put(parts.shine, fs, R.ox, R.oy, R.oz, hp, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, ey < 0.56 ? 0 : 1, 0, hy); put(parts.cheek, fs, R.ox, R.oy, R.oz, hp, 1, 1, 1, 0, hy);
       parts.cheek.setColorAt(fs, n.cheekC);
       for (k = 0; tf && k < tf.length; k++) {
         headPt(tf[k][0], tf[k][1], tf[k][2], hy, hp); put(parts.tuft, tuftSlot, R.ox, R.oy, R.oz, hp, tf[k][3], tf[k][3], tf[k][3], 0, hy);
