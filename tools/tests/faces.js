@@ -1,5 +1,6 @@
 // Faces: does the smile grow when somebody waves at or talks with the player?
-//   node tools/tests/faces.js <root> [outdir for screenshots]
+//   node tools/tests/faces.js <root> [outdir for screenshots] [--phone]
+// --phone: the same checks as a touch phone (390 x 844, as tools/check.js), so with the phone picture's coarser mouths.
 // In class time, beside a seated child. The width of each smile is read from the matrix that is drawn (the mouth instance
 // at that child's head), 1 = the everyday smile. One child waves (waveUntil), another child stays as they are; then F is
 // pressed beside the first child (talkUntil). Also a child too far away for a face.
@@ -14,13 +15,17 @@ const lib = require('./lib');
 const path = require('path'), fs = require('fs');
 
 const PLAIN = [0.99, 1.01], WIDE = [1.3, 1.5];
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 lib.main(async ({ open, args }) => {
-  const out = args[0] ? path.resolve(args[0]) : null, pg = await open(0);
+  const phone = args.includes('--phone'), dir = args.find(a => !a.startsWith('--'));
+  const out = dir ? path.resolve(dir) : null, pg = await open(0, phone ? { context: PHONE } : {});
   if (out) fs.mkdirSync(out, { recursive: true });
-  await pg.setViewportSize({ width: 1280, height: 720 });
+  if (!phone) await pg.setViewportSize({ width: 1280, height: 720 });
+  const size = pg.viewportSize();
   const ev = (f, a) => pg.evaluate(f, a);
   const check = (ok, msg) => { if (!ok) lib.fail(msg); };
+  check(await ev(() => !!CAMPUS.lite) === phone, 'the phone picture is ' + (phone ? 'off' : 'on'));
   const found = await ev(() => {
     const C = CAMPUS, r = C.debug.rendererObj(), real = r.render.bind(r);
     const T = window.T = { C, people: C.people, real };
@@ -70,7 +75,7 @@ lib.main(async ({ open, args }) => {
       };
       window.__frame(); r.render = () => {}; T.people.smileForce = null;
     }, [force, dist]);
-    await pg.screenshot({ path: path.join(out, name), clip: { x: 500, y: 250, width: 280, height: 220 } });
+    await pg.screenshot({ path: path.join(out, name), clip: { x: size.width / 2 - 140, y: size.height / 2 - 110, width: 280, height: 220 } });      // (the child is in the middle)
   };
   const before = await read();
   await shot('smile_plain.png', 0);
@@ -156,7 +161,8 @@ lib.main(async ({ open, args }) => {
     C.debug.teleport(g.rim.x, g.rim.z + 6, 0); T.game = g;
     for (let i = 0; i < 20 && g.ball.st === 'shot'; i++) T.frames(1);
     T.frames(4);
-    return seated(g).map(m => T.mouth(m));
+    // one after another, the camera turned to them (a face is drawn only in view, and a phone held upright sees a narrow strip)
+    return seated(g).map(m => { C.debug.setYaw(Math.atan2(C.player.x - m.x, C.player.z - m.z), 0.5, 7); T.frames(2); return T.mouth(m); });
   });
   console.log(JSON.stringify({ step: 'the children score', theirs }));
   check(theirs && theirs.length >= 2 && theirs.every(round), 'mouths at the children\u2019s basket: ' + JSON.stringify(theirs));
