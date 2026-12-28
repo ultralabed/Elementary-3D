@@ -61,7 +61,7 @@
     for (var i = 0; i < npcs.length; i++) {
       var n = npcs[i]; n.dr = null; n.scr = null; n.stT = null; n.stO = null; n.stI = -1; n.prop = 0; n.lphase = 0; n.spdF = 1; n.lineUp = false; n.mate = null; n.peOn = 0; n.curSpd = 0; n.rhOn = false; n.rfT = null; n.ownT = 0;
       if (n.kind === 'student' && n.wanderAt === Infinity) n.wanderAt = 0;      // (was at a game: else they would stand where the jump puts them and never pick again)
-      n.dl = 0; n.waveUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
+      n.dl = 0; n.waveUntil = 0; n.ohUntil = 0; n.waveCool = 0; n.raise = 0; n.posed = false; n.hy = n.hp = n.aL = n.aR = n.wL = n.wR = n.zL = n.zR = n.lL = n.lR = n.kL = n.kR = n.ln = n.jy = n.sx = n.mo = 0;
     }
     for (i = 0; i < LOOSE0; i++) P.hideBall(i);
     for (i = 0; i < loose.length; i++) looseHome(loose[i]);
@@ -506,6 +506,8 @@
   // after the player passed "it" on (a.hunt), the player only.
   var TAG_TOUCH = 1.0, TAG_RUN = 5.6, TAG_LEAVE = 3;      // m; m/s (above walking pace); m outside the arena
   var TAG_HUNT = 8;                                        // s
+  var OH_S = 1.5, OH_GOAL = 8;                             // s the surprised mouth lasts; m from the basket within which the children see the player's goal
+  function surprise(n) { n.ohUntil = clock.now + OH_S; }   // (only drawing reads it)
   B.playerIt = function () { for (var i = 0; i < A.arenas.length; i++) if (S.player && A.arenas[i].it === S.player) return true; return false; };
   function touching(m) { var pl = S.player; return !!m.scr && m.scr.type === 'tag' && Math.hypot(m.x - pl.x, m.z - pl.z) < TAG_TOUCH; }
   function playerJoins(a, now) {
@@ -514,7 +516,7 @@
     if (a.joined ? now < a.cool : !(pl.running && pl.speed >= TAG_RUN)) return;
     for (var i = 0; i < mem.length; i++) {
       if ((a.joined && mem[i] !== a.it) || !touching(mem[i])) continue;
-      a.it = pl; a.joined = true; a.cool = now + 1.4; if (S.hud) S.hud.toast('You\u2019re it!', 2.4);
+      a.it = pl; a.joined = true; a.cool = now + 1.4; surprise(pl); if (S.hud) S.hud.toast('You\u2019re it!', 2.4);
       return;
     }
   }
@@ -523,7 +525,7 @@
     if (now < a.cool || pl.ride || pl.seat) return;
     for (var i = 0; i < mem.length; i++) {
       if (!touching(mem[i])) continue;
-      a.it = mem[i]; a.cool = now + 1.4; a.hunt = now + TAG_HUNT; if (S.hud) S.hud.toast('Tagged! ' + mem[i].name.split(' ')[0] + ' is it', 2.4);
+      a.it = mem[i]; surprise(a.it); a.cool = now + 1.4; a.hunt = now + TAG_HUNT; if (S.hud) S.hud.toast('Tagged! ' + mem[i].name.split(' ')[0] + ' is it', 2.4);
       return;
     }
   }
@@ -555,7 +557,7 @@
           if (chaseable(a)) { d = Math.hypot(S.player.x - m.x, S.player.z - m.z); if (d < best || now >= a.hunt) { best = d; tgt = S.player; after = true; } }
           if (tgt) {
             dx = tgt.x - m.x; dz = tgt.z - m.z; d = Math.max(0.01, best); tx = dx / d; tz = dz / d; spd = now < a.cool ? 0.4 : 4.6;
-            if (!after && d < 0.85 && now >= a.cool) { a.it = tgt; a.cool = now + 1.4; }      // (the player: playerJoins)
+            if (!after && d < 0.85 && now >= a.cool) { a.it = tgt; surprise(tgt); a.cool = now + 1.4; }      // (the player: playerJoins)
           }
         } else if (a.it) {
           dx = m.x - a.it.x; dz = m.z - a.it.z; d = Math.max(0.01, Math.hypot(dx, dz));
@@ -603,7 +605,10 @@
       } else if (b.st === 'shot') {                                // a high arc into the hoop
         var u = Math.min(1, b.t / 1.25), sx = b.fx + (r.x - b.fx) * u, sz = b.fz + (r.z - b.fz) * u, sy = b.fy + (r.y - b.fy) * u + Math.sin(u * PI) * 1.6;
         ballAt(g, sx, sy, sz); h.n = h.n || 0;
-        if (u >= 1) { b.st = 'drop'; b.t = 0; }
+        if (u >= 1) {
+          b.st = 'drop'; b.t = 0;
+          for (i = 0; i < 4; i++) { var w = g.m[i]; if (w && w.stO === g && w.arrived && !w.path && !w.scr) surprise(w); }      // (the basket: this game's players)
+        }
       } else if (b.st === 'drop') {                                // falls through, bounces once, rolls to a team mate
         var u2 = Math.min(1, b.t / 0.55); ballAt(g, r.x, 0.14 + (r.y - 0.14) * (1 - u2 * u2), r.z);
         if (u2 >= 1) {
@@ -837,6 +842,10 @@
           goals++; mine.vx *= 0.2; mine.vz *= 0.2;              // the net takes the speed off
           if (S.hud) S.hud.toast('Goal! \uD83C\uDFC0 Baskets: ' + goals, 3);
           if (S.audio) S.audio.sfx('cheer', mine.x, mine.z);
+          for (var k = 0; k < npcs.length; k++) {                // the children near enough to see it
+            var c = npcs[k];
+            if (c.kind === 'student' && !c.hidden && !c.level && Math.hypot(c.x - mine.x, c.z - mine.z) < OH_GOAL && L.rayWall(c.x, 0.6, c.z, mine.x, 0.6, mine.z, 0, 0) >= 1) surprise(c);
+          }
         }
       }
     }
